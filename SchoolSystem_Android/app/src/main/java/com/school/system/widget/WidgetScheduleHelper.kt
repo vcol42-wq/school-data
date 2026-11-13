@@ -290,6 +290,121 @@ object WidgetScheduleHelper {
         return false
     }
 
+    fun isGradeMatch(g1: String?, g2: String?): Boolean {
+        if (g1.isNullOrBlank() || g2.isNullOrBlank()) return false
+        val n1 = normArabic(g1)
+        val n2 = normArabic(g2)
+        if (n1 == n2) return true
+
+        fun extractBase(g: String): String {
+            val norm = normArabic(g)
+            return when {
+                norm.contains("سادس") || norm.contains("6") || norm.contains("٦") -> "سادس"
+                norm.contains("خامس") || norm.contains("5") || norm.contains("٥") -> "خامس"
+                norm.contains("رابع") || norm.contains("4") || norm.contains("٤") -> "رابع"
+                norm.contains("ثالث") || norm.contains("3") || norm.contains("٣") -> "ثالث"
+                norm.contains("ثاني") || norm.contains("2") || norm.contains("٢") -> "ثاني"
+                norm.contains("اول") || norm.contains("1") || norm.contains("١") -> "اول"
+                else -> norm
+            }
+        }
+
+        val b1 = extractBase(g1)
+        val b2 = extractBase(g2)
+        if (b1 != b2) return false
+
+        val hasBranch1 = n1.contains("متوسط") || n1.contains("اعداد") || n1.contains("ابتدائ") || n1.contains("ثانوي")
+        val hasBranch2 = n2.contains("متوسط") || n2.contains("اعداد") || n2.contains("ابتدائ") || n2.contains("ثانوي")
+        if (!hasBranch1 || !hasBranch2) return true
+        return (n1.contains("متوسط") && n2.contains("متوسط")) ||
+               (n1.contains("ابتدائ") && n2.contains("ابتدائ")) ||
+               (n1.contains("اعداد") && n2.contains("اعداد"))
+    }
+
+    fun standardizeSectionName(secStr: String?): String {
+        if (secStr.isNullOrBlank()) return "أ"
+        val clean = secStr.trim().replace("^(شعبة|الشعبة|ش)\\s*".toRegex(), "").trim()
+        val lower = clean.lowercase()
+        if (clean.contains("متوسط") || clean.contains("اول") || clean.contains("ثاني") || clean.contains("ثالث") || clean.contains("صف")) {
+            return "أ"
+        }
+        if (clean == "ا" || clean == "أ" || clean == "إ" || clean == "آ" || lower == "a" || lower == "1" || lower == "١") return "أ"
+        if (clean == "ب" || lower == "b" || lower == "2" || lower == "٢") return "ب"
+        if (clean == "ج" || lower == "c" || lower == "3" || lower == "٣") return "ج"
+        if (clean == "د" || lower == "d" || lower == "4" || lower == "٤") return "د"
+        if (clean == "ه" || clean == "هـ" || lower == "e" || lower == "5" || lower == "٥") return "هـ"
+        if (clean == "و" || lower == "f" || lower == "6" || lower == "٦") return "و"
+        return clean.ifEmpty { "أ" }
+    }
+
+    fun isLessonMatchingTeacherFlexible(
+        context: Context,
+        rawGrade: String,
+        rawSection: String,
+        rawSubject: String,
+        rawTeacher: String,
+        teacherConfigName: String
+    ): Boolean {
+        if (teacherConfigName.isBlank()) return false
+
+        // 1. الأولوية للمطابقة الدقيقة (في الشعب المنزلة أو الاسم الثنائي)
+        if (isLessonMatchingTeacherStrict(context, rawGrade, rawSection, rawSubject, rawTeacher, teacherConfigName)) {
+            return true
+        }
+
+        // 2. مطابقة مرنة بالاسم الأول أو الاسم الجزئي
+        val normTeacherCfg = normArabic(teacherConfigName)
+        val normRawTeacher = normArabic(rawTeacher)
+        val cleanCfgFirst = normArabic(cleanTeacherFirstName(teacherConfigName))
+        val cleanTeacherFirst = normArabic(cleanTeacherFirstName(rawTeacher))
+        val cleanCfgTwoPart = normArabic(cleanTeacherTwoPartName(teacherConfigName))
+        val cleanTeacherTwoPart = normArabic(cleanTeacherTwoPartName(rawTeacher))
+
+        if (normRawTeacher.isNotEmpty()) {
+            if (normRawTeacher == normTeacherCfg || cleanTeacherTwoPart == cleanCfgTwoPart) {
+                return true
+            }
+            if (cleanTeacherFirst.isNotEmpty() && cleanTeacherFirst == cleanCfgFirst) {
+                return true
+            }
+            if (normTeacherCfg.length >= 3 && normRawTeacher.contains(normTeacherCfg)) {
+                return true
+            }
+            if (normRawTeacher.length >= 3 && normTeacherCfg.contains(normRawTeacher)) {
+                return true
+            }
+            if (cleanCfgFirst.length >= 3 && normRawTeacher.contains(cleanCfgFirst)) {
+                return true
+            }
+        }
+
+        // فحص ما إذا كان اسم المعلم مدوناً داخل اسم المادة (مثل "عربي (علي)")
+        val normSubj = normArabic(rawSubject)
+        if (normTeacherCfg.length >= 3 && normSubj.contains(normTeacherCfg)) {
+            return true
+        }
+        if (cleanCfgFirst.length >= 3 && normSubj.contains(cleanCfgFirst)) {
+            return true
+        }
+
+        // فحص ما إذا كان الأستاذ قد حدد مادته وصفه في الإعدادات
+        val prefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
+        val teacherSubject = prefs.getString("teacher_subject", null)?.takeIf { it.isNotBlank() }
+        val teacherGrade = prefs.getString("teacher_grade", null)?.takeIf { it.isNotBlank() }
+        val teacherSection = prefs.getString("teacher_section", null)?.takeIf { it.isNotBlank() }
+
+        if (!teacherSubject.isNullOrBlank() && !teacherGrade.isNullOrBlank()) {
+            val subjMatch = normArabic(cleanSubjectName(rawSubject)) == normArabic(cleanSubjectName(teacherSubject))
+            val gradeMatch = isGradeMatch(rawGrade, teacherGrade)
+            val secMatch = teacherSection.isNullOrBlank() || standardizeSectionName(rawSection) == standardizeSectionName(teacherSection)
+            if (subjMatch && gradeMatch && secMatch) {
+                return true
+            }
+        }
+
+        return false
+    }
+
     fun isLessonMatchingTeacher(input: String, teacher: String, subject: String): Boolean {
         val q = normArabic(cleanTeacherTwoPartName(input))
         if (q.isEmpty()) return true
@@ -546,55 +661,204 @@ object WidgetScheduleHelper {
             val prefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
             val bossPrefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
             val legacyPrefs = context.getSharedPreferences("com.example.theboss_preferences", Context.MODE_PRIVATE)
+            val schoolPrefs = context.getSharedPreferences("school_system_prefs", Context.MODE_PRIVATE)
+
             val rawScheduleJson = prefs.getString("synced_schedule", null)?.takeIf { it.isNotBlank() && it != "{}" }
                 ?: bossPrefs.getString("synced_schedule", null)?.takeIf { it.isNotBlank() && it != "{}" }
                 ?: legacyPrefs.getString("synced_schedule", null)?.takeIf { it.isNotBlank() && it != "{}" }
+                ?: schoolPrefs.getString("synced_schedule", null)?.takeIf { it.isNotBlank() && it != "{}" }
                 ?: "{}"
-            var teacherNameInput = prefs.getString("teacher_name", null)?.takeIf { it.isNotBlank() }
+
+            val teacherNameInput = prefs.getString("teacher_name", null)?.takeIf { it.isNotBlank() }
                 ?: bossPrefs.getString("teacher_name", null)?.takeIf { it.isNotBlank() }
                 ?: legacyPrefs.getString("teacher_name", null)?.takeIf { it.isNotBlank() }
+                ?: schoolPrefs.getString("teacher_name", null)?.takeIf { it.isNotBlank() }
                 ?: prefs.getString("user_name", null)?.takeIf { it.isNotBlank() }
                 ?: bossPrefs.getString("user_name", null)?.takeIf { it.isNotBlank() }
                 ?: ""
 
+            val studentGrade = prefs.getString("student_grade", null)?.takeIf { it.isNotBlank() }
+                ?: prefs.getString("selected_grade", null)?.takeIf { it.isNotBlank() }
+                ?: bossPrefs.getString("student_grade", null)?.takeIf { it.isNotBlank() }
+                ?: bossPrefs.getString("selected_grade", null)?.takeIf { it.isNotBlank() }
+                ?: ""
+
+            val studentSection = prefs.getString("student_section", null)?.takeIf { it.isNotBlank() }
+                ?: prefs.getString("selected_section", null)?.takeIf { it.isNotBlank() }
+                ?: bossPrefs.getString("student_section", null)?.takeIf { it.isNotBlank() }
+                ?: bossPrefs.getString("selected_section", null)?.takeIf { it.isNotBlank() }
+                ?: ""
+
+            val roleKey = context.getSharedPreferences("app_portal_prefs", Context.MODE_PRIVATE)
+                .getString("selected_role", null)?.lowercase() ?: ""
+            val isStudentMode = roleKey.contains("student") ||
+                    (studentGrade.isNotBlank() && teacherNameInput.isBlank())
+
             val gson = Gson()
             val rootObj = gson.fromJson<Map<String, Any>>(rawScheduleJson, object : TypeToken<Map<String, Any>>() {}.type) ?: return emptyList()
+            val actualMap = (rootObj["schedule_map"] as? Map<String, Any>) ?: rootObj
 
-            val dayData = rootObj[dayArabic] ?: return emptyList()
-            val lessonsByNumber = mutableMapOf<Int, Pair<String, String>>()
+            val targetDayNorm = normArabic(dayArabic)
+            val dayData = actualMap[dayArabic]
+                ?: actualMap.entries.firstOrNull { normArabic(it.key.toString()) == targetDayNorm }?.value
+                ?: return emptyList()
 
-            if (dayData is List<*>) {
-                for (row in dayData) {
-                    if (row is Map<*, *>) {
-                        val grade = row["grade"]?.toString() ?: ""
-                        val section = row["section"]?.toString() ?: ""
-                        val className = cleanClassName("$grade ($section)".trim())
-                        val lessons = row["lessons"] as? Map<*, *>
-                        if (lessons != null) {
+            // Map<lessonNumber, Triple<className, subject, teacherName>>
+            val lessonsByNumber = mutableMapOf<Int, Triple<String, String, String>>()
+
+            fun extractSlot(slotRaw: Any?): Triple<String, String, Boolean>? {
+                if (slotRaw == null) return null
+                if (slotRaw is Map<*, *>) {
+                    val subj = (slotRaw["subject"] ?: slotRaw["subjectName"] ?: slotRaw["name"])?.toString()?.trim() ?: ""
+                    val tName = (slotRaw["teacherName"] ?: slotRaw["teacher"] ?: slotRaw["teacher_name"])?.toString()?.trim() ?: ""
+                    val isOff = slotRaw["isOff"] == true || slotRaw["isOff"]?.toString() == "true"
+                    return Triple(subj, tName, isOff)
+                }
+                val s = slotRaw.toString().trim()
+                if (s.isNotEmpty() && s != "-") return Triple(s, "", false)
+                return null
+            }
+
+            if (isStudentMode) {
+                val stdSec = standardizeSectionName(studentSection)
+                var matchedRow: Map<*, *>? = null
+
+                if (dayData is List<*>) {
+                    for (row in dayData) {
+                        if (row is Map<*, *>) {
+                            val g = row["grade"]?.toString() ?: ""
+                            val s = row["section"]?.toString() ?: ""
+                            if (isGradeMatch(g, studentGrade) && (standardizeSectionName(s) == stdSec || studentSection.isBlank())) {
+                                matchedRow = row
+                                break
+                            }
+                        }
+                    }
+                    if (matchedRow == null && studentGrade.isNotBlank()) {
+                        for (row in dayData) {
+                            if (row is Map<*, *>) {
+                                val g = row["grade"]?.toString() ?: ""
+                                if (isGradeMatch(g, studentGrade)) {
+                                    matchedRow = row
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    if (matchedRow == null) {
+                        matchedRow = dayData.firstOrNull { it is Map<*, *> } as? Map<*, *>
+                    }
+
+                    if (matchedRow != null) {
+                        val g = matchedRow["grade"]?.toString() ?: ""
+                        val s = matchedRow["section"]?.toString() ?: ""
+                        val className = cleanClassName(if (g.isNotBlank()) "$g ($s)" else s)
+                        val lessonsObj = matchedRow["lessons"]
+
+                        for (i in 1..7) {
+                            val slotRaw = if (lessonsObj is Map<*, *>) {
+                                lessonsObj["lesson$i"] ?: lessonsObj["$i"] ?: lessonsObj[i.toString()]
+                            } else if (lessonsObj is List<*> && i - 1 in lessonsObj.indices) {
+                                lessonsObj[i - 1]
+                            } else null
+
+                            val slot = extractSlot(slotRaw)
+                            if (slot != null && !slot.third && (slot.first.isNotBlank() || slot.second.isNotBlank())) {
+                                lessonsByNumber[i] = Triple(className, cleanSubjectName(slot.first), slot.second)
+                            }
+                        }
+                    }
+                } else if (dayData is Map<*, *>) {
+                    for ((clsKey, lessonsList) in dayData) {
+                        val clsStr = clsKey.toString()
+                        if (isGradeMatch(clsStr, studentGrade) || matchedRow == null) {
+                            if (lessonsList is List<*>) {
+                                lessonsList.forEachIndexed { idx, item ->
+                                    val slot = extractSlot(item)
+                                    if (slot != null && !slot.third && slot.first.isNotBlank()) {
+                                        lessonsByNumber[idx + 1] = Triple(cleanClassName(clsStr), cleanSubjectName(slot.first), slot.second)
+                                    }
+                                }
+                                if (lessonsByNumber.isNotEmpty()) break
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Teacher Mode
+                if (dayData is List<*>) {
+                    for (row in dayData) {
+                        if (row is Map<*, *>) {
+                            val grade = row["grade"]?.toString() ?: ""
+                            val section = row["section"]?.toString() ?: ""
+                            val className = cleanClassName(if (grade.isNotBlank()) "$grade ($section)" else section)
+                            val lessonsObj = row["lessons"]
+
                             for (i in 1..7) {
-                                val lessonObj = lessons["lesson$i"] as? Map<*, *>
-                                val subjRaw = lessonObj?.get("subject")?.toString() ?: ""
-                                val teacherRaw = lessonObj?.get("teacherName")?.toString() ?: ""
-                                val isOff = lessonObj?.get("isOff") as? Boolean ?: false
+                                val slotRaw = if (lessonsObj is Map<*, *>) {
+                                    lessonsObj["lesson$i"] ?: lessonsObj["$i"] ?: lessonsObj[i.toString()]
+                                } else if (lessonsObj is List<*> && i - 1 in lessonsObj.indices) {
+                                    lessonsObj[i - 1]
+                                } else null
 
-                                if (!isOff && (subjRaw.isNotEmpty() || teacherRaw.isNotEmpty())) {
-                                    if (isLessonMatchingTeacherStrict(context, grade, section, subjRaw, teacherRaw, teacherNameInput)) {
-                                        lessonsByNumber[i] = className to cleanSubjectName(subjRaw)
+                                val slot = extractSlot(slotRaw)
+                                if (slot != null && !slot.third && (slot.first.isNotBlank() || slot.second.isNotBlank())) {
+                                    val subjRaw = slot.first
+                                    val teacherRaw = slot.second
+
+                                    val isMatch = if (teacherNameInput.isNotBlank()) {
+                                        isLessonMatchingTeacherFlexible(
+                                            context = context,
+                                            rawGrade = grade,
+                                            rawSection = section,
+                                            rawSubject = subjRaw,
+                                            rawTeacher = teacherRaw,
+                                            teacherConfigName = teacherNameInput
+                                        )
+                                    } else false
+
+                                    if (isMatch) {
+                                        lessonsByNumber[i] = Triple(className, cleanSubjectName(subjRaw), teacherRaw)
                                     }
                                 }
                             }
                         }
                     }
-                }
-            } else if (dayData is Map<*, *>) {
-                for ((clsKey, lessonsList) in dayData) {
-                    val className = cleanClassName(clsKey.toString())
-                    if (lessonsList is List<*>) {
-                        lessonsList.forEachIndexed { idx, item ->
-                            val itemStr = item?.toString() ?: ""
-                            if (itemStr.isNotEmpty() && itemStr != "-") {
-                                if (isLessonMatchingTeacherStrict(context, className, "", itemStr, "", teacherNameInput)) {
-                                    lessonsByNumber[idx + 1] = className to cleanSubjectName(itemStr)
+
+                    // Fallback: If no teacher matches found and teacherNameInput is blank (e.g. fresh install / principal)
+                    if (lessonsByNumber.isEmpty() && teacherNameInput.isBlank()) {
+                        val firstRow = dayData.firstOrNull { it is Map<*, *> } as? Map<*, *>
+                        if (firstRow != null) {
+                            val g = firstRow["grade"]?.toString() ?: ""
+                            val s = firstRow["section"]?.toString() ?: ""
+                            val className = cleanClassName(if (g.isNotBlank()) "$g ($s)" else s)
+                            val lessonsObj = firstRow["lessons"]
+                            for (i in 1..7) {
+                                val slotRaw = if (lessonsObj is Map<*, *>) {
+                                    lessonsObj["lesson$i"] ?: lessonsObj["$i"] ?: lessonsObj[i.toString()]
+                                } else if (lessonsObj is List<*> && i - 1 in lessonsObj.indices) {
+                                    lessonsObj[i - 1]
+                                } else null
+                                val slot = extractSlot(slotRaw)
+                                if (slot != null && !slot.third && (slot.first.isNotBlank() || slot.second.isNotBlank())) {
+                                    lessonsByNumber[i] = Triple(className, cleanSubjectName(slot.first), slot.second)
+                                }
+                            }
+                        }
+                    }
+                } else if (dayData is Map<*, *>) {
+                    for ((clsKey, lessonsList) in dayData) {
+                        val className = cleanClassName(clsKey.toString())
+                        if (lessonsList is List<*>) {
+                            lessonsList.forEachIndexed { idx, item ->
+                                val slot = extractSlot(item)
+                                if (slot != null && !slot.third && slot.first.isNotBlank()) {
+                                    val isMatch = if (teacherNameInput.isNotBlank()) {
+                                        isLessonMatchingTeacherFlexible(context, className, "", slot.first, slot.second, teacherNameInput)
+                                    } else true
+                                    if (isMatch) {
+                                        lessonsByNumber[idx + 1] = Triple(className, cleanSubjectName(slot.first), slot.second)
+                                    }
                                 }
                             }
                         }
@@ -615,12 +879,18 @@ object WidgetScheduleHelper {
 
                 val lessonData = lessonsByNumber[i]
                 if (lessonData != null) {
+                    val displayedTeacher = if (lessonData.third.isNotBlank()) {
+                        cleanTeacherFirstName(lessonData.third)
+                    } else if (teacherNameInput.isNotBlank()) {
+                        cleanTeacherFirstName(teacherNameInput)
+                    } else ""
+
                     result.add(
                         LessonTimeInfo(
                             lessonNumber = i,
                             className = lessonData.first,
                             subject = lessonData.second,
-                            teacherName = cleanTeacherFirstName(teacherNameInput),
+                            teacherName = displayedTeacher,
                             startHour = lessonStartH,
                             startMinute = lessonStartM,
                             endHour = lessonEndH,

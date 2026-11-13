@@ -56,9 +56,11 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
                 prefs.edit().putInt("widget_selected_day_idx", newIdx).apply()
                 bossPrefs.edit().putInt("widget_selected_day_idx", newIdx).apply()
             } else if (intent.action == ACTION_REFRESH_WIDGET) {
-                val defIdx = WidgetScheduleHelper.getDefaultDayIndex()
-                prefs.edit().putInt("widget_selected_day_idx", defIdx).apply()
-                bossPrefs.edit().putInt("widget_selected_day_idx", defIdx).apply()
+                if (intent.getBooleanExtra("reset_day", false)) {
+                    val defIdx = WidgetScheduleHelper.getDefaultDayIndex()
+                    prefs.edit().putInt("widget_selected_day_idx", defIdx).apply()
+                    bossPrefs.edit().putInt("widget_selected_day_idx", defIdx).apply()
+                }
             }
 
             val appWidgetManager = AppWidgetManager.getInstance(context)
@@ -91,6 +93,49 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
             val isViewingRealToday = (dayName == WidgetScheduleHelper.getRealCurrentDayArabic())
             val activeLessonNum = if (isViewingRealToday) currentActiveLesson else 0
 
+            val prefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
+            val bossPrefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+
+            val teacherNameInput = prefs.getString("teacher_name", null)?.takeIf { it.isNotBlank() }
+                ?: bossPrefs.getString("teacher_name", null)?.takeIf { it.isNotBlank() }
+                ?: ""
+
+            val studentGrade = prefs.getString("student_grade", null)?.takeIf { it.isNotBlank() }
+                ?: prefs.getString("selected_grade", null)?.takeIf { it.isNotBlank() }
+                ?: bossPrefs.getString("student_grade", null)?.takeIf { it.isNotBlank() }
+                ?: bossPrefs.getString("selected_grade", null)?.takeIf { it.isNotBlank() }
+                ?: ""
+
+            val studentSection = prefs.getString("student_section", null)?.takeIf { it.isNotBlank() }
+                ?: prefs.getString("selected_section", null)?.takeIf { it.isNotBlank() }
+                ?: bossPrefs.getString("student_section", null)?.takeIf { it.isNotBlank() }
+                ?: bossPrefs.getString("selected_section", null)?.takeIf { it.isNotBlank() }
+                ?: ""
+
+            val roleKey = context.getSharedPreferences("app_portal_prefs", Context.MODE_PRIVATE)
+                .getString("selected_role", null)?.lowercase() ?: ""
+            val isStudentMode = roleKey.contains("student") ||
+                    (studentGrade.isNotBlank() && teacherNameInput.isBlank())
+
+            val badgeText = when {
+                isStudentMode -> {
+                    if (studentGrade.isNotBlank()) {
+                        val shortGrade = WidgetScheduleHelper.cleanClassName(studentGrade)
+                        val sec = if (studentSection.isNotBlank()) "/$studentSection" else ""
+                        "🎒 $shortGrade$sec"
+                    } else {
+                        "🎒 جدول الطالب"
+                    }
+                }
+                teacherNameInput.isNotBlank() -> {
+                    "👨‍🏫 " + WidgetScheduleHelper.cleanTeacherFirstName(teacherNameInput)
+                }
+                else -> {
+                    "📅 جدول الحصص"
+                }
+            }
+            views.setTextViewText(R.id.strip_status_badge, badgeText)
+
             val lessons = WidgetScheduleHelper.getTodayTeacherLessons(context)
             val lessonsByNum = lessons.associateBy { it.lessonNumber }
 
@@ -115,10 +160,18 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
 
                 if (lessonInfo != null) {
                     val cleanSubj = WidgetScheduleHelper.cleanSubjectName(lessonInfo.subject)
-                    val cleanCls = WidgetScheduleHelper.cleanClassName(lessonInfo.className)
+                    val secondLine = if (isStudentMode) {
+                        if (lessonInfo.teacherName.isNotBlank() && lessonInfo.teacherName != "شاغر") {
+                            WidgetScheduleHelper.cleanTeacherFirstName(lessonInfo.teacherName)
+                        } else {
+                            String.format(java.util.Locale.US, "%02d:%02d", lessonInfo.startHour, lessonInfo.startMinute)
+                        }
+                    } else {
+                        WidgetScheduleHelper.cleanClassName(lessonInfo.className)
+                    }
 
                     views.setTextViewText(subjViewId, cleanSubj)
-                    views.setTextViewText(classViewId, cleanCls)
+                    views.setTextViewText(classViewId, secondLine)
 
                     if (i == activeLessonNum) {
                         views.setTextColor(subjViewId, Color.parseColor("#FEF08A"))
@@ -172,9 +225,10 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.strip_btn_next_day, nextPending)
 
-            // Refresh Intent
+            // Refresh Intent (resets to today when manually clicked)
             val refreshIntent = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH_WIDGET
+                putExtra("reset_day", true)
                 setPackage(context.packageName)
             }
             val refreshPendingIntent = PendingIntent.getBroadcast(

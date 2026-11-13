@@ -50,7 +50,9 @@ class FullScheduleWidgetProvider : AppWidgetProvider() {
         } else if (intent.action == ACTION_SELECT_DAY) {
             val dayIdx = intent.getIntExtra(EXTRA_DAY_INDEX, 0)
             val prefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
+            val bossPrefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
             prefs.edit().putInt("widget_selected_day_idx", dayIdx).apply()
+            bossPrefs.edit().putInt("widget_selected_day_idx", dayIdx).apply()
 
             val appWidgetManager = AppWidgetManager.getInstance(context)
             val componentName = ComponentName(context, FullScheduleWidgetProvider::class.java)
@@ -61,6 +63,14 @@ class FullScheduleWidgetProvider : AppWidgetProvider() {
                 updateAppWidget(context, appWidgetManager, appWidgetId)
             }
             WidgetScheduleHelper.scheduleNextLessonWidgetUpdate(context)
+
+            // مزامنة الودجت اليومي مع اليوم المختار
+            try {
+                val dailyIntent = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
+                    action = DailyScheduleWidgetProvider.ACTION_REFRESH_WIDGET
+                }
+                context.sendBroadcast(dailyIntent)
+            } catch (_: Exception) {}
         }
     }
 
