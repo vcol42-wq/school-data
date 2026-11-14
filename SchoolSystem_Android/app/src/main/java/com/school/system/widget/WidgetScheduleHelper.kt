@@ -1030,9 +1030,7 @@ object WidgetScheduleHelper {
             val milestones = mutableListOf<Int>()
             for (w in windows) {
                 milestones.add(w.startMinuteOfDay)
-            }
-            windows.lastOrNull()?.endMinuteOfDay?.let {
-                milestones.add(it)
+                milestones.add(w.endMinuteOfDay)
             }
 
             val targetCalendar = Calendar.getInstance()
@@ -1061,13 +1059,23 @@ object WidgetScheduleHelper {
                 targetCalendar.set(Calendar.MILLISECOND, 0)
             }
 
-            val intent = Intent(context, FullScheduleWidgetProvider::class.java).apply {
+            val intentDaily = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
+                action = DailyScheduleWidgetProvider.ACTION_REFRESH_WIDGET
+            }
+            val pendingDaily = PendingIntent.getBroadcast(
+                context,
+                8882,
+                intentDaily,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val intentFull = Intent(context, FullScheduleWidgetProvider::class.java).apply {
                 action = FullScheduleWidgetProvider.ACTION_REFRESH_WIDGET
             }
-            val pendingIntent = PendingIntent.getBroadcast(
+            val pendingFull = PendingIntent.getBroadcast(
                 context,
                 8881,
-                intent,
+                intentFull,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
@@ -1075,13 +1083,23 @@ object WidgetScheduleHelper {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     targetCalendar.timeInMillis,
-                    pendingIntent
+                    pendingDaily
+                )
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    targetCalendar.timeInMillis,
+                    pendingFull
                 )
             } else {
                 alarmManager.setExact(
                     AlarmManager.RTC_WAKEUP,
                     targetCalendar.timeInMillis,
-                    pendingIntent
+                    pendingDaily
+                )
+                alarmManager.setExact(
+                    AlarmManager.RTC_WAKEUP,
+                    targetCalendar.timeInMillis,
+                    pendingFull
                 )
             }
         } catch (e: Exception) {

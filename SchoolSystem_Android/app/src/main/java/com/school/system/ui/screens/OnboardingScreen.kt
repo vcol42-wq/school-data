@@ -253,15 +253,22 @@ fun OnboardingScreen(
                         onClick = { showPairWarningDialog = true },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp),
+                            .height(52.dp),
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
                         enabled = !isLoading
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = (-1.5).dp)
+                        ) {
                             Icon(Icons.Default.CameraAlt, null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("مسح الباركود الآن 📷", fontSize = 13.5.sp, fontWeight = FontWeight.Black)
+                            Text("مسح الباركود الآن 📷", fontSize = 14.5.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -336,14 +343,21 @@ fun OnboardingScreen(
                         enabled = directCodeInput.isNotBlank() && !isLoading,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(52.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = (-1.5).dp)
+                        ) {
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("تأكيد والربط بواسطة الرمز 🚀", fontWeight = FontWeight.Black, fontSize = 13.sp)
+                            Text("تأكيد والربط بواسطة الرمز 🚀", fontWeight = FontWeight.Black, fontSize = 14.sp, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -403,14 +417,21 @@ fun OnboardingScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp),
+                            .height(52.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = (-1.5).dp)
+                        ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("دخول مباشر وبدء السجل المستقل 🚀", fontWeight = FontWeight.Black, fontSize = 13.5.sp)
+                            Text("دخول مباشر وبدء السجل المستقل 🚀", fontWeight = FontWeight.Black, fontSize = 14.sp, textAlign = TextAlign.Center)
                         }
                     }
                 }

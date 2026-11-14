@@ -792,6 +792,68 @@ fun StudentSettingsScreen(
                 }
             }
 
+            // بطاقة العودة لشاشة البوابات الثلاثة (طالب • أستاذ • مدير)
+            Surface(
+                onClick = {
+                    com.school.system.utils.RoleManager.resetToRoleSelection(context)
+                    navController?.navigate("role_selection") {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                color = if (currentTheme.isDark) currentTheme.surfaceColor else Color(0xFFFEF2F2),
+                border = BorderStroke(1.dp, if (currentTheme.isDark) currentTheme.tableBorderColor else Color(0xFFFECACA)),
+                shadowElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFEE2E2),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.MeetingRoom,
+                                contentDescription = null,
+                                tint = Color(0xFFDC2626),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .offset(y = (-1).dp)
+                    ) {
+                        Text(
+                            text = "العودة لشاشة البوابات الثلاثة 🚪",
+                            fontWeight = FontWeight.Black,
+                            fontSize = 14.sp,
+                            color = if (currentTheme.isDark) Color(0xFFFCA5A5) else Color(0xFF991B1B)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "تبديل البوابة بين طالب، أستاذ، أو مدير المدرسة",
+                            fontSize = 11.sp,
+                            color = if (currentTheme.isDark) Color(0xFFF87171) else Color(0xFFB91C1C)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "انتقال",
+                        tint = if (currentTheme.isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
             // Footer Version Info
             Box(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),

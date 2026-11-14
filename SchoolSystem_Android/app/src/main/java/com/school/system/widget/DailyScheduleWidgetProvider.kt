@@ -79,6 +79,23 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
         const val ACTION_PREV_DAY = "com.school.system.widget.ACTION_PREV_DAY"
         const val ACTION_NEXT_DAY = "com.school.system.widget.ACTION_NEXT_DAY"
 
+        private fun formatHourMin(hour: Int, minute: Int): String {
+            val h12 = if (hour > 12) hour - 12 else if (hour == 0) 12 else hour
+            return String.format(java.util.Locale.US, "%d:%02d", h12, minute)
+        }
+
+        private fun getDotsTracker(lessonNum: Int): String {
+            return when (lessonNum) {
+                1 -> "● ○ ○ ○ ○ ○"
+                2 -> "● ● ○ ○ ○ ○"
+                3 -> "● ● ● ○ ○ ○"
+                4 -> "● ● ● ● ○ ○"
+                5 -> "● ● ● ● ● ○"
+                6 -> "● ● ● ● ● ●"
+                else -> "○ ○ ○ ○ ○ ○"
+            }
+        }
+
         fun updateAppWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
@@ -89,109 +106,78 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
             val dayName = WidgetScheduleHelper.getEffectiveDayArabic(context)
             views.setTextViewText(R.id.compact_day_text, dayName)
 
-            val prefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
-            val bossPrefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
-
-            val teacherNameInput = prefs.getString("teacher_name", null)?.takeIf { it.isNotBlank() }
-                ?: bossPrefs.getString("teacher_name", null)?.takeIf { it.isNotBlank() }
-                ?: ""
-
-            val studentGrade = prefs.getString("student_grade", null)?.takeIf { it.isNotBlank() }
-                ?: prefs.getString("selected_grade", null)?.takeIf { it.isNotBlank() }
-                ?: bossPrefs.getString("student_grade", null)?.takeIf { it.isNotBlank() }
-                ?: bossPrefs.getString("selected_grade", null)?.takeIf { it.isNotBlank() }
-                ?: ""
-
-            val studentSection = prefs.getString("student_section", null)?.takeIf { it.isNotBlank() }
-                ?: prefs.getString("selected_section", null)?.takeIf { it.isNotBlank() }
-                ?: bossPrefs.getString("student_section", null)?.takeIf { it.isNotBlank() }
-                ?: bossPrefs.getString("selected_section", null)?.takeIf { it.isNotBlank() }
-                ?: ""
-
-            val roleKey = context.getSharedPreferences("app_portal_prefs", Context.MODE_PRIVATE)
-                .getString("selected_role", null)?.lowercase() ?: ""
-            val isStudentMode = roleKey.contains("student") || (studentGrade.isNotBlank() && teacherNameInput.isBlank())
-
             val lessons = WidgetScheduleHelper.getTodayTeacherLessons(context)
+            val windows = WidgetScheduleHelper.getLessonWindows(context)
             val nowMinutes = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) * 60 + Calendar.getInstance().get(Calendar.MINUTE)
 
-            var subject = ""
-            var className = ""
-            var timerText = "لا توجد حصص لك اليوم"
-            var badgeText = "لا توجد حصص"
+            var lessonTitle = "الدرس 1"
+            var timerText = "يبدأ 1:30"
+            var badgeText = "الدرس 1"
+            var dotsTracker = "● ○ ○ ○ ○ ○"
             var statusBg = R.drawable.widget_compact_normal_bg
-            var timerColor = "#FDE047"
+            var timerColor = "#38BDF8"
 
-            val currentLesson = lessons.firstOrNull { lesson ->
-                val start = lesson.startHour * 60 + lesson.startMinute
-                val end = lesson.endHour * 60 + lesson.endMinute
-                nowMinutes in start..end
-            }
+            val realDayArabic = WidgetScheduleHelper.getRealCurrentDayArabic()
+            val isViewingRealToday = (realDayArabic.isNotBlank() && dayName == realDayArabic)
 
-            if (currentLesson != null) {
-                subject = WidgetScheduleHelper.cleanSubjectName(currentLesson.subject)
-                className = if (isStudentMode) {
-                    if (currentLesson.teacherName.isNotBlank()) WidgetScheduleHelper.cleanTeacherFirstName(currentLesson.teacherName) else ""
-                } else {
-                    WidgetScheduleHelper.cleanClassName(currentLesson.className)
-                }
-                val remaining = (currentLesson.endHour * 60 + currentLesson.endMinute) - nowMinutes
-                badgeText = "الآن"
-                timerText = if (remaining <= 0) "انتهت الحصة" else "متبقي ${remaining} دقيقة"
-                statusBg = if (remaining <= 5) R.drawable.widget_compact_urgent_bg else R.drawable.widget_compact_ongoing_bg
-                timerColor = if (remaining <= 5) "#FECACA" else "#FDE047"
+            if (!isViewingRealToday) {
+                // استعراض يوم آخر أو عطلة نهاية الأسبوع: إظهار موعد بدء الدرس الأول (الدرس 1)
+                val w1 = windows.firstOrNull()
+                val startH = w1?.startMinuteOfDay?.div(60) ?: 13
+                val startM = w1?.startMinuteOfDay?.rem(60) ?: 30
+                lessonTitle = "الدرس 1"
+                timerText = "يبدأ ${formatHourMin(startH, startM)}"
+                badgeText = "الدرس 1"
+                dotsTracker = getDotsTracker(1)
+                statusBg = R.drawable.widget_compact_normal_bg
+                timerColor = "#38BDF8"
             } else {
-                val nextLesson = lessons.firstOrNull { lesson ->
-                    val start = lesson.startHour * 60 + lesson.startMinute
-                    start > nowMinutes
-                }
-                if (nextLesson != null) {
-                    subject = WidgetScheduleHelper.cleanSubjectName(nextLesson.subject)
-                    className = if (isStudentMode) {
-                        if (nextLesson.teacherName.isNotBlank()) WidgetScheduleHelper.cleanTeacherFirstName(nextLesson.teacherName) else ""
-                    } else {
-                        WidgetScheduleHelper.cleanClassName(nextLesson.className)
-                    }
-                    val start = nextLesson.startHour * 60 + nextLesson.startMinute
-                    val remaining = start - nowMinutes
-                    badgeText = "قادم"
-                    timerText = if (remaining <= 0) "يبدأ الآن" else "يبدأ خلال ${remaining} دقيقة"
-                    statusBg = if (remaining <= 10) R.drawable.widget_compact_ongoing_bg else R.drawable.widget_compact_normal_bg
-                    timerColor = if (remaining <= 10) "#BAE6FD" else "#FDE047"
-                } else if (lessons.isNotEmpty()) {
-                    val lastLesson = lessons.last()
-                    subject = WidgetScheduleHelper.cleanSubjectName(lastLesson.subject)
-                    className = if (isStudentMode) {
-                        if (lastLesson.teacherName.isNotBlank()) WidgetScheduleHelper.cleanTeacherFirstName(lastLesson.teacherName) else ""
-                    } else {
-                        WidgetScheduleHelper.cleanClassName(lastLesson.className)
-                    }
-                    badgeText = "انتهى"
-                    timerText = "تمت الحصص اليوم"
-                    statusBg = R.drawable.widget_compact_normal_bg
-                    timerColor = "#E2E8F0"
+                // 1. هل نحن حالياً أثناء وقت أي درس من الدروس الـ 6؟ (يبدأ عداد تنازلي فوري)
+                val activeWindow = windows.firstOrNull { nowMinutes in it.startMinuteOfDay..it.endMinuteOfDay }
+
+                if (activeWindow != null) {
+                    val remaining = activeWindow.endMinuteOfDay - nowMinutes
+                    val hasTeachingClass = lessons.any { it.lessonNumber == activeWindow.lessonNumber }
+                    lessonTitle = "الدرس ${activeWindow.lessonNumber}"
+                    timerText = if (remaining <= 0) "ينتهي الآن" else "متبقي $remaining د"
+                    badgeText = if (hasTeachingClass) "الآن 🟢" else "شاغر ☕"
+                    dotsTracker = getDotsTracker(activeWindow.lessonNumber)
+                    statusBg = if (remaining <= 5) R.drawable.widget_compact_urgent_bg else R.drawable.widget_compact_ongoing_bg
+                    timerColor = if (remaining <= 5) "#F87171" else "#FDE047"
                 } else {
-                    subject = "لا توجد حصص"
-                    className = ""
-                    badgeText = "لا توجد حصص"
-                    timerText = "لا توجد حصص لك اليوم"
-                    statusBg = R.drawable.widget_compact_normal_bg
-                    timerColor = "#E2E8F0"
+                    // 2. هل هناك درس قادم من الدروس الـ 6 اليوم؟ (إظهار متى يبدأ الدرس التالي)
+                    val nextWindow = windows.firstOrNull { it.startMinuteOfDay > nowMinutes }
+
+                    if (nextWindow != null) {
+                        val remaining = nextWindow.startMinuteOfDay - nowMinutes
+                        val startH = nextWindow.startMinuteOfDay / 60
+                        val startM = nextWindow.startMinuteOfDay % 60
+                        val startTimeStr = formatHourMin(startH, startM)
+                        val hasTeachingClass = lessons.any { it.lessonNumber == nextWindow.lessonNumber }
+
+                        lessonTitle = "الدرس ${nextWindow.lessonNumber}"
+                        timerText = if (remaining <= 10) "يبدأ $startTimeStr ($remaining د)" else "يبدأ $startTimeStr"
+                        badgeText = if (hasTeachingClass) "قادم ⏳" else "شاغر ☕"
+                        dotsTracker = getDotsTracker(nextWindow.lessonNumber)
+                        statusBg = R.drawable.widget_compact_normal_bg
+                        timerColor = if (remaining <= 10) "#34D399" else "#38BDF8"
+                    } else {
+                        // 3. انتهت كافة حصص اليوم الـ 6 (بعد الدرس السادس)
+                        lessonTitle = "اكتمل الدوام"
+                        timerText = "تمت الحصص ✓"
+                        badgeText = "انتهى 🏁"
+                        dotsTracker = "● ● ● ● ● ●"
+                        statusBg = R.drawable.widget_compact_normal_bg
+                        timerColor = "#A7F3D0"
+                    }
                 }
             }
 
-            if (subject.isBlank()) {
-                subject = if (isStudentMode) "جدول الطالب" else "جدول الحصص"
-            }
-            if (className.isBlank() && isStudentMode && studentGrade.isNotBlank()) {
-                className = "${WidgetScheduleHelper.cleanClassName(studentGrade)}${if (studentSection.isNotBlank()) "/$studentSection" else ""}"
-            }
-
-            views.setTextViewText(R.id.compact_badge_text, badgeText)
-            views.setTextViewText(R.id.compact_subject_text, subject)
-            views.setTextViewText(R.id.compact_class_text, className)
+            views.setTextViewText(R.id.compact_lesson_title, lessonTitle)
             views.setTextViewText(R.id.compact_timer_text, timerText)
             views.setTextColor(R.id.compact_timer_text, Color.parseColor(timerColor))
+            views.setTextViewText(R.id.compact_dots_tracker, dotsTracker)
+            views.setTextViewText(R.id.compact_badge_text, badgeText)
             views.setInt(R.id.compact_widget_root, "setBackgroundResource", statusBg)
 
             val prevIntent = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
