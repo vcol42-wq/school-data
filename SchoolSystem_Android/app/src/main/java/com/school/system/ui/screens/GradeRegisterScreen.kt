@@ -232,7 +232,9 @@ fun GradeRegisterScreen(
 ) {
     val students by viewModel.students.collectAsState()
     val absences by viewModel.absences.collectAsState()
-    val columnSettings by viewModel.getDailyColumnSettings("${grade}_${section}_$subject").collectAsState(null)
+    val columnSettings by remember(grade, section, subject) {
+        viewModel.getDailyColumnSettings("${grade}_${section}_$subject")
+    }.collectAsState(null)
     val config by viewModel.config.collectAsState()
     val gradeLocks by viewModel.gradeLocks.collectAsState()
     val isAutoUploading by viewModel.isAutoUploading.collectAsState()

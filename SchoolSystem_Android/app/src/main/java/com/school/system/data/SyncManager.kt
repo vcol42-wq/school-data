@@ -34,7 +34,8 @@ class SyncManager @Inject constructor(
     private val syncRepository: SyncRepository,
     private val schoolRepository: SchoolRepository,
     private val geminiAssistantService: GeminiAssistantService,
-    private val secureKeyStorage: com.school.system.data.local.SecureKeyStorage
+    private val secureKeyStorage: com.school.system.data.local.SecureKeyStorage,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
 ) {
     companion object {
         const val DEFAULT_AI_GATEWAY = "https://theprinciple-ai.up.railway.app/" // Example global AI gateway
@@ -385,7 +386,19 @@ class SyncManager @Inject constructor(
     }
 
     private fun resolveActiveSchoolId(currentConfig: SchoolConfig): String {
-        return currentConfig.schoolId.trim()
+        var sid = currentConfig.schoolId.trim()
+        if (sid.isEmpty() || sid == "school_01") {
+            try {
+                val bossPrefs = context.getSharedPreferences("the_boss_prefs", android.content.Context.MODE_PRIVATE)
+                val bossSid = bossPrefs.getString("school_id", "")?.trim().orEmpty()
+                if (bossSid.isNotEmpty() && bossSid != "school_01") return bossSid
+
+                val diyalaPrefs = context.getSharedPreferences("diyala_school_prefs", android.content.Context.MODE_PRIVATE)
+                val diyalaSid = (diyalaPrefs.getString("school_id", "") ?: diyalaPrefs.getString("diyala_school_id", ""))?.trim().orEmpty()
+                if (diyalaSid.isNotEmpty() && diyalaSid != "school_01") return diyalaSid
+            } catch (_: Exception) {}
+        }
+        return sid
     }
 
     suspend fun fetchDataFromPrincipal(): Boolean {
@@ -485,6 +498,7 @@ class SyncManager @Inject constructor(
                 val currentLocalStudents = studentDao.getStudentsForGradeAndSection(cleanGrade, cleanSection)
                     .filter { syncRepository.normalizeArabic(it.subject) == syncRepository.normalizeArabic(cleanSubject) }
 
+                val toInsertList = mutableListOf<Student>()
                 studentsFromCloud.forEach { studentDto ->
                     val cleanDtoName = studentDto.fullName.trim()
                     val existingStudent = currentLocalStudents.find { old ->
@@ -506,7 +520,7 @@ class SyncManager @Inject constructor(
                         }
                     } else {
                         val finalRecordNumber = if (studentDto.recordNumber.isNotBlank() && studentDto.recordNumber != "0") studentDto.recordNumber else "std_${Math.abs(cleanDtoName.hashCode())}"
-                        studentDao.insertStudent(
+                        toInsertList.add(
                             Student(
                                 recordNumber = finalRecordNumber,
                                 fullName = cleanDtoName,
@@ -518,6 +532,9 @@ class SyncManager @Inject constructor(
                         )
                     }
                     mergedCount++
+                }
+                if (toInsertList.isNotEmpty()) {
+                    studentDao.insertStudents(toInsertList)
                 }
                 SummonResult(
                     success = true,
@@ -574,10 +591,11 @@ class SyncManager @Inject constructor(
         }
     }
 
-    suspend fun propagateStudents() {
+    suspend fun propagateStudents() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val allPackages = packageDao.getAllPackagesList()
         val uniqueClassSections = allPackages.map { it.grade to it.section }.distinct()
         
+        val toInsertList = mutableListOf<Student>()
         for ((grade, section) in uniqueClassSections) {
             val students = studentDao.getStudentsForGradeAndSection(grade, section)
             val uniqueStudents = students.distinctBy { 
@@ -590,7 +608,7 @@ class SyncManager @Inject constructor(
                 for (subject in subjects) {
                     val exists = studentDao.getStudentByDetails(grade, section, student.recordNumber, subject) != null
                     if (!exists) {
-                        studentDao.insertStudent(
+                        toInsertList.add(
                             Student(
                                 recordNumber = student.recordNumber,
                                 fullName = student.fullName,
@@ -603,6 +621,9 @@ class SyncManager @Inject constructor(
                     }
                 }
             }
+        }
+        if (toInsertList.isNotEmpty()) {
+            studentDao.insertStudents(toInsertList)
         }
     }
 
@@ -760,17 +781,17 @@ class SyncManager @Inject constructor(
         return syncRepository.getSchoolAvailableClasses(schoolId, currentConfig.cloudUrl, currentConfig.cloudKey)
     }
 
-    suspend fun downloadSelectedClasses(selectedItems: List<SchoolClassSubjectItem>): Boolean {
+    suspend fun downloadSelectedClasses(selectedItems: List<SchoolClassSubjectItem>): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val currentConfig = configDao.getConfig().first() ?: SchoolConfig()
         val schoolId = resolveActiveSchoolId(currentConfig)
         if (schoolId.isBlank() || schoolId == "school_01" || !currentConfig.isVerified) {
-            return false
+            return@withContext false
         }
         val ok = syncRepository.downloadSelectedClassesRoster(schoolId, selectedItems, currentConfig.cloudUrl, currentConfig.cloudKey)
         if (ok) {
             propagateStudents()
         }
-        return ok
+        ok
     }
 }
 

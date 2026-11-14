@@ -58,6 +58,8 @@ class GradeViewModel @Inject constructor(
         private set
 
     private var autoUploadJob: Job? = null
+    private var loadStudentsJob: Job? = null
+    private var loadAbsencesJob: Job? = null
     private val _isAutoUploading = MutableStateFlow(false)
     val isAutoUploading: StateFlow<Boolean> = _isAutoUploading
 
@@ -99,40 +101,45 @@ class GradeViewModel @Inject constructor(
         currentSection = stdSection
         currentSubject = stdSubject
         loadGradeLocks()
-        viewModelScope.launch {
+
+        loadStudentsJob?.cancel()
+        loadStudentsJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
+                // One-time initialization outside the Flow: if this class/subject is currently empty, check if students exist for the grade & section
+                val currentCount = studentDao.getStudentsListForClass(stdGrade, stdSection, stdSubject).size
+                if (currentCount == 0) {
+                    val rawList = studentDao.getStudentsListForClass(grade, section, subject)
+                    if (rawList.isNotEmpty()) {
+                        val toInsert = rawList.map { it.copy(id = 0, grade = stdGrade, section = stdSection, subject = stdSubject) }
+                        studentDao.insertStudents(toInsert)
+                    } else {
+                        val allStudents = studentDao.getAllStudentsList()
+                        val matched = allStudents.filter { s ->
+                            syncRepository.isGradeMatch(s.grade, stdGrade) &&
+                            syncRepository.standardizeSectionName(s.section) == stdSection &&
+                            (s.subject.isBlank() || syncRepository.standardizeSubjectName(s.subject) == stdSubject)
+                        }
+                        if (matched.isNotEmpty()) {
+                            val distinctMatched = matched.distinctBy { 
+                                if (it.recordNumber.isNotBlank() && it.recordNumber != "0") it.recordNumber 
+                                else it.fullName.trim() 
+                            }
+                            val toInsert = distinctMatched.map {
+                                it.copy(id = 0, grade = stdGrade, section = stdSection, subject = stdSubject, marks = StudentMarks())
+                            }
+                            studentDao.insertStudents(toInsert)
+                        }
+                    }
+                }
+
+                val collator = java.text.Collator.getInstance(java.util.Locale("ar")).apply {
+                    strength = java.text.Collator.PRIMARY
+                }
+
+                // Pure Flow collection: NO DATABASE WRITES inside collectLatest to prevent invalidation storms
                 studentDao.getStudentsForClass(stdGrade, stdSection, stdSubject).collectLatest { list ->
                     try {
-                        var effectiveList = list
-                        if (effectiveList.isEmpty()) {
-                            val rawList = studentDao.getStudentsListForClass(grade, section, subject)
-                            if (rawList.isNotEmpty()) {
-                                effectiveList = rawList
-                            } else {
-                                val allStudents = studentDao.getAllStudentsList()
-                                val matched = allStudents.filter { s ->
-                                    syncRepository.isGradeMatch(s.grade, stdGrade) &&
-                                    syncRepository.standardizeSectionName(s.section) == stdSection &&
-                                    (s.subject.isBlank() || syncRepository.standardizeSubjectName(s.subject) == stdSubject)
-                                }
-                                if (matched.isNotEmpty()) {
-                                    for (std in matched) {
-                                        if (syncRepository.standardizeSubjectName(std.subject) != stdSubject) {
-                                            val exists = studentDao.getStudentByDetails(stdGrade, stdSection, std.recordNumber, stdSubject) != null
-                                            if (!exists) {
-                                                studentDao.insertStudent(std.copy(id = 0, grade = stdGrade, section = stdSection, subject = stdSubject))
-                                            }
-                                        }
-                                    }
-                                    effectiveList = studentDao.getStudentsListForClass(stdGrade, stdSection, stdSubject)
-                                }
-                            }
-                        }
-
-                        val collator = java.text.Collator.getInstance(java.util.Locale("ar")).apply {
-                            strength = java.text.Collator.PRIMARY
-                        }
-                        val cleanedList = effectiveList.map { s ->
+                        val cleanedList = list.map { s ->
                             try {
                                 val recalculated = calculateTotals(s.marks, s.subject)
                                 if (recalculated != s.marks) s.copy(marks = recalculated) else s
@@ -153,7 +160,9 @@ class GradeViewModel @Inject constructor(
                 android.util.Log.e("GradeViewModel", "Failed to collect students", e)
             }
         }
-        viewModelScope.launch {
+
+        loadAbsencesJob?.cancel()
+        loadAbsencesJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 absenceDao.getAllAbsences().collectLatest {
                     _absences.value = it
@@ -188,8 +197,7 @@ class GradeViewModel @Inject constructor(
         }
     }
 
-    fun getDailyColumnSettings(id: String) = dailyColumnDao.getSettings(id)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    fun getDailyColumnSettings(id: String): kotlinx.coroutines.flow.Flow<DailyColumnSetting?> = dailyColumnDao.getSettings(id)
 
     fun updateDailyColumnSettings(setting: DailyColumnSetting) {
         viewModelScope.launch {
@@ -202,7 +210,7 @@ class GradeViewModel @Inject constructor(
         val stdSection = syncRepository.standardizeSectionName(section)
         val stdSubject = syncRepository.standardizeSubjectName(subject)
         loadGradeLocks()
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 val ok = syncManager.downloadSimpleRosterForClass(stdGrade, stdSection, stdSubject)
                 val currentConfig = configDao.getConfig().first()
@@ -210,9 +218,8 @@ class GradeViewModel @Inject constructor(
                 val schoolId = currentConfig?.schoolId ?: ""
                 val rosterOk = if (!ok) syncManager.downloadClassRoster(schoolId, token) else true
 
-                if (ok || rosterOk) {
-                    val count = studentDao.getStudentsListForClass(stdGrade, stdSection, stdSubject).size
-                    // إذا كان الرمز السري للأستاذ محفوظاً، نسترجع درجات السحابة فوراً
+                val count = studentDao.getStudentsListForClass(stdGrade, stdSection, stdSubject).size
+                if (count > 0 || ok || rosterOk) {
                     val savedPin = getStoredPin(stdGrade, stdSection, stdSubject)
                     var gradesMsg = ""
                     if (!savedPin.isNullOrBlank()) {
@@ -221,13 +228,19 @@ class GradeViewModel @Inject constructor(
                             gradesMsg = " واسترجاع درجات (${restoreRes.restoredCount}) طالباً"
                         }
                     }
-                    onComplete(true, "تم تحديث قائمة الطلبة$gradesMsg من السحابة بنجاح! ⚡ (العدد: $count)")
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onComplete(true, "تم تحديث قائمة الطلبة$gradesMsg من السحابة بنجاح! ⚡ (العدد: $count)")
+                    }
                 } else {
-                    onComplete(false, "تأكد من وجود الاتصال بالسحابة أو رفع القوائم من النظام المكتبي.")
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onComplete(false, "تأكد من وجود الاتصال بالسحابة أو رفع القوائم من النظام المكتبي.")
+                    }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
-                onComplete(false, "خطأ أثناء الاتصال بالسحابة: ${e.localizedMessage}")
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    onComplete(false, "خطأ أثناء الاتصال بالسحابة: ${e.localizedMessage}")
+                }
             }
         }
     }

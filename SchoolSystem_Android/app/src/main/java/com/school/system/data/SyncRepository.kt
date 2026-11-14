@@ -1939,6 +1939,7 @@ class SyncRepository @Inject constructor(
                     collator.compare(n1, n2)
                 }.take(maxStudentsPerSection)
 
+                val toInsertStudents = mutableListOf<Student>()
                 matchedStudents.forEach { stdDto ->
                     val fName = stdDto.full_name?.trim()?.takeIf { it.isNotBlank() } ?: "طالب"
                     val recNum = stdDto.record_number?.takeIf { it.isNotBlank() && it != "0" } 
@@ -1969,8 +1970,11 @@ class SyncRepository @Inject constructor(
                             )
                         )
                     } else {
-                        studentDao.insertStudent(newStudent)
+                        toInsertStudents.add(newStudent)
                     }
+                }
+                if (toInsertStudents.isNotEmpty()) {
+                    studentDao.insertStudents(toInsertStudents)
                 }
             }
 
@@ -2632,7 +2636,8 @@ class SyncRepository @Inject constructor(
     }
 
     fun matchSectionFlexible(cloudSection: String?, targetSection: String): Boolean {
-        if (cloudSection.isNullOrBlank() || targetSection.isBlank()) return false
+        if (targetSection == "الكل" || targetSection.isBlank()) return true
+        if (cloudSection.isNullOrBlank()) return true
         val s1 = standardizeSectionName(cloudSection)
         val s2 = standardizeSectionName(targetSection)
         if (s1.isNotBlank() && s2.isNotBlank() && s1 == s2) return true
@@ -2650,7 +2655,25 @@ class SyncRepository @Inject constructor(
         section: String
     ): List<SupabaseStudentDto> {
         return try {
-            val cleanSchoolId = schoolId.trim()
+            var cleanSchoolId = schoolId.trim()
+            if (cleanSchoolId.isEmpty() || cleanSchoolId == "school_01") {
+                val cfg = configDao.getConfig().first()
+                if (!cfg?.schoolId.isNullOrBlank() && cfg!!.schoolId != "school_01") {
+                    cleanSchoolId = cfg.schoolId.trim()
+                } else {
+                    val prefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                    val pSid = prefs.getString("school_id", "")?.trim().orEmpty()
+                    if (pSid.isNotEmpty() && pSid != "school_01") {
+                        cleanSchoolId = pSid
+                    } else {
+                        val diyalaPrefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
+                        val dSid = (diyalaPrefs.getString("school_id", "") ?: diyalaPrefs.getString("diyala_school_id", ""))?.trim().orEmpty()
+                        if (dSid.isNotEmpty() && dSid != "school_01") {
+                            cleanSchoolId = dSid
+                        }
+                    }
+                }
+            }
             if (cleanSchoolId.isEmpty() || cleanSchoolId == "school_01") return emptyList()
 
             val (url, apiKey) = resolveCredentials(null, null)
@@ -2670,9 +2693,29 @@ class SyncRepository @Inject constructor(
                     sectionFilter = "eq.$stdSection"
                 )
                 if (response.isSuccessful && !response.body().isNullOrEmpty()) response.body()!! else emptyList()
-            } catch (e: Exception) { emptyList() }
+            } catch (e: Exception) {
+                Log.w("SyncRepository", "Stage 1 getStudents notice: ${e.message}")
+                emptyList()
+            }
 
-            // Stage 2: If empty, fetch all students for this specific school_id and match locally
+            // Stage 2: If empty, try raw grade string if different
+            if (list.isEmpty() && grade != stdGrade) {
+                list = try {
+                    val response = api.getStudents(
+                        apiKey = apiKey,
+                        auth = authHeader,
+                        schoolId = cleanSchoolId,
+                        schoolFilter = "eq.$cleanSchoolId",
+                        gradeFilter = "eq.$grade",
+                        sectionFilter = "eq.$stdSection"
+                    )
+                    if (response.isSuccessful && !response.body().isNullOrEmpty()) response.body()!! else emptyList()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+
+            // Stage 3: If empty, fetch all students for this specific school_id and match locally
             if (list.isEmpty()) {
                 list = try {
                     val allResponse = api.getStudents(
@@ -2687,7 +2730,10 @@ class SyncRepository @Inject constructor(
                             matchSectionFlexible(it.section, section)
                         }
                     } else emptyList()
-                } catch (e: Exception) { emptyList() }
+                } catch (e: Exception) {
+                    Log.e("SyncRepository", "Stage 3 getStudents error: ${e.message}", e)
+                    emptyList()
+                }
             }
 
             val collator = java.text.Collator.getInstance(java.util.Locale("ar")).apply {

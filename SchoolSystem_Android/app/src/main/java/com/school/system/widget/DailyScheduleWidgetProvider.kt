@@ -84,14 +84,10 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int
         ) {
-            val views = RemoteViews(context.packageName, R.layout.widget_teacher_horizontal_strip)
+            val views = RemoteViews(context.packageName, R.layout.widget_daily_schedule_compact)
 
             val dayName = WidgetScheduleHelper.getEffectiveDayArabic(context)
-            views.setTextViewText(R.id.strip_header_day, dayName)
-
-            val currentActiveLesson = WidgetScheduleHelper.getCurrentActiveLessonNumber(context)
-            val isViewingRealToday = (dayName == WidgetScheduleHelper.getRealCurrentDayArabic())
-            val activeLessonNum = if (isViewingRealToday) currentActiveLesson else 0
+            views.setTextViewText(R.id.compact_day_text, dayName)
 
             val prefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
             val bossPrefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
@@ -114,92 +110,90 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
 
             val roleKey = context.getSharedPreferences("app_portal_prefs", Context.MODE_PRIVATE)
                 .getString("selected_role", null)?.lowercase() ?: ""
-            val isStudentMode = roleKey.contains("student") ||
-                    (studentGrade.isNotBlank() && teacherNameInput.isBlank())
-
-            val badgeText = when {
-                isStudentMode -> {
-                    if (studentGrade.isNotBlank()) {
-                        val shortGrade = WidgetScheduleHelper.cleanClassName(studentGrade)
-                        val sec = if (studentSection.isNotBlank()) "/$studentSection" else ""
-                        "🎒 $shortGrade$sec"
-                    } else {
-                        "🎒 جدول الطالب"
-                    }
-                }
-                teacherNameInput.isNotBlank() -> {
-                    "👨‍🏫 " + WidgetScheduleHelper.cleanTeacherFirstName(teacherNameInput)
-                }
-                else -> {
-                    "📅 جدول الحصص"
-                }
-            }
-            views.setTextViewText(R.id.strip_status_badge, badgeText)
+            val isStudentMode = roleKey.contains("student") || (studentGrade.isNotBlank() && teacherNameInput.isBlank())
 
             val lessons = WidgetScheduleHelper.getTodayTeacherLessons(context)
-            val lessonsByNum = lessons.associateBy { it.lessonNumber }
+            val nowMinutes = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) * 60 + Calendar.getInstance().get(Calendar.MINUTE)
 
-            val colIds = listOf(
-                R.id.col_lesson_1, R.id.col_lesson_2, R.id.col_lesson_3,
-                R.id.col_lesson_4, R.id.col_lesson_5, R.id.col_lesson_6
-            )
-            val subjIds = listOf(
-                R.id.text_subject_1, R.id.text_subject_2, R.id.text_subject_3,
-                R.id.text_subject_4, R.id.text_subject_5, R.id.text_subject_6
-            )
-            val classIds = listOf(
-                R.id.text_class_1, R.id.text_class_2, R.id.text_class_3,
-                R.id.text_class_4, R.id.text_class_5, R.id.text_class_6
-            )
+            var subject = ""
+            var className = ""
+            var timerText = "لا توجد حصص لك اليوم"
+            var badgeText = "لا توجد حصص"
+            var statusBg = R.drawable.widget_compact_normal_bg
+            var timerColor = "#FDE047"
 
-            for (i in 1..6) {
-                val lessonInfo = lessonsByNum[i]
-                val colViewId = colIds[i - 1]
-                val subjViewId = subjIds[i - 1]
-                val classViewId = classIds[i - 1]
+            val currentLesson = lessons.firstOrNull { lesson ->
+                val start = lesson.startHour * 60 + lesson.startMinute
+                val end = lesson.endHour * 60 + lesson.endMinute
+                nowMinutes in start..end
+            }
 
-                if (lessonInfo != null) {
-                    val cleanSubj = WidgetScheduleHelper.cleanSubjectName(lessonInfo.subject)
-                    val secondLine = if (isStudentMode) {
-                        if (lessonInfo.teacherName.isNotBlank() && lessonInfo.teacherName != "شاغر") {
-                            WidgetScheduleHelper.cleanTeacherFirstName(lessonInfo.teacherName)
-                        } else {
-                            String.format(java.util.Locale.US, "%02d:%02d", lessonInfo.startHour, lessonInfo.startMinute)
-                        }
-                    } else {
-                        WidgetScheduleHelper.cleanClassName(lessonInfo.className)
-                    }
-
-                    views.setTextViewText(subjViewId, cleanSubj)
-                    views.setTextViewText(classViewId, secondLine)
-
-                    if (i == activeLessonNum) {
-                        views.setTextColor(subjViewId, Color.parseColor("#FEF08A"))
-                        views.setTextColor(classViewId, Color.WHITE)
-                        views.setInt(colViewId, "setBackgroundResource", R.drawable.widget_active_teacher_cell_bg)
-                    } else {
-                        views.setTextColor(subjViewId, Color.WHITE)
-                        views.setTextColor(classViewId, Color.parseColor("#E0F2FE"))
-                        views.setInt(colViewId, "setBackgroundResource", R.drawable.widget_teacher_card_bg)
-                    }
+            if (currentLesson != null) {
+                subject = WidgetScheduleHelper.cleanSubjectName(currentLesson.subject)
+                className = if (isStudentMode) {
+                    if (currentLesson.teacherName.isNotBlank()) WidgetScheduleHelper.cleanTeacherFirstName(currentLesson.teacherName) else ""
                 } else {
-                    if (i == activeLessonNum) {
-                        views.setTextViewText(subjViewId, "شاغر")
-                        views.setTextViewText(classViewId, "الآن")
-                        views.setTextColor(subjViewId, Color.parseColor("#34D399"))
-                        views.setTextColor(classViewId, Color.parseColor("#FEF08A"))
-                        views.setInt(colViewId, "setBackgroundResource", R.drawable.widget_active_cell_bg)
+                    WidgetScheduleHelper.cleanClassName(currentLesson.className)
+                }
+                val remaining = (currentLesson.endHour * 60 + currentLesson.endMinute) - nowMinutes
+                badgeText = "الآن"
+                timerText = if (remaining <= 0) "انتهت الحصة" else "متبقي ${remaining} دقيقة"
+                statusBg = if (remaining <= 5) R.drawable.widget_compact_urgent_bg else R.drawable.widget_compact_ongoing_bg
+                timerColor = if (remaining <= 5) "#FECACA" else "#FDE047"
+            } else {
+                val nextLesson = lessons.firstOrNull { lesson ->
+                    val start = lesson.startHour * 60 + lesson.startMinute
+                    start > nowMinutes
+                }
+                if (nextLesson != null) {
+                    subject = WidgetScheduleHelper.cleanSubjectName(nextLesson.subject)
+                    className = if (isStudentMode) {
+                        if (nextLesson.teacherName.isNotBlank()) WidgetScheduleHelper.cleanTeacherFirstName(nextLesson.teacherName) else ""
                     } else {
-                        views.setTextViewText(subjViewId, "شاغر")
-                        views.setTextViewText(classViewId, "-")
-                        views.setTextColor(subjViewId, Color.parseColor("#94A3B8"))
-                        views.setTextColor(classViewId, Color.parseColor("#64748B"))
-                        views.setInt(colViewId, "setBackgroundResource", R.drawable.widget_item_bg)
+                        WidgetScheduleHelper.cleanClassName(nextLesson.className)
                     }
+                    val start = nextLesson.startHour * 60 + nextLesson.startMinute
+                    val remaining = start - nowMinutes
+                    badgeText = "قادم"
+                    timerText = if (remaining <= 0) "يبدأ الآن" else "يبدأ خلال ${remaining} دقيقة"
+                    statusBg = if (remaining <= 10) R.drawable.widget_compact_ongoing_bg else R.drawable.widget_compact_normal_bg
+                    timerColor = if (remaining <= 10) "#BAE6FD" else "#FDE047"
+                } else if (lessons.isNotEmpty()) {
+                    val lastLesson = lessons.last()
+                    subject = WidgetScheduleHelper.cleanSubjectName(lastLesson.subject)
+                    className = if (isStudentMode) {
+                        if (lastLesson.teacherName.isNotBlank()) WidgetScheduleHelper.cleanTeacherFirstName(lastLesson.teacherName) else ""
+                    } else {
+                        WidgetScheduleHelper.cleanClassName(lastLesson.className)
+                    }
+                    badgeText = "انتهى"
+                    timerText = "تمت الحصص اليوم"
+                    statusBg = R.drawable.widget_compact_normal_bg
+                    timerColor = "#E2E8F0"
+                } else {
+                    subject = "لا توجد حصص"
+                    className = ""
+                    badgeText = "لا توجد حصص"
+                    timerText = "لا توجد حصص لك اليوم"
+                    statusBg = R.drawable.widget_compact_normal_bg
+                    timerColor = "#E2E8F0"
                 }
             }
 
-            // Prev Day Intent
+            if (subject.isBlank()) {
+                subject = if (isStudentMode) "جدول الطالب" else "جدول الحصص"
+            }
+            if (className.isBlank() && isStudentMode && studentGrade.isNotBlank()) {
+                className = "${WidgetScheduleHelper.cleanClassName(studentGrade)}${if (studentSection.isNotBlank()) "/$studentSection" else ""}"
+            }
+
+            views.setTextViewText(R.id.compact_badge_text, badgeText)
+            views.setTextViewText(R.id.compact_subject_text, subject)
+            views.setTextViewText(R.id.compact_class_text, className)
+            views.setTextViewText(R.id.compact_timer_text, timerText)
+            views.setTextColor(R.id.compact_timer_text, Color.parseColor(timerColor))
+            views.setInt(R.id.compact_widget_root, "setBackgroundResource", statusBg)
+
             val prevIntent = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
                 action = ACTION_PREV_DAY
                 setPackage(context.packageName)
@@ -210,9 +204,8 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
                 prevIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.strip_btn_prev_day, prevPending)
+            views.setOnClickPendingIntent(R.id.compact_btn_prev_day, prevPending)
 
-            // Next Day Intent
             val nextIntent = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
                 action = ACTION_NEXT_DAY
                 setPackage(context.packageName)
@@ -223,9 +216,8 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
                 nextIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.strip_btn_next_day, nextPending)
+            views.setOnClickPendingIntent(R.id.compact_btn_next_day, nextPending)
 
-            // Refresh Intent (resets to today when manually clicked)
             val refreshIntent = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH_WIDGET
                 putExtra("reset_day", true)
@@ -237,9 +229,8 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
                 refreshIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.strip_btn_refresh, refreshPendingIntent)
+            views.setOnClickPendingIntent(R.id.compact_btn_refresh, refreshPendingIntent)
 
-            // Open App from Badge (Do not attach to root to prevent swallowing button clicks)
             val mainIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -249,7 +240,7 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
                 mainIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.strip_status_badge, mainPendingIntent)
+            views.setOnClickPendingIntent(R.id.compact_widget_root, mainPendingIntent)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

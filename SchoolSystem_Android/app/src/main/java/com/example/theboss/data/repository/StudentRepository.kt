@@ -11,8 +11,10 @@ import com.example.theboss.data.remote.JoinRequest
 import com.example.theboss.data.remote.ScheduleDto
 import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.UnknownHostException
 import javax.inject.Inject
@@ -97,6 +99,26 @@ class StudentRepository @Inject constructor(
             if (!schoolId.isNullOrBlank()) sysEditor.putString("school_id", schoolId.trim())
             if (!schoolName.isNullOrBlank()) sysEditor.putString("school_name", schoolName.trim())
             sysEditor.apply()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        try {
+            val db = com.school.system.data.SchoolDatabase.getInstance(context)
+            val cfgDao = db.configDao()
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                val current = cfgDao.getConfig().firstOrNull() ?: com.school.system.data.model.SchoolConfig()
+                cfgDao.saveConfig(
+                    current.copy(
+                        schoolId = if (!schoolId.isNullOrBlank()) schoolId.trim() else current.schoolId,
+                        schoolName = if (!schoolName.isNullOrBlank()) schoolName.trim() else current.schoolName,
+                        cloudUrl = if (url.isNotBlank()) url.trim() else current.cloudUrl,
+                        cloudKey = if (apiKey.isNotBlank()) apiKey.trim() else current.cloudKey,
+                        isVerified = true,
+                        isActivated = true
+                    )
+                )
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
