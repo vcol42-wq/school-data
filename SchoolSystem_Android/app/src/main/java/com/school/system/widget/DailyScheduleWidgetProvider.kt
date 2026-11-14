@@ -231,17 +231,6 @@ class DailyScheduleWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.compact_btn_refresh, refreshPendingIntent)
 
-            val mainIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val mainPendingIntent = PendingIntent.getActivity(
-                context,
-                201,
-                mainIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.compact_widget_root, mainPendingIntent)
-
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }
