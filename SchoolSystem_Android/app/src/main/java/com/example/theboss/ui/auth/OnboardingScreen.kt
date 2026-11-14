@@ -28,6 +28,11 @@ fun OnboardingScreen(
 ) {
     val context = LocalContext.current
 
+    androidx.activity.compose.BackHandler {
+        RoleManager.resetRoleBeforeLock(context)
+        onNavigateToRoleSelection()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -46,35 +51,33 @@ fun OnboardingScreen(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (!RoleManager.isRoleLocked(context)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopStart)
-                        .padding(horizontal = 16.dp, vertical = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopStart)
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = {
+                        RoleManager.resetRoleBeforeLock(context)
+                        onNavigateToRoleSelection()
+                    },
+                    colors = IconButtonDefaults.iconButtonColors(containerColor = Color.White.copy(alpha = 0.2f))
                 ) {
-                    IconButton(
-                        onClick = {
-                            RoleManager.resetRoleBeforeLock(context)
-                            onNavigateToRoleSelection()
-                        },
-                        colors = IconButtonDefaults.iconButtonColors(containerColor = Color.White.copy(alpha = 0.2f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "رجوع لاختيار البوابات",
-                            tint = Color.White
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "تغيير البوابة ↩️",
-                        color = Color(0xFFC7D2FE),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "رجوع لاختيار البوابات",
+                        tint = Color.White
                     )
                 }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "تغيير البوابة ↩️",
+                    color = Color(0xFFC7D2FE),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

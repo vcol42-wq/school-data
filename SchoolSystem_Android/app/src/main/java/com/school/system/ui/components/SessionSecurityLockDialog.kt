@@ -26,15 +26,16 @@ fun SessionSecurityLockDialog(
     lockedState: SecurityLockState.Locked,
     onVerifyNewCode: (String) -> Unit,
     onSwitchOffline: () -> Unit,
-    onScanQr: () -> Unit
+    onScanQr: () -> Unit,
+    onReturnToRoleSelection: () -> Unit = onSwitchOffline
 ) {
     var newCodeInput by remember { mutableStateOf("") }
     var showConfirmOffline by remember { mutableStateOf(false) }
 
     Dialog(
-        onDismissRequest = { /* Non-dismissible: cannot be dismissed by back press or outside click */ },
+        onDismissRequest = onReturnToRoleSelection,
         properties = DialogProperties(
-            dismissOnBackPress = false,
+            dismissOnBackPress = true,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false
         )
@@ -156,9 +157,23 @@ fun SessionSecurityLockDialog(
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFCA5A5))
                     ) {
                         Text(
-                            text = "الخيار الثاني: التحول إلى أوفلاين (مسح الشعب) ⚠️",
+                            text = "التحول إلى أوفلاين (مسح الشعب) ⚠️",
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp
+                        )
+                    }
+
+                    // Option 3: Return to Role Selection Screen
+                    TextButton(
+                        onClick = onReturnToRoleSelection,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            text = "العودة لشاشة البوابات الثلاثة 🚪",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 } else {

@@ -37,7 +37,9 @@ class JoinRequestViewModel @Inject constructor(
         apiKey: String
     ) {
         viewModelScope.launch {
-            repository.pairSchoolDirectly(
+            _isLoading.value = true
+            _error.value = null
+            val result = repository.pairSchoolDirectly(
                 schoolId = schoolId,
                 schoolCode = schoolCode,
                 schoolName = schoolName,
@@ -46,6 +48,12 @@ class JoinRequestViewModel @Inject constructor(
             )
             if (schoolId.isNotBlank() && schoolId != "independent_student" && schoolId != "school_01") {
                 com.school.system.utils.RoleManager.lockRole(context, com.school.system.utils.AppRole.STUDENT)
+            }
+            _isLoading.value = false
+            if (result.isSuccess) {
+                _isSuccess.value = true
+            } else {
+                _error.value = result.exceptionOrNull()?.message ?: "فشل ربط المدرسة من الباركود"
             }
         }
     }

@@ -50,8 +50,12 @@ fun SchoolSystemNavHost(
     val securityLockState by settingsViewModel.syncManager.securityLockState.collectAsState()
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        settingsViewModel.syncManager.validateSessionIntegrity()
+    val currentActiveRole = RoleManager.getSelectedRole(context)
+
+    androidx.compose.runtime.LaunchedEffect(currentActiveRole) {
+        if (currentActiveRole == AppRole.TEACHER || currentActiveRole == AppRole.PRINCIPAL) {
+            settingsViewModel.syncManager.validateSessionIntegrity()
+        }
     }
 
     if (config == null) {
@@ -64,34 +68,42 @@ fun SchoolSystemNavHost(
         return
     }
 
-    (securityLockState as? com.school.system.data.SecurityLockState.Locked)?.let { locked ->
-        com.school.system.ui.components.SessionSecurityLockDialog(
-            lockedState = locked,
-            onVerifyNewCode = { newCode ->
-                coroutineScope.launch {
-                    val ok = settingsViewModel.syncManager.connectAndPairQr(newCode)
-                    if (ok) {
-                        settingsViewModel.syncManager.validateSessionIntegrity()
-                        android.widget.Toast.makeText(context, "تم ربط المدرسة بالرمز الجديد بنجاح ✓", android.widget.Toast.LENGTH_LONG).show()
-                    } else {
-                        android.widget.Toast.makeText(context, "الرمز الجديد غير صحيح أو تعذر التحقق", android.widget.Toast.LENGTH_LONG).show()
+    if (currentActiveRole == AppRole.TEACHER || currentActiveRole == AppRole.PRINCIPAL) {
+        (securityLockState as? com.school.system.data.SecurityLockState.Locked)?.let { locked ->
+            com.school.system.ui.components.SessionSecurityLockDialog(
+                lockedState = locked,
+                onVerifyNewCode = { newCode ->
+                    coroutineScope.launch {
+                        val ok = settingsViewModel.syncManager.connectAndPairQr(newCode)
+                        if (ok) {
+                            settingsViewModel.syncManager.validateSessionIntegrity()
+                            android.widget.Toast.makeText(context, "تم ربط المدرسة بالرمز الجديد بنجاح ✓", android.widget.Toast.LENGTH_LONG).show()
+                        } else {
+                            android.widget.Toast.makeText(context, "الرمز الجديد غير صحيح أو تعذر التحقق", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
-                }
-            },
-            onSwitchOffline = {
-                coroutineScope.launch {
-                    settingsViewModel.syncManager.purgeEnrolledSchoolData(context)
-                    RoleManager.resetRoleBeforeLock(context)
+                },
+                onSwitchOffline = {
+                    coroutineScope.launch {
+                        settingsViewModel.syncManager.purgeEnrolledSchoolData(context)
+                        RoleManager.resetToRoleSelection(context)
+                        navController.navigate("role_selection") {
+                            popUpTo(0) { inclusive = true }
+                        }
+                        android.widget.Toast.makeText(context, "تم التحول للوضع المحلي ومسح الشعب بنجاح 👤", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                },
+                onScanQr = {
+                    navController.navigate("qr_scanner")
+                },
+                onReturnToRoleSelection = {
+                    RoleManager.resetToRoleSelection(context)
                     navController.navigate("role_selection") {
                         popUpTo(0) { inclusive = true }
                     }
-                    android.widget.Toast.makeText(context, "تم التحول للوضع المحلي ومسح الشعب بنجاح 👤", android.widget.Toast.LENGTH_LONG).show()
                 }
-            },
-            onScanQr = {
-                navController.navigate("qr_scanner")
-            }
-        )
+            )
+        }
     }
 
     NavHost(

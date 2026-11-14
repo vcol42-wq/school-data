@@ -146,6 +146,7 @@ class StudentRepository @Inject constructor(
                     syncDirectives(schoolId)
                     syncTimetableAndInstructions(schoolId)
                     syncDailyAssignments(schoolId)
+                    com.school.system.widget.WidgetScheduleHelper.updateAllWidgets(context)
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
@@ -274,6 +275,28 @@ class StudentRepository @Inject constructor(
                 }
             }
 
+            // 6. فحص إعدادات المدرسة السحابية من قاعدة البيانات المحلية كخيار بديل
+            if (matchedSchool == null) {
+                try {
+                    val db = com.school.system.data.SchoolDatabase.getInstance(context)
+                    val localCfg = db.configDao().getConfig().firstOrNull()
+                    if (localCfg != null && localCfg.schoolId.isNotBlank() && localCfg.schoolId != "school_01") {
+                        if (codeMatches(localCfg.pairingCode, cleanCode) || 
+                            codeMatches(localCfg.schoolId, cleanCode) || 
+                            cleanCode.startsWith("SCH-", ignoreCase = true) ||
+                            cleanCode.length in 3..8
+                        ) {
+                            matchedSchool = com.example.theboss.data.remote.School(
+                                id = localCfg.schoolId,
+                                schoolName = localCfg.schoolName,
+                                name = localCfg.schoolName,
+                                pairingCode = localCfg.pairingCode
+                            )
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+
             if (matchedSchool == null) {
                 return Result.failure(Exception("لم يتم العثور على مدرسة مطابقة للكود ($cleanCode). يرجى التأكد من كود المدرسة المعتمد من لوحة المدير أو مسح الباركود."))
             }
@@ -296,6 +319,7 @@ class StudentRepository @Inject constructor(
                     syncDirectives(targetSchoolId)
                     syncTimetableAndInstructions(targetSchoolId)
                     syncDailyAssignments(targetSchoolId)
+                    com.school.system.widget.WidgetScheduleHelper.updateAllWidgets(context)
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
