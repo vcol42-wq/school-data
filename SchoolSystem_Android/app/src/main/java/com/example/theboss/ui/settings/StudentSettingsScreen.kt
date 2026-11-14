@@ -791,6 +791,26 @@ fun StudentSettingsScreen(
                     }
                 }
             }
+
+            // Footer Version Info
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "المنظومة المدرسية الموحدة • ${com.school.system.utils.AppVersionHelper.getFormattedVersion(context)}",
+                        color = currentTheme.textSecondaryColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "بوابة الطالب وأولياء الأمور 🎓",
+                        color = currentTheme.textSecondaryColor.copy(alpha = 0.7f),
+                        fontSize = 10.sp
+                    )
+                }
+            }
         }
     }
 

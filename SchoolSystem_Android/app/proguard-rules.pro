@@ -2,7 +2,7 @@
 # Room, and Hilt without retaining entire implementation packages.
 -keepattributes Signature,*Annotation*,EnclosingMethod,InnerClasses
 
--keepclassmembers,allowobfuscation class * {
+-keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
 }
 
@@ -13,8 +13,10 @@
 -keep class com.school.system.data.*Response { *; }
 -keep class com.school.system.data.Supabase* { *; }
 -keep class com.school.system.data.Student* { *; }
+-keep class com.example.theboss.data.** { *; }
+-keep class com.google.gson.** { *; }
 
--keep,allowoptimization interface * {
+-keep interface * {
     @retrofit2.http.* <methods>;
 }
 
@@ -74,7 +76,7 @@
 # ==================== Gson ====================
 -keepattributes Signature
 -keepattributes *Annotation*
--keepclassmembers,allowobfuscation class * {
+-keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
 }
 

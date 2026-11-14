@@ -97,7 +97,7 @@ fun PrincipalOnboardingScreen(
         scannedCode?.value?.let { code ->
             isLoading = true
             statusText = "جاري تفعيل بوابة المدير عبر الباركود..."
-            scope.launch {
+            try {
                 val ok = viewModel.syncManager.connectAndPairQr(code, forceRole = "supervisor")
                 isLoading = false
                 if (ok) {
@@ -107,8 +107,13 @@ fun PrincipalOnboardingScreen(
                     statusText = "تعذر قراءة الباركود، يرجى إعادة المحاولة"
                     Toast.makeText(context, "تعذر تفعيل باركود المدير", Toast.LENGTH_LONG).show()
                 }
+            } catch (e: Exception) {
+                isLoading = false
+                statusText = "حدث خطأ أثناء تفعيل باركود المدير"
+                Toast.makeText(context, "حدث خطأ أثناء التفعيل: ${e.localizedMessage ?: "حاول مجدداً"}", Toast.LENGTH_LONG).show()
+            } finally {
+                navController?.currentBackStackEntry?.savedStateHandle?.remove<String>("scanned_code")
             }
-            navController.currentBackStackEntry?.savedStateHandle?.remove<String>("scanned_code")
         }
     }
 
@@ -846,6 +851,18 @@ fun PrincipalOnboardingScreen(
                         lineHeight = 16.sp
                     )
                 }
+            }
+
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "المنظومة المدرسية الموحدة • ${com.school.system.utils.AppVersionHelper.getFormattedVersion(context)}",
+                    color = Color(0xFF64748B),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
 
             Spacer(modifier = Modifier.height(20.dp))

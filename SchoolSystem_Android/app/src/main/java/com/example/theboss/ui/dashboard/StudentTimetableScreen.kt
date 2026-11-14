@@ -1243,7 +1243,24 @@ fun StudentTimetableScreen(
             Scaffold(
                 topBar = {
                     TopAppBar(
-                        title = { Text("منصة الطالب 🎓", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp) },
+                        title = { 
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("منصة الطالب 🎓", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                                Spacer(Modifier.width(6.dp))
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "v${com.school.system.utils.AppVersionHelper.getVersionName(context)}",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        },
                         navigationIcon = {
                             if (onBack != null) {
                                 IconButton(onClick = onBack) {

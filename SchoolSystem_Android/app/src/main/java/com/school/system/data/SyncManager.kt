@@ -207,8 +207,11 @@ class SyncManager @Inject constructor(
             var schoolName = ""
             var directorateName = ""
 
-            if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-                val jsonObj = org.json.JSONObject(trimmed)
+            val jsonStart = trimmed.indexOf('{')
+            val jsonEnd = trimmed.lastIndexOf('}')
+            if (jsonStart != -1 && jsonEnd > jsonStart) {
+                val jsonStr = trimmed.substring(jsonStart, jsonEnd + 1)
+                val jsonObj = org.json.JSONObject(jsonStr)
 
                 fun jsonOpt(vararg keys: String): String? {
                     for (k in keys) {
@@ -300,6 +303,27 @@ class SyncManager @Inject constructor(
                 if (schoolName.isNotBlank()) {
                     schoolRepository.updateSchoolLocally(schoolId, pairingCode, schoolName)
                 }
+                try {
+                    val diyalaPrefs = context.getSharedPreferences("diyala_school_prefs", android.content.Context.MODE_PRIVATE)
+                    diyalaPrefs.edit()
+                        .putString("school_id", schoolId)
+                        .putString("diyala_school_id", schoolId)
+                        .putString("school_name", if (schoolName.isNotBlank()) schoolName else currentConfig.schoolName)
+                        .putString("pairing_code", pairingCode)
+                        .putString("supabase_url", url)
+                        .putString("supabase_key", apiKey)
+                        .apply()
+
+                    val bossPrefs = context.getSharedPreferences("the_boss_prefs", android.content.Context.MODE_PRIVATE)
+                    bossPrefs.edit()
+                        .putString("school_id", schoolId)
+                        .putString("school_code", pairingCode)
+                        .putString("school_name", if (schoolName.isNotBlank()) schoolName else currentConfig.schoolName)
+                        .putString("cloud_url", url)
+                        .putString("cloud_key", apiKey)
+                        .apply()
+                } catch (_: Exception) {}
+
                 if (schoolId.isNotBlank() && schoolId != "school_01") {
                     try {
                         syncRepository.downloadRoster(

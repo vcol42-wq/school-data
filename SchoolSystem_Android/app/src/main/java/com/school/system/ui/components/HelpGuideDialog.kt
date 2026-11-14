@@ -87,7 +87,7 @@ fun HelpGuideDialog(
                                     fontWeight = FontWeight.Black
                                 )
                                 Text(
-                                    text = "إرشادات استخدام سجل المدرس الذكي",
+                                    text = "إرشادات استخدام سجل المدرس الذكي • ${com.school.system.utils.AppVersionHelper.getFormattedVersion(context)}",
                                     color = Color(0xFFC7D2FE),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium

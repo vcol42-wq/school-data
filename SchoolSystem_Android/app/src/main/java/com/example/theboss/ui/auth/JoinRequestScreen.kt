@@ -48,18 +48,21 @@ fun JoinRequestScreen(
         scannedCode?.value?.let { code ->
             try {
                 val clean = code.trim()
-                if (clean.startsWith("{") && clean.endsWith("}")) {
-                    val jsonObj = org.json.JSONObject(clean)
+                val jsonStart = clean.indexOf('{')
+                val jsonEnd = clean.lastIndexOf('}')
+                if (jsonStart != -1 && jsonEnd > jsonStart) {
+                    val jsonStr = clean.substring(jsonStart, jsonEnd + 1)
+                    val jsonObj = org.json.JSONObject(jsonStr)
                     
-                    val url = jsonObj.optString("url", "").trim()
-                    val apiKey = jsonObj.optString("apiKey", "").trim()
-                    val sCode = jsonObj.optString("schoolId", jsonObj.optString("id", "")).trim()
-                    val pCode = jsonObj.optString("studentPairingCode", jsonObj.optString("student_pairing_code", jsonObj.optString("pairingCode", ""))).trim()
-                    val sName = jsonObj.optString("schoolName", jsonObj.optString("name", "")).trim()
+                    val url = jsonObj.optString("url", jsonObj.optString("cloudUrl", jsonObj.optString("supabaseUrl", ""))).trim()
+                    val apiKey = jsonObj.optString("apiKey", jsonObj.optString("cloudKey", jsonObj.optString("anonKey", ""))).trim()
+                    val sCode = jsonObj.optString("schoolId", jsonObj.optString("school_id", jsonObj.optString("id", ""))).trim()
+                    val pCode = jsonObj.optString("studentPairingCode", jsonObj.optString("student_pairing_code", jsonObj.optString("pairingCode", jsonObj.optString("pairing_code", "")))).trim()
+                    val sName = jsonObj.optString("schoolName", jsonObj.optString("school_name", jsonObj.optString("name", ""))).trim()
                     
                     val cleanCode = when {
-                        pCode.isNotBlank() && !pCode.startsWith("{") -> pCode
-                        sCode.isNotBlank() && !sCode.startsWith("{") -> sCode
+                        pCode.isNotBlank() && !pCode.contains("{") -> pCode
+                        sCode.isNotBlank() && !sCode.contains("{") -> sCode
                         else -> ""
                     }
                     schoolCode = cleanCode
@@ -77,23 +80,36 @@ fun JoinRequestScreen(
                     val nameMsg = if (sName.isNotBlank()) " ($sName)" else ""
                     android.widget.Toast.makeText(context, "تم مسح باركود المدرسة وربطها بنجاح$nameMsg ✓", android.widget.Toast.LENGTH_SHORT).show()
                 } else {
-                    schoolCode = clean
-                    android.widget.Toast.makeText(context, "تم مسح الرمز بنجاح: $schoolCode ✓", android.widget.Toast.LENGTH_SHORT).show()
+                    val rawClean = clean.takeWhile { it != '\n' && it != '\r' }.trim()
+                    if (!rawClean.contains("{")) {
+                        schoolCode = rawClean
+                        android.widget.Toast.makeText(context, "تم مسح الرمز بنجاح: $schoolCode ✓", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             } catch (e: Exception) {
                 // Ensure raw JSON is NEVER set into schoolCode
                 val raw = code.trim()
-                if (raw.startsWith("{")) {
+                if (raw.contains("{")) {
                     val fallbackMatch = "\"studentPairingCode\"\\s*:\\s*\"([^\"]+)\"".toRegex().find(raw)
+                        ?: "\"student_pairing_code\"\\s*:\\s*\"([^\"]+)\"".toRegex().find(raw)
                         ?: "\"pairingCode\"\\s*:\\s*\"([^\"]+)\"".toRegex().find(raw)
+                        ?: "\"pairing_code\"\\s*:\\s*\"([^\"]+)\"".toRegex().find(raw)
                         ?: "\"schoolId\"\\s*:\\s*\"([^\"]+)\"".toRegex().find(raw)
-                    schoolCode = fallbackMatch?.groupValues?.get(1)?.trim() ?: ""
+                        ?: "\"id\"\\s*:\\s*\"([^\"]+)\"".toRegex().find(raw)
+                    val extracted = fallbackMatch?.groupValues?.get(1)?.trim() ?: ""
+                    if (extracted.isNotBlank() && !extracted.contains("{")) {
+                        schoolCode = extracted
+                    }
                 } else {
-                    schoolCode = raw
+                    val rawClean = raw.takeWhile { it != '\n' && it != '\r' }.trim()
+                    if (!rawClean.contains("{")) {
+                        schoolCode = rawClean
+                    }
                 }
                 android.widget.Toast.makeText(context, "تم قراءة الرمز: $schoolCode", android.widget.Toast.LENGTH_SHORT).show()
+            } finally {
+                navController?.currentBackStackEntry?.savedStateHandle?.remove<String>("scanned_code")
             }
-            navController?.currentBackStackEntry?.savedStateHandle?.remove<String>("scanned_code")
         }
     }
 
@@ -109,16 +125,25 @@ fun JoinRequestScreen(
         }
     }
 
+    androidx.activity.compose.BackHandler {
+        RoleManager.resetRoleBeforeLock(context)
+        if (navController != null && navController.previousBackStackEntry != null) {
+            navController.popBackStack()
+        } else {
+            onNavigateToRoleSelection()
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("بوابة الطالب - تسجيل وانضمام 🎓", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (navController?.previousBackStackEntry != null) {
+                        RoleManager.resetRoleBeforeLock(context)
+                        if (navController != null && navController.previousBackStackEntry != null) {
                             navController.popBackStack()
-                        } else if (!RoleManager.isRoleLocked(context)) {
-                            RoleManager.resetRoleBeforeLock(context)
+                        } else {
                             onNavigateToRoleSelection()
                         }
                     }) {
@@ -126,15 +151,13 @@ fun JoinRequestScreen(
                     }
                 },
                 actions = {
-                    if (!RoleManager.isRoleLocked(context)) {
-                        TextButton(
-                            onClick = {
-                                RoleManager.resetRoleBeforeLock(context)
-                                onNavigateToRoleSelection()
-                            }
-                        ) {
-                            Text("تغيير البوابة ↩️", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    TextButton(
+                        onClick = {
+                            RoleManager.resetRoleBeforeLock(context)
+                            onNavigateToRoleSelection()
                         }
+                    ) {
+                        Text("تغيير البوابة ↩️", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                     }
                 }
             )
@@ -367,6 +390,19 @@ fun JoinRequestScreen(
 
             viewModel.error.value?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+
+            // Footer Version Info
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "المنظومة المدرسية الموحدة • ${com.school.system.utils.AppVersionHelper.getFormattedVersion(context)}",
+                    color = androidx.compose.ui.graphics.Color(0xFF64748B),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

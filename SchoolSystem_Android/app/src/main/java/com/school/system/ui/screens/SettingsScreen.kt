@@ -628,7 +628,13 @@ fun SettingsScreen(
                 title = { 
                     Column {
                         Text(if (currentSubPage == 0) "الإعدادات ⚙️" else "المزيد ⚙️", fontWeight = FontWeight.Black, fontSize = 17.sp, color = currentTheme.textPrimaryColor)
-                        Text(if (currentSubPage == 0) "الحساب والربط" else "النسخ الاحتياطي", fontSize = 11.sp, color = currentTheme.textSecondaryColor, fontWeight = FontWeight.Normal)
+                        Text(
+                            text = if (currentSubPage == 0) "الحساب والربط • ${com.school.system.utils.AppVersionHelper.getFormattedVersion(context)}" 
+                                   else "النسخ الاحتياطي • ${com.school.system.utils.AppVersionHelper.getFormattedVersion(context)}", 
+                            fontSize = 11.sp, 
+                            color = currentTheme.textSecondaryColor, 
+                            fontWeight = FontWeight.Normal
+                        )
                     }
                 },
                 navigationIcon = {
@@ -1215,6 +1221,19 @@ fun SettingsScreen(
                             modifier = Modifier.size(22.dp)
                         )
                     }
+                }
+
+                // Footer Version Info for Page 1
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "المنظومة المدرسية الموحدة • ${com.school.system.utils.AppVersionHelper.getFormattedVersion(context)}",
+                        color = currentTheme.textSecondaryColor,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
@@ -1902,7 +1921,7 @@ fun SettingsScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "المنظومة المدرسية الموحدة - الإصدار 6.3",
+                        text = "المنظومة المدرسية الموحدة • ${com.school.system.utils.AppVersionHelper.getFormattedVersion(context)}",
                         color = Color(0xFF94A3B8),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold

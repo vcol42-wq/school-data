@@ -100,7 +100,7 @@ fun OnboardingScreen(
         scannedCode?.value?.let { code ->
             isLoading = true
             statusText = "جاري الاقتران عبر الباركود..."
-            scope.launch {
+            try {
                 val ok = viewModel.syncManager.connectAndPairQr(code)
                 isLoading = false
                 if (ok) {
@@ -113,8 +113,13 @@ fun OnboardingScreen(
                     statusText = "تعذر قراءة الباركود، يرجى إعادة المحاولة"
                     Toast.makeText(context, "تعذر قراءة الباركود", Toast.LENGTH_LONG).show()
                 }
+            } catch (e: Exception) {
+                isLoading = false
+                statusText = "حدث خطأ أثناء قراءة الباركود"
+                Toast.makeText(context, "حدث خطأ أثناء معالجة الرمز: ${e.localizedMessage ?: "حاول مجدداً"}", Toast.LENGTH_LONG).show()
+            } finally {
+                navController?.currentBackStackEntry?.savedStateHandle?.remove<String>("scanned_code")
             }
-            navController.currentBackStackEntry?.savedStateHandle?.remove<String>("scanned_code")
         }
     }
 
@@ -528,6 +533,19 @@ fun OnboardingScreen(
                 Icon(Icons.Default.Info, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("دليل الاستخدام والتعليمات 📖", color = Color(0xFF2563EB), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+
+            // Footer Version Info
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "المنظومة المدرسية الموحدة • ${com.school.system.utils.AppVersionHelper.getFormattedVersion(context)}",
+                    color = Color(0xFF64748B),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 

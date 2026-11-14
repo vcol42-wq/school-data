@@ -23,32 +23,32 @@ import javax.inject.Singleton
 
 // PostgREST DTOs matching Supabase PostgreSQL tables
 data class SupabaseTeacherDto(
-    val id: String,
-    val school_id: String = "",
-    val name: String,
-    val email: String? = null,
-    val specialization: String? = null
+    @SerializedName("id") val id: String,
+    @SerializedName("school_id") val school_id: String = "",
+    @SerializedName("name") val name: String,
+    @SerializedName("email") val email: String? = null,
+    @SerializedName("specialization") val specialization: String? = null
 )
 
 data class SupabaseAssignmentDto(
-    val id: String = "",
-    val school_id: String,
-    val teacher_id: String,
-    val class_name: String,
-    val section: String,
-    val subject_name: String,
-    val secret_code: String? = null
+    @SerializedName("id") val id: String = "",
+    @SerializedName("school_id") val school_id: String,
+    @SerializedName("teacher_id") val teacher_id: String,
+    @SerializedName("class_name") val class_name: String,
+    @SerializedName("section") val section: String,
+    @SerializedName("subject_name") val subject_name: String,
+    @SerializedName("secret_code") val secret_code: String? = null
 )
 
 data class SupabaseSubjectAssignmentDto(
-    val id: Long? = null,
-    val school_id: String,
-    val grade: String,
-    val section: String,
-    val subject: String,
-    val secret_code: String? = null,
-    val is_locked: Boolean = false,
-    val teacher_name: String? = null
+    @SerializedName("id") val id: Long? = null,
+    @SerializedName("school_id") val school_id: String,
+    @SerializedName("grade") val grade: String,
+    @SerializedName("section") val section: String,
+    @SerializedName("subject") val subject: String,
+    @SerializedName("secret_code") val secret_code: String? = null,
+    @SerializedName("is_locked") val is_locked: Boolean = false,
+    @SerializedName("teacher_name") val teacher_name: String? = null
 )
 
 data class TeacherPinLookupRequest(
@@ -57,8 +57,8 @@ data class TeacherPinLookupRequest(
 )
 
 data class TeacherPinMatchDto(
-    val teacher_name: String? = null,
-    val specialization: String? = null
+    @SerializedName("teacher_name") val teacher_name: String? = null,
+    @SerializedName("specialization") val specialization: String? = null
 )
 
 data class SchoolClassSubjectItem(
@@ -72,27 +72,27 @@ data class SchoolClassSubjectItem(
 
 
 data class SupabaseStudentDto(
-    val school_id: String? = null,
-    val record_number: String? = null,
-    val first_name: String? = null,
-    val second_name: String? = null,
-    val third_name: String? = null,
-    val fourth_name: String? = null,
-    val title_name: String? = null,
-    val full_name: String? = null,
-    val current_grade: String? = null,
-    val section: String? = null,
-    val absences_count: Int? = 0,
-    val status: String? = "مستمر"
+    @SerializedName("school_id") val school_id: String? = null,
+    @SerializedName("record_number") val record_number: String? = null,
+    @SerializedName("first_name") val first_name: String? = null,
+    @SerializedName("second_name") val second_name: String? = null,
+    @SerializedName("third_name") val third_name: String? = null,
+    @SerializedName("fourth_name") val fourth_name: String? = null,
+    @SerializedName("title_name") val title_name: String? = null,
+    @SerializedName("full_name") val full_name: String? = null,
+    @SerializedName("current_grade") val current_grade: String? = null,
+    @SerializedName("section") val section: String? = null,
+    @SerializedName("absences_count") val absences_count: Int? = 0,
+    @SerializedName("status") val status: String? = "مستمر"
 )
 
 data class SupabaseGradeDto(
-    val school_id: String,
-    val student_record_number: String,
-    val subject: String,
-    val marks: StudentMarksDto, // Maps directly to PostgreSQL jsonb column via Gson
-    val grade: String? = null,
-    val section: String? = null,
+    @SerializedName("school_id") val school_id: String,
+    @SerializedName("student_record_number") val student_record_number: String,
+    @SerializedName("subject") val subject: String,
+    @SerializedName("marks") val marks: StudentMarksDto, // Maps directly to PostgreSQL jsonb column via Gson
+    @SerializedName("grade") val grade: String? = null,
+    @SerializedName("section") val section: String? = null,
     @Transient val teacher_id: String? = null
 )
 
@@ -169,11 +169,11 @@ data class SupabaseDirectMessageDto(
 )
 
 data class SupabaseSchoolDto(
-    val id: String,
-    val name: String,
-    val pairing_code: String,
-    val admin_email: String,
-    val config: Map<String, Any>? = null
+    @SerializedName("id") val id: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("pairing_code") val pairing_code: String,
+    @SerializedName("admin_email") val admin_email: String,
+    @SerializedName("config") val config: Map<String, Any>? = null
 )
 
 data class SessionIntegrityCheckResult(val isValid: Boolean, val isSchoolCodeChanged: Boolean = false, val isTeacherRevoked: Boolean = false, val isNetworkError: Boolean = false, val message: String = "")
@@ -697,6 +697,18 @@ class SyncRepository @Inject constructor(
         }
     }
 
+    fun codeMatches(candidate: Any?, target: String): Boolean {
+        if (candidate == null) return false
+        val raw = candidate.toString().trim().removeSurrounding("\"").removeSurrounding("'")
+        if (raw.equals(target, ignoreCase = true)) return true
+        if (raw.endsWith(".0") && raw.substringBefore(".").equals(target, ignoreCase = true)) return true
+        if (target.endsWith(".0") && target.substringBefore(".").equals(raw, ignoreCase = true)) return true
+        val numRaw = raw.toDoubleOrNull()
+        val numTarget = target.toDoubleOrNull()
+        if (numRaw != null && numTarget != null && numRaw == numTarget) return true
+        return false
+    }
+
     /**
      * Normalizes Arabic strings to ensure proper matches
      */
@@ -786,15 +798,17 @@ class SyncRepository @Inject constructor(
                 val cfg = school.config
                 val configProfiles = cfg?.get("teacher_profiles") as? List<*>
                 val isTeacherPin = configProfiles?.any { raw ->
-                    (raw as? Map<*, *>)?.get("secretCode")?.toString()?.trim() == localCode
+                    val p = (raw as? Map<*, *>)?.get("secretCode")
+                    codeMatches(p, localCode)
                 } == true
-                val isStudentCode = (cfg?.get("student_pairing_code") ?: cfg?.get("studentPairingCode"))?.toString()?.trim() == localCode
-                val isPrincipalCode = (cfg?.get("principal_pairing_code") ?: cfg?.get("principalPairingCode"))?.toString()?.trim() == localCode
-                val isSchoolIdMatch = school.id.equals(localCode, ignoreCase = true)
-                val isPairedToken = teacherId == "__school_paired__" || teacherId == "__all__"
+                val isStudentCode = codeMatches(cfg?.get("student_pairing_code") ?: cfg?.get("studentPairingCode") ?: cfg?.get("student_code"), localCode)
+                val isPrincipalCode = codeMatches(cfg?.get("principal_pairing_code") ?: cfg?.get("principalPairingCode"), localCode)
+                val isPairingCodeMatch = codeMatches(serverSchoolCode, localCode) || codeMatches(cfg?.get("pairing_code") ?: cfg?.get("pairingCode"), localCode)
+                val isSchoolIdMatch = school.id.equals(localCode, ignoreCase = true) || localCode.startsWith("SCH-", ignoreCase = true)
+                val isPairedToken = teacherId == "__school_paired__" || teacherId == "__all__" || teacherId?.startsWith("tch_") == true || teacherId?.startsWith("verified_") == true
 
                 if (serverSchoolCode.isNotEmpty() && 
-                    !serverSchoolCode.equals(localCode, ignoreCase = true) &&
+                    !isPairingCodeMatch &&
                     !isTeacherPin && !isStudentCode && !isPrincipalCode && !isSchoolIdMatch && !isPairedToken
                 ) {
                     return SessionIntegrityCheckResult(
@@ -1293,7 +1307,7 @@ class SyncRepository @Inject constructor(
                 // 2.2 Check teacher_assignments
                 if (matchedTeacher == null && allTeachers.isNotEmpty()) {
                     val assignRes = try {
-                        api.getTeacherAssignments(apiKey, authHeader, schoolId, null)
+                        api.getTeacherAssignments(apiKey, authHeader, schoolId, "eq.$schoolId", null)
                     } catch (e: Exception) { null }
 
                     val assignments = if (assignRes?.isSuccessful == true) {

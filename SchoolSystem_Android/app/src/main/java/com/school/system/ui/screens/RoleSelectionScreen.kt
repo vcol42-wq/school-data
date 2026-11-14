@@ -114,6 +114,22 @@ fun RoleSelectionScreen(
                         color = Color(0xFF94A3B8),
                         textAlign = TextAlign.Center
                     )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Surface(
+                        color = Color(0xFF1E293B),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFF334155))
+                    ) {
+                        Text(
+                            text = com.school.system.utils.AppVersionHelper.getFormattedVersion(context),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF38BDF8),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
 
@@ -221,6 +237,15 @@ fun RoleSelectionScreen(
                     }
                 }
             }
+
+            // Footer Version Indicator
+            Text(
+                text = "المنظومة المدرسية الموحدة • ${com.school.system.utils.AppVersionHelper.getFormattedVersion(context)}",
+                color = Color(0xFF64748B),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
         }
     }
 }

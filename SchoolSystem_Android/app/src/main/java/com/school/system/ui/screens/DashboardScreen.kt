@@ -97,17 +97,32 @@ fun DashboardScreen(
         topBar = {
             TopAppBar(
                 title = { 
-                    Surface(
-                        color = currentTheme.primaryColor.copy(alpha = 0.15f),
-                        shape = CircleShape,
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.School,
-                                contentDescription = "أيقونة التطبيق",
-                                modifier = Modifier.size(22.dp),
-                                tint = currentTheme.primaryColor
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = currentTheme.primaryColor.copy(alpha = 0.15f),
+                            shape = CircleShape,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.School,
+                                    contentDescription = "أيقونة التطبيق",
+                                    modifier = Modifier.size(22.dp),
+                                    tint = currentTheme.primaryColor
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            color = currentTheme.primaryColor.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "v${com.school.system.utils.AppVersionHelper.getVersionName(context)}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = currentTheme.primaryColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     }
