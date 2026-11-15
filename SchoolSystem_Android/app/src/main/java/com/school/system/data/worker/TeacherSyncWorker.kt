@@ -33,6 +33,10 @@ class TeacherSyncWorker(
             val syncRepo = entryPoint.syncRepository()
             syncRepo.fetchAndNotifyDirectives()
 
+            try {
+                com.school.system.widget.WidgetScheduleHelper.updateAllWidgets(applicationContext)
+            } catch (_: Exception) {}
+
             Result.success()
         } catch (e: Exception) {
             e.printStackTrace()

@@ -1644,7 +1644,8 @@ class SyncRepository @Inject constructor(
                     val s = stdDto.section ?: ""
                     isGradeMatch(g, targetGradeStd) &&
                     (standardizeSectionName(s) == targetSecStd || targetSecStd == "الكل" || (targetSecStd == "اللغة" && standardizeSectionName(s) == "أ"))
-                }.sortedWith { s1, s2 ->
+                }.distinctBy { (it.full_name ?: "").trim() }
+                .sortedWith { s1, s2 ->
                     val n1 = s1.full_name?.trim()?.replace("^\\d+[\\.\\-\\s]+".toRegex(), "") ?: ""
                     val n2 = s2.full_name?.trim()?.replace("^\\d+[\\.\\-\\s]+".toRegex(), "") ?: ""
                     collator.compare(n1, n2)
@@ -1947,7 +1948,8 @@ class SyncRepository @Inject constructor(
                     val s = stdDto.section ?: ""
                     isGradeMatch(g, targetGradeStd) &&
                     (standardizeSectionName(s) == targetSecStd || targetSecStd == "الكل" || (targetSecStd == "اللغة" && standardizeSectionName(s) == "أ"))
-                }.sortedWith { s1, s2 ->
+                }.distinctBy { (it.full_name ?: "").trim() }
+                .sortedWith { s1, s2 ->
                     val n1 = s1.full_name?.trim()?.replace("^\\d+[\\.\\-\\s]+".toRegex(), "") ?: ""
                     val n2 = s2.full_name?.trim()?.replace("^\\d+[\\.\\-\\s]+".toRegex(), "") ?: ""
                     collator.compare(n1, n2)

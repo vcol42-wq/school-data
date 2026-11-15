@@ -20,5 +20,12 @@ class SchoolApplication : Application() {
         } catch (e: Exception) {
             e.printStackTrace()
         }
+        try {
+            com.school.system.widget.WidgetUpdateWorker.schedule(this)
+            com.school.system.widget.WidgetScheduleHelper.updateAllWidgets(this)
+            com.school.system.widget.WidgetScheduleHelper.scheduleNextLessonWidgetUpdate(this)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 }

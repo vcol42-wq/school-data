@@ -105,12 +105,41 @@ class GradeViewModel @Inject constructor(
         loadStudentsJob?.cancel()
         loadStudentsJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
+                // فحص وتنظيف أي طلاب مكررين في قاعدة البيانات لهذه الشعبة ودمج درجاتهم تلقائياً
+                val existingLocalList = studentDao.getStudentsListForClass(stdGrade, stdSection, stdSubject)
+                if (existingLocalList.size > 1) {
+                    val grouped = existingLocalList.groupBy { (it.fullName ?: "").trim() }
+                    for ((_, group) in grouped) {
+                        if (group.size > 1) {
+                            // وجدنا طالباً مكرراً: نحتفظ بالسجل الأفضل الذي يحتوي درجات ونحذف السجل الزائد
+                            val primary = group.maxByOrNull { s ->
+                                val m = s.marks
+                                (if (m.annualAverage > 0f) 100 else 0) +
+                                (if (m.finalGrade > 0f) 100 else 0) +
+                                (if (m.term1Avg > 0f) 50 else 0) +
+                                (if (m.term2Avg > 0f) 50 else 0) +
+                                (if (m.midtermFinalGrade > 0f) 40 else 0) +
+                                (if (m.m1MonthAvg > 0f) 20 else 0) +
+                                (if (m.m2MonthAvg > 0f) 20 else 0) +
+                                s.historicalAbsences
+                            } ?: group.first()
+
+                            for (duplicate in group) {
+                                if (duplicate.id != primary.id) {
+                                    studentDao.deleteStudent(duplicate)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // One-time initialization outside the Flow: if this class/subject is currently empty, check if students exist for the grade & section
                 val currentCount = studentDao.getStudentsListForClass(stdGrade, stdSection, stdSubject).size
                 if (currentCount == 0) {
                     val rawList = studentDao.getStudentsListForClass(grade, section, subject)
                     if (rawList.isNotEmpty()) {
-                        val toInsert = rawList.map { it.copy(id = 0, grade = stdGrade, section = stdSection, subject = stdSubject) }
+                        val distinctRaw = rawList.distinctBy { (it.fullName ?: "").trim() }
+                        val toInsert = distinctRaw.map { it.copy(id = 0, grade = stdGrade, section = stdSection, subject = stdSubject) }
                         studentDao.insertStudents(toInsert)
                     } else {
                         val allStudents = studentDao.getAllStudentsList()
@@ -120,10 +149,7 @@ class GradeViewModel @Inject constructor(
                             (s.subject.isBlank() || syncRepository.standardizeSubjectName(s.subject) == stdSubject)
                         }
                         if (matched.isNotEmpty()) {
-                            val distinctMatched = matched.distinctBy { 
-                                if (it.recordNumber.isNotBlank() && it.recordNumber != "0") it.recordNumber 
-                                else it.fullName.trim() 
-                            }
+                            val distinctMatched = matched.distinctBy { (it.fullName ?: "").trim() }
                             val toInsert = distinctMatched.map {
                                 it.copy(id = 0, grade = stdGrade, section = stdSection, subject = stdSubject, marks = StudentMarks())
                             }
@@ -147,13 +173,26 @@ class GradeViewModel @Inject constructor(
                                 s
                             }
                         }
-                        _students.value = cleanedList.sortedWith { s1, s2 ->
+                        // تصفية مانعة لأي تكرار بالاسم في شاشة العرض لضمان عدم ظهور أي اسم بلون أحمر
+                        val deduplicatedList = mutableListOf<Student>()
+                        val seen = mutableSetOf<String>()
+                        for (std in cleanedList) {
+                            val key = (std.fullName ?: "").trim()
+                            if (key.isNotBlank() && !seen.contains(key)) {
+                                seen.add(key)
+                                deduplicatedList.add(std)
+                            } else if (key.isBlank()) {
+                                deduplicatedList.add(std)
+                            }
+                        }
+
+                        _students.value = deduplicatedList.sortedWith { s1, s2 ->
                             val n1 = (s1.fullName ?: "").trim().replace("^\\d+[\\.\\-\\s]+".toRegex(), "")
                             val n2 = (s2.fullName ?: "").trim().replace("^\\d+[\\.\\-\\s]+".toRegex(), "")
                             collator.compare(n1, n2)
                         }
                     } catch (e: Exception) {
-                        _students.value = list
+                        _students.value = list.distinctBy { (it.fullName ?: "").trim() }
                     }
                 }
             } catch (e: Exception) {

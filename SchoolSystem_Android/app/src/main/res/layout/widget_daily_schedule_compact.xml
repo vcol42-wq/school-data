@@ -5,10 +5,13 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/widget_compact_normal_bg"
-    android:padding="6dp"
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp"
     android:gravity="center">
 
-    <!-- Top Mini Status Bar: Navigation + Day Name -->
+    <!-- Top Mini Status & Control Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -16,121 +19,167 @@
         android:gravity="center_vertical"
         android:layout_marginBottom="2dp">
 
+        <!-- Prev Day Button -->
         <TextView
             android:id="@+id/compact_btn_prev_day"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
             android:text="◀"
-            android:textColor="#7DD3FC"
-            android:textSize="9sp"
+            android:textColor="#38BDF8"
+            android:textSize="9.5sp"
             android:textStyle="bold"
             android:gravity="center"
             android:background="@drawable/widget_nav_btn_bg" />
 
-        <TextView
-            android:id="@+id/compact_day_text"
+        <!-- Day Name Pill -->
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="22dp"
             android:layout_weight="1"
-            android:text="الأحد"
-            android:textColor="#94A3B8"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:singleLine="true"
-            android:ellipsize="end"
-            android:gravity="center" />
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="6dp"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:background="@drawable/widget_day_pill_bg"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
+            <TextView
+                android:id="@+id/compact_day_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="الأحد"
+                android:textColor="#F1F5F9"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:gravity="center" />
+        </LinearLayout>
+
+        <!-- Next Day Button -->
         <TextView
             android:id="@+id/compact_btn_next_day"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
             android:text="▶"
-            android:textColor="#7DD3FC"
-            android:textSize="9sp"
+            android:textColor="#38BDF8"
+            android:textSize="9.5sp"
             android:textStyle="bold"
             android:gravity="center"
             android:background="@drawable/widget_nav_btn_bg" />
 
+        <!-- Refresh Button -->
         <ImageView
             android:id="@+id/compact_btn_refresh"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:layout_marginStart="4dp"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="6dp"
             android:src="@drawable/ic_widget_refresh"
-            android:padding="2dp"
+            android:padding="3dp"
             android:contentDescription="تحديث" />
     </LinearLayout>
 
-    <!-- Main Hero: Lesson Title on Start, Time/Countdown on End -->
+    <!-- Main Center Hero Section: Lesson Title + Timer Badge -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp">
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp">
 
-        <!-- Lesson Title (الدرس 1) -->
-        <TextView
-            android:id="@+id/compact_lesson_title"
+        <!-- Start Side: Lesson Name + Exact Window Subtitle -->
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="الدرس 1"
-            android:textColor="#FFFFFF"
-            android:textSize="17sp"
-            android:textStyle="bold"
-            android:singleLine="true"
-            android:gravity="start|center_vertical" />
+            android:orientation="vertical"
+            android:gravity="start|center_vertical">
 
-        <!-- Time or Countdown (يبدأ 1:30 أو متبقي 28 د) -->
-        <TextView
-            android:id="@+id/compact_timer_text"
+            <!-- Primary Title (الدرس 1) -->
+            <TextView
+                android:id="@+id/compact_lesson_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="الدرس 1"
+                android:textColor="#FFFFFF"
+                android:textSize="16.5sp"
+                android:textStyle="bold"
+                android:singleLine="true"
+                android:gravity="start|center_vertical" />
+
+            <!-- Subtitle Info: (حتى 2:15 م / 1:30 - 2:15) -->
+            <TextView
+                android:id="@+id/compact_sub_time_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1:30 - 2:15"
+                android:textColor="#94A3B8"
+                android:textSize="9.5sp"
+                android:singleLine="true"
+                android:gravity="start|center_vertical" />
+        </LinearLayout>
+
+        <!-- End Side: Smart Timer Capsule Badge -->
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="يبدأ 1:30"
-            android:textColor="#38BDF8"
-            android:textSize="15.5sp"
-            android:textStyle="bold"
-            android:singleLine="true"
-            android:gravity="end|center_vertical" />
+            android:gravity="center"
+            android:background="@drawable/widget_capsule_badge_bg"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp">
+
+            <TextView
+                android:id="@+id/compact_timer_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="يبدأ 1:30"
+                android:textColor="#38BDF8"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                android:singleLine="true"
+                android:gravity="center" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Bottom Indicator: 6 Lessons Dots Track + Status Badge -->
+    <!-- Bottom Indicator Bar: 6-Lessons Tracker + Status Badge -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:layout_marginTop="1dp"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp">
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp">
 
-        <!-- Track of 6 lessons (● ○ ○ ○ ○ ○) -->
+        <!-- 6 Lessons Progressive Track (● ⦿ ○ ○ ○ ○) -->
         <TextView
             android:id="@+id/compact_dots_tracker"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="● ○ ○ ○ ○ ○"
+            android:text="⦿ ○ ○ ○ ○ ○"
             android:textColor="#38BDF8"
-            android:textSize="10.5sp"
+            android:textSize="11sp"
             android:gravity="start|center_vertical" />
 
-        <!-- Status badge (قادم ⏳ / الآن 🟢 / انتهى ✓) -->
+        <!-- Contextual Status Badge (حصة الآن 🟢 / شاغر ☕ / قادم ⏳) -->
         <TextView
             android:id="@+id/compact_badge_text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="قادم ⏳"
-            android:textColor="#94A3B8"
-            android:textSize="9.5sp"
+            android:textColor="#CBD5E1"
+            android:textSize="10sp"
             android:textStyle="bold"
             android:gravity="end|center_vertical" />
     </LinearLayout>
 
-    <!-- Hidden compatibility fields to prevent any external crash -->
+    <!-- Hidden compatibility views -->
     <TextView
         android:id="@+id/compact_subject_text"
         android:layout_width="0dp"

@@ -1015,92 +1015,86 @@ object WidgetScheduleHelper {
     }
 
     /**
-     * تحديث فوري لجميع الودجات على الشاشة الرئيسية (الودجت اليومي والودجت الكامل)
+     * جدولة ذكية للتحديث التلقائي الدوري لجميع الودجات (الصغير والكبير)
+     * بفارق زمني متوسط ومستمر لمنع أي تعليق أو تجمد.
      */
     fun scheduleNextLessonWidgetUpdate(context: Context) {
         try {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val windows = getLessonWindows(context)
-            if (windows.isEmpty()) return
 
             val nowCalendar = Calendar.getInstance()
             val dayOfWeek = nowCalendar.get(Calendar.DAY_OF_WEEK)
             val nowMinutes = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
 
-            val milestones = mutableListOf<Int>()
-            for (w in windows) {
-                milestones.add(w.startMinuteOfDay)
-                milestones.add(w.endMinuteOfDay)
-            }
+            // حساب الفارق الزمني المتوسط المناسب (بالدقائق)
+            val intervalMinutes: Int = if (windows.isNotEmpty() && dayOfWeek in Calendar.SUNDAY..Calendar.THURSDAY) {
+                val firstLessonStart = windows.first().startMinuteOfDay
+                val lastLessonEnd = windows.last().endMinuteOfDay
 
-            val targetCalendar = Calendar.getInstance()
+                val isDuringLesson = windows.any { nowMinutes in it.startMinuteOfDay until it.endMinuteOfDay }
+                val isBetweenLessons = nowMinutes in firstLessonStart..lastLessonEnd
 
-            if (dayOfWeek in Calendar.SUNDAY..Calendar.THURSDAY) {
-                val nextMilestoneToday = milestones.firstOrNull { it > nowMinutes }
-                if (nextMilestoneToday != null) {
-                    targetCalendar.set(Calendar.HOUR_OF_DAY, nextMilestoneToday / 60)
-                    targetCalendar.set(Calendar.MINUTE, nextMilestoneToday % 60)
-                    targetCalendar.set(Calendar.SECOND, 0)
-                    targetCalendar.set(Calendar.MILLISECOND, 0)
-                } else {
-                    val daysToAdd = if (dayOfWeek == Calendar.THURSDAY) 3 else 1
-                    targetCalendar.add(Calendar.DAY_OF_YEAR, daysToAdd)
-                    targetCalendar.set(Calendar.HOUR_OF_DAY, windows.first().startMinuteOfDay / 60)
-                    targetCalendar.set(Calendar.MINUTE, windows.first().startMinuteOfDay % 60)
-                    targetCalendar.set(Calendar.SECOND, 0)
-                    targetCalendar.set(Calendar.MILLISECOND, 0)
+                when {
+                    isDuringLesson -> 1 // أثناء الدرس: تحديث كل دقيقة لانتظام العداد التنازلي
+                    isBetweenLessons -> 2 // بين الدروس والاستراحات: تحديث كل دقيقتين
+                    nowMinutes in (firstLessonStart - 60)..firstLessonStart -> 3 // قبل الدوام بساعة: كل 3 دقائق
+                    else -> 15 // بعد الدوام أو بالليل: كل 15 دقيقة (فارق زمني متوسط موفر للطاقة)
                 }
             } else {
-                val daysToAdd = if (dayOfWeek == Calendar.FRIDAY) 2 else 1
-                targetCalendar.add(Calendar.DAY_OF_YEAR, daysToAdd)
-                targetCalendar.set(Calendar.HOUR_OF_DAY, windows.first().startMinuteOfDay / 60)
-                targetCalendar.set(Calendar.MINUTE, windows.first().startMinuteOfDay % 60)
-                targetCalendar.set(Calendar.SECOND, 0)
-                targetCalendar.set(Calendar.MILLISECOND, 0)
+                15 // أيام العطل وخارج الدوام: كل 15 دقيقة
             }
 
-            val intentDaily = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
-                action = DailyScheduleWidgetProvider.ACTION_REFRESH_WIDGET
+            val triggerTime = System.currentTimeMillis() + (intervalMinutes * 60 * 1000L)
+
+            val intent = Intent(context, WidgetAutoUpdateReceiver::class.java).apply {
+                action = WidgetAutoUpdateReceiver.ACTION_AUTO_UPDATE_WIDGETS
             }
-            val pendingDaily = PendingIntent.getBroadcast(
+            val pendingIntent = PendingIntent.getBroadcast(
                 context,
-                8882,
-                intentDaily,
+                9999,
+                intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val intentFull = Intent(context, FullScheduleWidgetProvider::class.java).apply {
-                action = FullScheduleWidgetProvider.ACTION_REFRESH_WIDGET
-            }
-            val pendingFull = PendingIntent.getBroadcast(
-                context,
-                8881,
-                intentFull,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    targetCalendar.timeInMillis,
-                    pendingDaily
-                )
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    targetCalendar.timeInMillis,
-                    pendingFull
-                )
+            val canScheduleExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    alarmManager.canScheduleExactAlarms()
+                } catch (_: Exception) {
+                    false
+                }
             } else {
-                alarmManager.setExact(
-                    AlarmManager.RTC_WAKEUP,
-                    targetCalendar.timeInMillis,
-                    pendingDaily
-                )
-                alarmManager.setExact(
-                    AlarmManager.RTC_WAKEUP,
-                    targetCalendar.timeInMillis,
-                    pendingFull
-                )
+                true
+            }
+
+            if (canScheduleExact) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmManager.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerTime,
+                        pendingIntent
+                    )
+                } else {
+                    alarmManager.setExact(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerTime,
+                        pendingIntent
+                    )
+                }
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmManager.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerTime,
+                        pendingIntent
+                    )
+                } else {
+                    alarmManager.set(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerTime,
+                        pendingIntent
+                    )
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -1108,7 +1102,7 @@ object WidgetScheduleHelper {
     }
 
     /**
-     * تحديث فوري لجميع الودجات على الشاشة الرئيسية (الودجت اليومي والودجت الكامل)
+     * تحديث فوري مباشر لجميع الودجات على الشاشة الرئيسية (الودجت اليومي الصغير والودجت الكامل الكبير)
      */
     fun updateAllWidgets(context: Context) {
         try {
@@ -1120,6 +1114,28 @@ object WidgetScheduleHelper {
             context.getSharedPreferences("com.example.theboss_preferences", Context.MODE_PRIVATE)
                 .edit().remove("cached_teacher_enrolled_classes").apply()
 
+            val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(context)
+
+            // 1. تحديث الودجت الصغير (2x1) مباشرة
+            val dailyComponent = android.content.ComponentName(context, DailyScheduleWidgetProvider::class.java)
+            val dailyIds = appWidgetManager.getAppWidgetIds(dailyComponent)
+            if (dailyIds.isNotEmpty()) {
+                for (appWidgetId in dailyIds) {
+                    DailyScheduleWidgetProvider.updateAppWidget(context, appWidgetManager, appWidgetId)
+                }
+            }
+
+            // 2. تحديث الودجت الكبير مباشرة مع إشعار بيانات الجدول
+            val fullComponent = android.content.ComponentName(context, FullScheduleWidgetProvider::class.java)
+            val fullIds = appWidgetManager.getAppWidgetIds(fullComponent)
+            if (fullIds.isNotEmpty()) {
+                appWidgetManager.notifyAppWidgetViewDataChanged(fullIds, com.school.system.R.id.widget_list_view)
+                for (appWidgetId in fullIds) {
+                    FullScheduleWidgetProvider.updateAppWidget(context, appWidgetManager, appWidgetId)
+                }
+            }
+
+            // 3. إرسال إذاعات تنشيط إضافية للتأكيد
             val intentDaily = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
                 action = DailyScheduleWidgetProvider.ACTION_REFRESH_WIDGET
             }
@@ -1130,6 +1146,7 @@ object WidgetScheduleHelper {
             }
             context.sendBroadcast(intentFull)
 
+            // 4. تأمين جدولة التحديث القادم
             scheduleNextLessonWidgetUpdate(context)
         } catch (e: Exception) {
             e.printStackTrace()

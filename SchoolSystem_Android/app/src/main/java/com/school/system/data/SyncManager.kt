@@ -523,7 +523,10 @@ class SyncManager @Inject constructor(
                     .filter { syncRepository.normalizeArabic(it.subject) == syncRepository.normalizeArabic(cleanSubject) }
 
                 val toInsertList = mutableListOf<Student>()
-                studentsFromCloud.forEach { studentDto ->
+                val uniqueCloudStudents = studentsFromCloud.filter { it.fullName.isNotBlank() }
+                    .distinctBy { it.fullName.trim() }
+
+                uniqueCloudStudents.forEach { studentDto ->
                     val cleanDtoName = studentDto.fullName.trim()
                     val existingStudent = currentLocalStudents.find { old ->
                         (old.recordNumber.isNotBlank() && old.recordNumber == studentDto.recordNumber) ||
@@ -543,17 +546,22 @@ class SyncManager @Inject constructor(
                             studentDao.updateStudentNameForAllSubjects(cleanGrade, cleanSection, existingStudent.recordNumber, cleanDtoName)
                         }
                     } else {
-                        val finalRecordNumber = if (studentDto.recordNumber.isNotBlank() && studentDto.recordNumber != "0") studentDto.recordNumber else "std_${Math.abs(cleanDtoName.hashCode())}"
-                        toInsertList.add(
-                            Student(
-                                recordNumber = finalRecordNumber,
-                                fullName = cleanDtoName,
-                                grade = cleanGrade,
-                                section = cleanSection,
-                                subject = cleanSubject,
-                                historicalAbsences = studentDto.historicalAbsences
+                        val alreadyInBatch = toInsertList.any { 
+                            syncRepository.normalizeArabic(it.fullName) == syncRepository.normalizeArabic(cleanDtoName) 
+                        }
+                        if (!alreadyInBatch) {
+                            val finalRecordNumber = if (studentDto.recordNumber.isNotBlank() && studentDto.recordNumber != "0") studentDto.recordNumber else "std_${Math.abs(cleanDtoName.hashCode())}"
+                            toInsertList.add(
+                                Student(
+                                    recordNumber = finalRecordNumber,
+                                    fullName = cleanDtoName,
+                                    grade = cleanGrade,
+                                    section = cleanSection,
+                                    subject = cleanSubject,
+                                    historicalAbsences = studentDto.historicalAbsences
+                                )
                             )
-                        )
+                        }
                     }
                     mergedCount++
                 }

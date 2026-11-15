@@ -35,6 +35,10 @@ class StudentSyncWorker(
                 val recordNumber = repository.getStudentRecordNumber()
                 repository.syncStudentGrades(schoolId, recordNumber)
                 repository.syncAttendance(schoolId, recordNumber)
+
+                try {
+                    com.school.system.widget.WidgetScheduleHelper.updateAllWidgets(applicationContext)
+                } catch (_: Exception) {}
             }
             Result.success()
         } catch (e: Exception) {

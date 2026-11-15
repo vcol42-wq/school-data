@@ -120,6 +120,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        try {
+            WidgetScheduleHelper.updateAllWidgets(this)
+            WidgetScheduleHelper.scheduleNextLessonWidgetUpdate(this)
+        } catch (_: Exception) {}
         appLockHandler.removeCallbacks(lockAfterBackground)
         if (isAppLocked && !isAppLockAuthenticationInFlight) {
             requestAppUnlock()
@@ -127,6 +131,10 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
+        try {
+            WidgetScheduleHelper.updateAllWidgets(this)
+            WidgetScheduleHelper.scheduleNextLessonWidgetUpdate(this)
+        } catch (_: Exception) {}
         if (isAppLockEnabled && !isAppLockAuthenticationInFlight && !isChangingConfigurations) {
             appLockHandler.postDelayed(lockAfterBackground, lockAfterBackgroundDelayMs)
         }
