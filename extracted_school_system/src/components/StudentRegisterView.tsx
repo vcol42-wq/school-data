@@ -132,6 +132,32 @@ function normalizeForSearch(str: string): string {
       newStudent.titleName
     ].filter(Boolean).join(' ').trim();
 
+    // Check for duplicate student by normalized name
+    const normalizedNewName = cleanFullName
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+
+    const isDuplicate = students.some(s => {
+      const existingName = [s.firstName, s.secondName, s.thirdName, s.fourthName, s.titleName]
+        .filter(Boolean)
+        .join(' ')
+        .trim()
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+      return existingName === normalizedNewName;
+    });
+
+    if (isDuplicate) {
+      alert('⚠️ هذا الطالب موجود بالفعل في السجل! تم منع الإضافة المكررة.');
+      return;
+    }
+
     const studentToAdd: Student = {
       ...newStudent as Student,
       id: generateUniqueStudentId(),
@@ -405,22 +431,75 @@ function normalizeForSearch(str: string): string {
       return;
     }
 
+    // Remove duplicate students based on normalized full name
+    const seenNames = new Set<string>();
+    const uniqueImported: Student[] = [];
+    for (const student of imported) {
+      const normalizedFullName = [student.firstName, student.secondName, student.thirdName, student.fourthName, student.titleName]
+        .filter(Boolean)
+        .join(' ')
+        .trim()
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+      
+      if (normalizedFullName && !seenNames.has(normalizedFullName)) {
+        seenNames.add(normalizedFullName);
+        uniqueImported.push(student);
+      }
+    }
+    
+    // Log if duplicates were removed
+    if (uniqueImported.length < imported.length) {
+      console.log(`[Import] Removed ${imported.length - uniqueImported.length} duplicate students from import.`);
+    }
+
     let updatedList: Student[];
 
     if (replaceExisting) {
       if (targetGrade && targetSection) {
         // Replace only students in this specific grade & section
         const others = students.filter(s => !(s.currentGrade === targetGrade && s.section === targetSection));
-        updatedList = [...others, ...imported];
+        updatedList = [...others, ...uniqueImported];
       } else {
         // Multi-section replace: group imported by (grade, section) pairs and replace existing for those pairs
-        const importedPairs = new Set(imported.map(s => `${s.currentGrade || ''}:::${s.section || ''}`));
+        const importedPairs = new Set(uniqueImported.map(s => `${s.currentGrade || ''}:::${s.section || ''}`));
         const others = students.filter(s => !importedPairs.has(`${s.currentGrade || ''}:::${s.section || ''}`));
-        updatedList = [...others, ...imported];
+        updatedList = [...others, ...uniqueImported];
       }
     } else {
-      // Append without replacing
-      updatedList = [...students, ...imported];
+      // Append without replacing - but also check against existing students
+      const existingNames = new Set<string>();
+      for (const s of students) {
+        const normName = [s.firstName, s.secondName, s.thirdName, s.fourthName, s.titleName]
+          .filter(Boolean)
+          .join(' ')
+          .trim()
+          .replace(/[أإآ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/ى/g, 'ي')
+          .replace(/\s+/g, ' ')
+          .toLowerCase();
+        if (normName) existingNames.add(normName);
+      }
+      
+      // Filter out students that already exist
+      const newStudentsOnly = uniqueImported.filter(s => {
+        const normName = [s.firstName, s.secondName, s.thirdName, s.fourthName, s.titleName]
+          .filter(Boolean)
+          .join(' ')
+          .trim()
+          .replace(/[أإآ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/ى/g, 'ي')
+          .replace(/\s+/g, ' ')
+          .toLowerCase();
+        return !existingNames.has(normName);
+      });
+      
+      updatedList = [...students, ...newStudentsOnly];
     }
 
     // Ensure continuous sequence numbering & unique record numbers & strictly unique IDs
@@ -467,18 +546,28 @@ function normalizeForSearch(str: string): string {
     const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
     await quickSyncStudentsToSupabase(schoolId, updatedList);
 
-    const secCounts = imported.reduce((acc, s) => {
+    const duplicatesRemoved = imported.length - uniqueImported.length;
+    const secCounts = uniqueImported.reduce((acc, s) => {
       const secKey = s.section || 'أ';
       acc[secKey] = (acc[secKey] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
     const secSummary = Object.entries(secCounts).map(([sec, count]) => `شعبة (${sec}): ${count} طالب`).join('، ');
 
-    alert(`✅ تم الاستيراد بنجاح!
-${targetSection ? `تم استيراد شعبة (${targetSection}) على حده، وفصلها وعرضها مباشرة في الواجهة.` : `تم استيراد ${imported.length} طالب بنجاح ومزامنتهم مع السحابة.`}
+    let alertMsg = `✅ تم الاستيراد بنجاح!
+${targetSection ? `تم استيراد شعبة (${targetSection}) على حده، وفصلها وعرضها مباشرة في الواجهة.` : `تم استيراد ${uniqueImported.length} طالب بنجاح ومزامنتهم مع السحابة.`}
 
-تفاصيل الشعب: ${secSummary}
-${replaceExisting ? '• تم استبدال وتحديث السجل لمنع تكرار أو جمع الأسماء.' : ''}`);
+تفاصيل الشعب: ${secSummary}`;
+
+    if (duplicatesRemoved > 0) {
+      alertMsg += `\n\n⚠️ تم حذف ${duplicatesRemoved} طالب مكرر من البيانات المستوردة.`;
+    }
+    
+    if (replaceExisting) {
+      alertMsg += '\n• تم استبدال وتحديث السجل لمنع تكرار أو جمع الأسماء.';
+    }
+
+    alert(alertMsg);
 
     setShowImportModal(false);
   };
@@ -515,7 +604,57 @@ ${replaceExisting ? '• تم استبدال وتحديث السجل لمنع ت
     }
     const imported = parseStudentsFromRawInput(importRawText, students.length + 1);
     if (imported.length > 0) {
-      const { sanitized } = sanitizeStudents([...students, ...imported]);
+      // Remove duplicates from imported list
+      const seenNames = new Set<string>();
+      const uniqueImported: Student[] = [];
+      for (const student of imported) {
+        const normalizedFullName = [student.firstName, student.secondName, student.thirdName, student.fourthName, student.titleName]
+          .filter(Boolean)
+          .join(' ')
+          .trim()
+          .replace(/[أإآ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/ى/g, 'ي')
+          .replace(/\s+/g, ' ')
+          .toLowerCase();
+        
+        if (normalizedFullName && !seenNames.has(normalizedFullName)) {
+          seenNames.add(normalizedFullName);
+          uniqueImported.push(student);
+        }
+      }
+
+      // Filter out students that already exist in the current list
+      const existingNames = new Set<string>();
+      for (const s of students) {
+        const normName = [s.firstName, s.secondName, s.thirdName, s.fourthName, s.titleName]
+          .filter(Boolean)
+          .join(' ')
+          .trim()
+          .replace(/[أإآ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/ى/g, 'ي')
+          .replace(/\s+/g, ' ')
+          .toLowerCase();
+        if (normName) existingNames.add(normName);
+      }
+      
+      const newStudentsOnly = uniqueImported.filter(s => {
+        const normName = [s.firstName, s.secondName, s.thirdName, s.fourthName, s.titleName]
+          .filter(Boolean)
+          .join(' ')
+          .trim()
+          .replace(/[أإآ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/ى/g, 'ي')
+          .replace(/\s+/g, ' ')
+          .toLowerCase();
+        return !existingNames.has(normName);
+      });
+
+      const duplicatesRemoved = imported.length - newStudentsOnly.length;
+      
+      const { sanitized } = sanitizeStudents([...students, ...newStudentsOnly]);
       const updatedList = sanitized;
       setStudents(updatedList);
       localStorage.setItem('diyala_school_students', JSON.stringify(updatedList));
@@ -524,14 +663,19 @@ ${replaceExisting ? '• تم استبدال وتحديث السجل لمنع ت
       const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
       await quickSyncStudentsToSupabase(schoolId, updatedList);
       
-      const secCounts = imported.reduce((acc, s) => {
+      const secCounts = newStudentsOnly.reduce((acc, s) => {
         const secKey = s.section || 'أ';
         acc[secKey] = (acc[secKey] || 0) + 1;
         return acc;
       }, {} as Record<string, number>);
       const secSummary = Object.entries(secCounts).map(([sec, count]) => `شعبة (${sec}): ${count} طالب`).join('، ');
 
-      alert(`تم استيراد ${imported.length} طالب بنجاح ومزامنتهم مع السحابة!\n\nتفاصيل الشعب المستوردة:\n${secSummary}`);
+      let alertMsg = `تم استيراد ${newStudentsOnly.length} طالب بنجاح ومزامنتهم مع السحابة!\n\nتفاصيل الشعب المستوردة:\n${secSummary}`;
+      if (duplicatesRemoved > 0) {
+        alertMsg += `\n\n⚠️ تم حذف ${duplicatesRemoved} طالب مكرر من البيانات المستوردة.`;
+      }
+
+      alert(alertMsg);
       setImportRawText('');
       setShowImportModal(false);
     } else {

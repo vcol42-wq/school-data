@@ -466,6 +466,29 @@ export async function exportSchoolData(
         .upsert(studentsPayload, { onConflict: 'school_id,record_number', ignoreDuplicates: false });
 
       if (studentError) throw new Error(`Students Sync Error: ${studentError.message}`);
+      
+      // Sync deletions: remove cloud students that no longer exist locally
+      const localRecordNumbers = new Set<string>();
+      sortedStudents.forEach(s => {
+        const recNum = (s.recordNumber || '').trim();
+        if (recNum) localRecordNumbers.add(recNum);
+      });
+      
+      const { data: cloudStudents } = await client
+        .from('students')
+        .select('record_number')
+        .eq('school_id', schoolId);
+      
+      if (cloudStudents && cloudStudents.length > 0) {
+        for (const cs of cloudStudents) {
+          const recNum = String(cs.record_number || '').trim();
+          if (recNum && !localRecordNumbers.has(recNum)) {
+            await client.from('students').delete().eq('school_id', schoolId).eq('record_number', recNum);
+            await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', recNum);
+            await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', recNum);
+          }
+        }
+      }
     }
 
     return { success: true, message: 'تم تصدير كافة الجداول والبيانات إلى السحاب بنجاح!' };
@@ -1269,6 +1292,7 @@ export async function deleteDirective(schoolId: string, directiveId: string): Pr
 
 /**
  * Direct Instant Sync for Student roster to Supabase (Used on Excel import)
+ * Now includes automatic deletion of students removed from local roster.
  */
 export async function quickSyncStudentsToSupabase(schoolId: string, students: Student[]): Promise<{ success: boolean; message: string }> {
   if (!students || students.length === 0) return { success: true, message: 'لا توجد بيانات' };
@@ -1324,10 +1348,142 @@ export async function quickSyncStudentsToSupabase(schoolId: string, students: St
       if (error) throw error;
     }
 
+    // Sync deletions: remove cloud students that no longer exist locally
+    const syncResult = await syncStudentDeletions(schoolId, students);
+    if (syncResult.deletedCount > 0) {
+      return { success: true, message: `تمت المزامنة بنجاح! تم حذف ${syncResult.deletedCount} طالب محذوف محلياً من السحابة.` };
+    }
+
     return { success: true, message: 'تمت مزامنة بيانات الطلاب مع السحابة بنجاح!' };
   } catch (e: any) {
     console.error('Quick sync error:', e);
     return { success: false, message: e.message };
+  }
+}
+
+/**
+ * Deletes a specific student from the cloud by their local ID or record number.
+ * This ensures that when a student is deleted locally, they are also removed from
+ * the cloud so Android apps can sync the deletion properly.
+ */
+export async function deleteStudentFromCloud(
+  schoolId: string,
+  studentId: string,
+  recordNumber?: string
+): Promise<{ success: boolean; message: string }> {
+  try {
+    const client = getSupabase(schoolId);
+    
+    // Try to delete by record_number first (the primary sync key)
+    if (recordNumber && recordNumber.trim()) {
+      const { error } = await client
+        .from('students')
+        .delete()
+        .eq('school_id', schoolId)
+        .eq('record_number', recordNumber.trim());
+      
+      if (!error) {
+        // Also delete associated grades and attendance
+        await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', recordNumber.trim());
+        await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', recordNumber.trim());
+        return { success: true, message: 'تم حذف الطالب من السحابة بنجاح!' };
+      }
+    }
+
+    // Fallback: delete by matching the student ID in any field
+    if (studentId) {
+      // First, fetch the student to find their record_number
+      const { data: students, error: fetchError } = await client
+        .from('students')
+        .select('record_number')
+        .eq('school_id', schoolId);
+      
+      if (!fetchError && students && students.length > 0) {
+        // Find the student by trying to match ID patterns
+        const matchedStudent = students.find(s => 
+          String(s.record_number || '').includes(studentId) || 
+          studentId.includes(String(s.record_number || ''))
+        );
+        
+        if (matchedStudent && matchedStudent.record_number) {
+          const { error: delError } = await client
+            .from('students')
+            .delete()
+            .eq('school_id', schoolId)
+            .eq('record_number', matchedStudent.record_number);
+          
+          if (!delError) {
+            await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', matchedStudent.record_number);
+            await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', matchedStudent.record_number);
+            return { success: true, message: 'تم حذف الطالب من السحابة بنجاح!' };
+          }
+        }
+      }
+    }
+
+    return { success: false, message: 'لم يتم العثور على الطالب في السحابة أو تم حذفه مسبقاً' };
+  } catch (e: any) {
+    console.error('Delete Student from Cloud Error:', e);
+    return { success: false, message: e.message || 'فشل حذف الطالب من السحابة' };
+  }
+}
+
+/**
+ * Syncs deletions: compares local students with cloud students and deletes
+ * any cloud students that no longer exist in the local roster.
+ * This is the key function to solve the "stale student on Android" issue.
+ */
+export async function syncStudentDeletions(
+  schoolId: string,
+  localStudents: Student[]
+): Promise<{ success: boolean; message: string; deletedCount: number }> {
+  try {
+    const client = getSupabase(schoolId);
+    
+    // Fetch all cloud students for this school
+    const { data: cloudStudents, error: fetchError } = await client
+      .from('students')
+      .select('record_number, id')
+      .eq('school_id', schoolId);
+    
+    if (fetchError || !cloudStudents || cloudStudents.length === 0) {
+      return { success: true, message: 'لا توجد طلاب في السحابة للمقارنة', deletedCount: 0 };
+    }
+
+    // Build a set of local record numbers
+    const localRecordNumbers = new Set<string>();
+    localStudents.forEach(s => {
+      if (s.recordNumber) {
+        localRecordNumbers.add(String(s.recordNumber).trim());
+      }
+    });
+
+    // Find cloud students that are NOT in local roster
+    const deletedCount = { count: 0 };
+    const studentsToDelete = cloudStudents.filter(cs => {
+      const recNum = String(cs.record_number || '').trim();
+      return recNum && !localRecordNumbers.has(recNum);
+    });
+
+    // Delete them one by one
+    for (const student of studentsToDelete) {
+      const recNum = String(student.record_number || '').trim();
+      if (recNum) {
+        await client.from('students').delete().eq('school_id', schoolId).eq('record_number', recNum);
+        await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', recNum);
+        await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', recNum);
+        deletedCount.count++;
+      }
+    }
+
+    return { 
+      success: true, 
+      message: `تم حذف ${deletedCount.count} طالب من السحابة (محذوف محلياً)`,
+      deletedCount: deletedCount.count 
+    };
+  } catch (e: any) {
+    console.error('Sync Student Deletions Error:', e);
+    return { success: false, message: e.message || 'فشل مزامنة الحذف', deletedCount: 0 };
   }
 }
 

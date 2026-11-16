@@ -93,6 +93,34 @@ export const ALL_SUBJECTS = Array.from(new Set([
 ]));
 
 
+/**
+ * Strip leading/trailing numbers and number-only tokens from a name string.
+ * This prevents numbers appearing in name fields from inflating student counts.
+ * E.g., "1 أحمد محمد" -> "أحمد محمد"
+ *      "أحمد محمد 123" -> "أحمد محمد"
+ *      "45" -> "" (empty - not a valid name)
+ */
+export function stripNumbersFromName(name: string): string {
+  if (!name) return '';
+  // Split into tokens, remove tokens that are purely digits (including Arabic-Indic digits)
+  const tokens = name.trim().split(/\s+/).filter(t => {
+    // Remove tokens that consist entirely of digits (0-9, ٠-٩, ۰-۹)
+    return !/^[\d\u0660-\u0669\u06F0-\u06F9]+$/.test(t);
+  });
+  return tokens.join(' ').trim();
+}
+
+/**
+ * Check if a string is a valid student name (contains Arabic letters, not just numbers)
+ */
+export function isValidStudentName(name: string): boolean {
+  if (!name || name.trim().length < 2) return false;
+  const cleaned = stripNumbersFromName(name);
+  // Must have at least 2 Arabic characters after stripping numbers
+  const arabicChars = (cleaned.match(/[\u0600-\u06FF]/g) || []).length;
+  return arabicChars >= 2;
+}
+
 // Helper to extract grade and section from any text (sheet name, cell, title, etc.)
 export function extractGradeAndSection(text: string): { grade: string; section?: string } {
   if (!text) return { grade: 'الأول المتوسط' };
@@ -269,8 +297,16 @@ export function parseStudentsFromRawInput(rawText: string, startingSequence: num
       }
     }
 
-    // Parse sub-names from fullName
-    const nameTokens = fullName.split(/\s+/).filter(Boolean);
+    // Strip numbers from fullName to prevent numbers in name fields from inflating student count
+    const cleanedFullName = stripNumbersFromName(fullName);
+    
+    // Skip if the cleaned name is not valid (too short or no Arabic characters)
+    if (!isValidStudentName(cleanedFullName)) {
+      continue;
+    }
+
+    // Parse sub-names from cleaned fullName
+    const nameTokens = cleanedFullName.split(/\s+/).filter(Boolean);
     const firstName = nameTokens[0] || 'طالب';
     const secondName = nameTokens[1] || '';
     const thirdName = nameTokens[2] || '';
@@ -498,11 +534,11 @@ export function parseSingleSheetRows(sheetName: string, rawRows: any[][], starti
     let titleName = '';
 
     if (secondNameColIndex >= 0 || thirdNameColIndex >= 0) {
-      firstName = String(row[firstNameColIndex >= 0 ? firstNameColIndex : nameColIndex] || '').trim();
-      secondName = String(row[secondNameColIndex] || '').trim();
-      thirdName = String(row[thirdNameColIndex] || '').trim();
-      fourthName = fourthNameColIndex >= 0 ? String(row[fourthNameColIndex] || '').trim() : '';
-      titleName = titleColIndex >= 0 ? String(row[titleColIndex] || '').trim() : '';
+      firstName = stripNumbersFromName(String(row[firstNameColIndex >= 0 ? firstNameColIndex : nameColIndex] || '').trim());
+      secondName = stripNumbersFromName(String(row[secondNameColIndex] || '').trim());
+      thirdName = stripNumbersFromName(String(row[thirdNameColIndex] || '').trim());
+      fourthName = fourthNameColIndex >= 0 ? stripNumbersFromName(String(row[fourthNameColIndex] || '').trim()) : '';
+      titleName = titleColIndex >= 0 ? stripNumbersFromName(String(row[titleColIndex] || '').trim()) : '';
 
       if (firstName.split(/\s+/).length > 1) {
         const parts = firstName.split(/\s+/);
@@ -513,7 +549,7 @@ export function parseSingleSheetRows(sheetName: string, rawRows: any[][], starti
         if (!titleName && parts[4]) titleName = parts[4];
       }
     } else {
-      const nameStr = String(row[nameColIndex >= 0 ? nameColIndex : 0] || '').trim();
+      let nameStr = String(row[nameColIndex >= 0 ? nameColIndex : 0] || '').trim();
       if (
         !nameStr || 
         nameStr.length < 2 ||
@@ -528,6 +564,14 @@ export function parseSingleSheetRows(sheetName: string, rawRows: any[][], starti
         continue;
       }
 
+      // Strip numbers from the name string to prevent numbers from inflating student count
+      nameStr = stripNumbersFromName(nameStr);
+      
+      // Skip if cleaned name is not valid
+      if (!isValidStudentName(nameStr)) {
+        continue;
+      }
+
       const tokens = nameStr.split(/\s+/).filter(t => t.length > 0);
       if (tokens.length < 1) continue;
 
@@ -535,7 +579,7 @@ export function parseSingleSheetRows(sheetName: string, rawRows: any[][], starti
       secondName = tokens[1] || '';
       thirdName = tokens[2] || '';
       fourthName = tokens[3] || '';
-      titleName = tokens.slice(4).join(' ') || (titleColIndex >= 0 ? String(row[titleColIndex] || '').trim() : '');
+      titleName = tokens.slice(4).join(' ') || (titleColIndex >= 0 ? stripNumbersFromName(String(row[titleColIndex] || '').trim()) : '');
     }
 
     if (!firstName || firstName.includes('الاسم') || firstName.includes('المجموع')) {

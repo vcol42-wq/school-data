@@ -1000,8 +1000,42 @@ export async function exportSchoolDataWithProgress(
         });
         if (studentError) throw new Error(`خطأ في رفع سجل الطلاب: ${studentError.message}`);
       }
+      
+      // Sync deletions: remove cloud students that no longer exist locally
+      const localRecordNumbers = new Set<string>();
+      sortedStudentsList.forEach(s => {
+        const recNum = (s.recordNumber || '').trim();
+        if (recNum) localRecordNumbers.add(recNum);
+      });
+      
+      // Fetch cloud students to find those deleted locally
+      const { data: cloudStudents } = await client
+        .from('students')
+        .select('record_number')
+        .eq('school_id', schoolId);
+      
+      if (cloudStudents && cloudStudents.length > 0) {
+        let deletedCount = 0;
+        for (const cs of cloudStudents) {
+          const recNum = String(cs.record_number || '').trim();
+          if (recNum && !localRecordNumbers.has(recNum)) {
+            await client.from('students').delete().eq('school_id', schoolId).eq('record_number', recNum);
+            await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', recNum);
+            await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', recNum);
+            deletedCount++;
+          }
+        }
+        if (deletedCount > 0) {
+          emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, `تم تصدير ${safeStudentsPayload.length} طالب وحذف ${deletedCount} طالب محذوف محلياُ من السحابة ✓`, 'success', safeStudentsPayload.length);
+        } else {
+          emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, `تم تصدير ${safeStudentsPayload.length} طالب بنجاح مع أسمائهم الكاملة ✓`, 'success', safeStudentsPayload.length);
+        }
+      } else {
+        emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, `تم تصدير ${safeStudentsPayload.length} طالب بنجاح مع أسمائهم الكاملة ✓`, 'success', safeStudentsPayload.length);
+      }
+    } else {
+      emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, 'لا توجد طلاب للرفع', 'success', 0);
     }
-    emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, `تم تصدير ${safeStudentsPayload.length} طالب بنجاح مع أسمائهم الكاملة ✓`, 'success', safeStudentsPayload.length);
 
     // ----------------------------------------------------
     // Step 9: Export Schedule Map
