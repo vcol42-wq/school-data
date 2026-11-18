@@ -395,13 +395,13 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
 
       {/* 3. جدول الرصد والإدخال اليومي */}
       <div className="bg-white rounded-2xl border-2 border-slate-300 shadow-xl overflow-hidden">
-        <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-center border-collapse text-xs min-w-[850px]">
+        <div className="w-full">
+          <table className="w-full text-center border-collapse text-xs">
             <thead>
               <tr className="bg-gradient-to-r from-amber-700 via-amber-600 to-orange-700 text-white font-black text-[11px] border-b-2 border-amber-400">
-                <th className="py-2.5 px-1 border-r border-amber-500 w-10 text-center">ت</th>
-                <th className="py-2.5 px-2 border-r border-amber-500 w-16 text-center">القيد</th>
-                <th className="py-2.5 px-3 border-r border-amber-500 text-right min-w-[200px]">اسم الطالب الرباعي واللقب (انقر للتوسعة)</th>
+                <th className="py-2.5 px-1 border-r border-amber-500 w-8 text-center">ت</th>
+                <th className="py-2.5 px-1.5 border-r border-amber-500 w-16 text-center">القيد</th>
+                <th className="py-2.5 px-2 border-r border-amber-500 text-right">اسم الطالب الرباعي</th>
                 
                 {/* أعمدة حسب المحطة المحددة */}
                 {['m1', 'm2', 'm3', 'm4'].includes(subStage) && (
@@ -506,7 +506,7 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                         title="انقر لعرض بطاقة درجات الطالب الكاملة"
                       >
                         <div className="flex items-center justify-between">
-                          <span>{std.firstName} {std.secondName} {std.thirdName} {std.fourthName || ''} {std.titleName || ''}</span>
+                          <span>{[std.firstName, std.secondName, std.thirdName, std.fourthName].filter(Boolean).join(' ')}</span>
                           <span className="text-[10px] text-amber-600 opacity-60 hover:opacity-100 flex items-center gap-0.5">
                             كشف 🔍
                           </span>

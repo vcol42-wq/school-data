@@ -52,7 +52,7 @@ import { MobilePrincipalDashboard } from './components/MobilePrincipalDashboard'
 import { TeacherAuthorityHub } from './components/TeacherAuthorityHub';
 import { LicenseModal } from './components/LicenseModal';
 import { Sparkles } from 'lucide-react';
-import { exportSchoolData, importGradesAndAttendance } from './utils/syncService';
+import { exportSchoolData, importGradesAndAttendance, purgeSchoolDataFromCloud } from './utils/syncService';
 import { getSupabase } from './utils/supabaseClient';
 import { sanitizeStudents } from './utils/syncEngine';
 import { isDesktopActivated } from './utils/licenseService';
@@ -253,6 +253,10 @@ export default function App() {
             : 'SCH-KAB2-5055';
         const stored = localStorage.getItem('diyala_school_students');
         const currentList = stored ? JSON.parse(stored) : students;
+        if (!currentList || currentList.length === 0) {
+          // If local list is empty (e.g. cleared or reset), do not resurrect cloud records
+          return;
+        }
         const res = await importGradesAndAttendance(targetSchoolId, currentList);
         if (res.success && res.updatedStudents) {
           setStudents(res.updatedStudents);
@@ -323,6 +327,8 @@ export default function App() {
   // Reset to empty fresh state from scratch
   const handleResetData = () => {
     if (confirm('هل أنت متأكد من تصفير كافة البيانات ومسح السجلات للبدء من الصفر تماماً؟')) {
+      const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
+      purgeSchoolDataFromCloud(schoolId, 'all');
       localStorage.clear();
       setConfig(defaultAppConfig);
       setScheduleMap(defaultDayScheduleMap);
@@ -333,7 +339,7 @@ export default function App() {
       localStorage.setItem('diyala_school_staff', JSON.stringify([]));
       localStorage.setItem('diyala_school_documents', JSON.stringify([]));
       localStorage.setItem('diyala_school_config', JSON.stringify(defaultAppConfig));
-      alert('تم تصفير كافة البيانات بنجاح! النظام الآن فارغ ونظيف وجاهز لاستقبال بيانات مدرستكم من الصفر.');
+      alert('تم تصفير كافة البيانات ومسح السحابة بنجاح! النظام الآن فارغ ونظيف وجاهز لاستقبال بيانات مدرستكم من الصفر.');
     }
   };
 

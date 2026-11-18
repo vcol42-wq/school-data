@@ -298,19 +298,19 @@ export const StudentAttendanceView: React.FC<StudentAttendanceViewProps> = ({
 
       {/* Main Table */}
       <div className="bg-white rounded-2xl border-2 border-slate-300 shadow-md overflow-hidden">
-        <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-center border-collapse min-w-[900px] text-xs">
+        <div className="w-full">
+          <table className="w-full text-center border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100 text-slate-900 font-black border-b-2 border-slate-300 text-xs">
-                <th className="py-3.5 px-2 border-r border-slate-300 w-12 text-center text-slate-950 font-black">ت</th>
-                <th className="py-3.5 px-2 border-r border-slate-300 w-24 text-center text-slate-950 font-black">رقم القيد</th>
-                <th className="py-3.5 px-3 border-r border-slate-300 text-right min-w-[200px] text-slate-950 font-black">اسم الطالب الرباعي واللقب</th>
-                <th className="py-3.5 px-2 border-r border-slate-300 w-24 text-center text-slate-950 font-black">الصف</th>
-                <th className="py-3.5 px-2 border-r border-slate-300 w-20 text-center text-slate-950 font-black">الشعبة</th>
-                <th className="py-3.5 px-3 border-r border-slate-300 w-32 text-center bg-rose-50 text-rose-950 font-black">أيام/حصص الغياب</th>
-                <th className="py-3.5 px-3 border-r border-slate-300 min-w-[160px] text-center text-slate-950 font-black">الموقف والانضباط</th>
-                <th className="py-3.5 px-2 border-r border-slate-300 w-32 text-center text-slate-950 font-black">تعديل سريع</th>
-                <th className="py-3.5 px-2 text-center w-28 text-slate-950 font-black">إجراءات</th>
+                <th className="py-2.5 px-1.5 border-r border-slate-300 w-8 text-center text-slate-950 font-black">ت</th>
+                <th className="py-2.5 px-1.5 border-r border-slate-300 w-20 text-center text-slate-950 font-black">رقم القيد</th>
+                <th className="py-2.5 px-2 border-r border-slate-300 text-right text-slate-950 font-black">اسم الطالب الرباعي</th>
+                <th className="py-2.5 px-1.5 border-r border-slate-300 w-20 text-center text-slate-950 font-black">الصف</th>
+                <th className="py-2.5 px-1.5 border-r border-slate-300 w-14 text-center text-slate-950 font-black">الشعبة</th>
+                <th className="py-2.5 px-2 border-r border-slate-300 w-28 text-center bg-rose-50 text-rose-950 font-black">أيام الغياب</th>
+                <th className="py-2.5 px-2 border-r border-slate-300 w-32 text-center text-slate-950 font-black">الموقف والانضباط</th>
+                <th className="py-2.5 px-1.5 border-r border-slate-300 w-24 text-center text-slate-950 font-black">تعديل سريع</th>
+                <th className="py-2.5 px-1.5 text-center w-24 text-slate-950 font-black">إجراءات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -324,17 +324,17 @@ export const StudentAttendanceView: React.FC<StudentAttendanceViewProps> = ({
                 filteredStudents.map((std, idx) => {
                   const count = std.absencesCount || 0;
                   const statusInfo = getAbsenceStatus(count);
-                  const fullName = [std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName].filter(Boolean).join(' ');
+                  const fullName = [std.firstName, std.secondName, std.thirdName, std.fourthName].filter(Boolean).join(' ');
 
                   return (
                     <tr key={std.id} className="hover:bg-slate-50 transition">
-                      <td className="py-2.5 px-2 border-r border-slate-200 font-mono font-bold text-slate-600">{idx + 1}</td>
-                      <td className="py-2.5 px-2 border-r border-slate-200 font-mono text-slate-700">{std.recordNumber || '-'}</td>
-                      <td className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900">{fullName}</td>
-                      <td className="py-2.5 px-2 border-r border-slate-200 text-slate-700">{std.currentGrade}</td>
-                      <td className="py-2.5 px-2 border-r border-slate-200 text-slate-700">{std.section}</td>
-                      <td className="py-2.5 px-3 border-r border-slate-200 font-mono font-black text-sm">
-                        <span className={`px-3 py-1 rounded-lg ${count === 0 ? 'text-emerald-700 bg-emerald-50' : count > 6 ? 'text-rose-700 bg-rose-50' : 'text-amber-700 bg-amber-50'}`}>
+                      <td className="py-2 px-1 border-r border-slate-200 font-mono font-bold text-slate-600">{idx + 1}</td>
+                      <td className="py-2 px-1.5 border-r border-slate-200 font-mono text-slate-700">{std.recordNumber || '-'}</td>
+                      <td className="py-2 px-2 border-r border-slate-200 text-right font-bold text-slate-900">{fullName}</td>
+                      <td className="py-2 px-1.5 border-r border-slate-200 text-slate-700">{std.currentGrade}</td>
+                      <td className="py-2 px-1.5 border-r border-slate-200 text-slate-700">{std.section}</td>
+                      <td className="py-2 px-2 border-r border-slate-200 font-mono font-black text-xs">
+                        <span className={`px-2.5 py-0.5 rounded-lg ${count === 0 ? 'text-emerald-700 bg-emerald-50' : count > 6 ? 'text-rose-700 bg-rose-50' : 'text-amber-700 bg-amber-50'}`}>
                           {count} {count === 1 ? 'يوم' : count === 2 ? 'يومان' : 'أيام'}
                         </span>
                       </td>

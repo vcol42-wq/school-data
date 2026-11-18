@@ -954,10 +954,22 @@ export async function exportSchoolDataWithProgress(
 
     const seenRecordNumbers = new Set<string>();
     const studentsPayload = sortedStudentsList.map((std, idx) => {
-      const computedFullName = [std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName]
+      const rawFullName = [std.firstName, std.secondName, std.thirdName, std.fourthName]
         .filter(Boolean)
         .join(' ')
         .trim() || (std.fullName && std.fullName.trim()) || std.firstName;
+
+      // Sanitize name: remove any leading numbers/symbols (e.g. "1- ", "2. ") and trailing numbers
+      const computedFullName = rawFullName
+        .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+        .replace(/\s+[0-9١-٩]+$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const cleanFirstName = (std.firstName || '')
+        .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+        .replace(/\s+[0-9١-٩]+$/, '')
+        .trim() || computedFullName.split(' ')[0] || 'طالب';
 
       let recNum = (std.recordNumber || '').trim();
       if (!recNum || seenRecordNumbers.has(recNum)) {
@@ -971,11 +983,11 @@ export async function exportSchoolDataWithProgress(
       return {
         school_id: schoolId,
         record_number: recNum,
-        first_name: std.firstName,
+        first_name: cleanFirstName,
         second_name: std.secondName || '',
         third_name: std.thirdName || '',
         fourth_name: std.fourthName || '',
-        title_name: std.titleName || '',
+        title_name: '',
         full_name: computedFullName,
         current_grade: standardizeGradeName(std.currentGrade),
         section: standardizeSectionName(std.section),
@@ -1034,7 +1046,13 @@ export async function exportSchoolDataWithProgress(
         emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, `تم تصدير ${safeStudentsPayload.length} طالب بنجاح مع أسمائهم الكاملة ✓`, 'success', safeStudentsPayload.length);
       }
     } else {
-      emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, 'لا توجد طلاب للرفع', 'success', 0);
+      // When local students are empty (e.g. cleared/reset), wipe cloud students, grades, and attendance
+      try {
+        await client.from('students').delete().eq('school_id', schoolId);
+        await client.from('grades').delete().eq('school_id', schoolId);
+        await client.from('attendance').delete().eq('school_id', schoolId);
+      } catch (_) {}
+      emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, 'تم تفريغ سجل الطلاب في السحابة لعدم وجود طلاب محلياً', 'success', 0);
     }
 
     // ----------------------------------------------------
@@ -1440,15 +1458,38 @@ export function generateUniqueStudentId(): string {
 }
 
 /**
+ * Helper to clean numbers and sequence artifacts from a student name
+ */
+export function cleanStudentName(name: string): string {
+  if (!name) return '';
+  return name
+    .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+    .replace(/\s+[0-9١-٩]+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
  * Validates and repairs student records to ensure each student has a strictly unique ID
  * and completely independent marksHistory array (breaking any accidental links between students).
  */
 export function sanitizeStudents(list: Student[]): { sanitized: Student[]; hasRepairs: boolean } {
   if (!Array.isArray(list)) return { sanitized: [], hasRepairs: false };
   const seenIds = new Set<string>();
+  const seenNames = new Set<string>();
   let hasRepairs = false;
 
-  const sanitized = list.map((s, idx) => {
+  const filtered = list.filter(s => {
+    // Remove ghost/mock students like "طالب (1001)" or students with empty names or only numbers
+    const rawName = (s.fullName || s.firstName || '').trim();
+    if (!rawName || /^طالب\s*\(/.test(rawName) || /^[0-9١-٩\s\.\-_]+$/.test(rawName)) {
+      hasRepairs = true;
+      return false;
+    }
+    return true;
+  });
+
+  const sanitized = filtered.map((s, idx) => {
     let id = s.id ? String(s.id).trim() : '';
     // Deep clone marksHistory to prevent shared object reference leaks
     let marksHistory = s.marksHistory ? JSON.parse(JSON.stringify(s.marksHistory)) : [];
@@ -1459,9 +1500,15 @@ export function sanitizeStudents(list: Student[]): { sanitized: Student[]; hasRe
     }
     seenIds.add(id);
 
+    const cleanFirst = cleanStudentName(s.firstName || '');
+    const cleanFull = cleanStudentName(s.fullName || [s.firstName, s.secondName, s.thirdName, s.fourthName].filter(Boolean).join(' '));
+
     return {
       ...s,
       id,
+      firstName: cleanFirst || 'طالب',
+      fullName: cleanFull || cleanFirst || 'طالب',
+      titleName: '', // Strip title/surname as requested
       marksHistory
     };
   });

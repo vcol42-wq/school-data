@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Student, AppConfig, StudentMark } from '../types';
 import { parseStudentsFromRawInput, parseExcelFileForStudents } from '../utils/parser';
-import { quickSyncStudentsToSupabase } from '../utils/syncService';
+import { quickSyncStudentsToSupabase, deleteStudentFromCloud } from '../utils/syncService';
 import { sortGradesList, sortSectionsAlphabetically, sortSectionsList, generateUniqueStudentId, sanitizeStudents } from '../utils/syncEngine';
 import {
   GraduationCap, 
@@ -329,11 +329,17 @@ function normalizeForSearch(str: string): string {
 
   const handleDeleteStudent = (id: string, name: string) => {
     if (confirm(`هل أنت متأكد من حذف الطالب [${name}] نهائياً من السجل؟`)) {
+      const targetStudent = students.find(s => s.id === id);
       const updated = students.filter(s => s.id !== id);
       setStudents(updated);
       localStorage.setItem('diyala_school_students', JSON.stringify(updated));
       window.dispatchEvent(new Event('school_data_updated'));
       const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
+      
+      // Delete from cloud immediately so background sync does not revive it
+      if (targetStudent) {
+        deleteStudentFromCloud(schoolId, targetStudent.id, targetStudent.recordNumber, targetStudent.fullName || name);
+      }
       quickSyncStudentsToSupabase(schoolId, updated);
     }
   };

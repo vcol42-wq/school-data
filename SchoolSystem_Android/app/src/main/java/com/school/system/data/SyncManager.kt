@@ -522,15 +522,39 @@ class SyncManager @Inject constructor(
                 val currentLocalStudents = studentDao.getStudentsForGradeAndSection(cleanGrade, cleanSection)
                     .filter { syncRepository.normalizeArabic(it.subject) == syncRepository.normalizeArabic(cleanSubject) }
 
-                val toInsertList = mutableListOf<Student>()
-                val uniqueCloudStudents = studentsFromCloud.filter { it.fullName.isNotBlank() }
-                    .distinctBy { it.fullName.trim() }
+                fun sanitizeName(name: String): String {
+                    return name.trim()
+                        .replace("^[0-9١-٩]+[\\.\\-\\s\\)]+\\s*".toRegex(), "")
+                        .replace("\\s+[0-9١-٩]+$".toRegex(), "")
+                        .replace("\\s+".toRegex(), " ")
+                        .trim()
+                }
 
+                val toInsertList = mutableListOf<Student>()
+                val uniqueCloudStudents = studentsFromCloud
+                    .map { it.copy(fullName = sanitizeName(it.fullName)) }
+                    .filter { it.fullName.isNotBlank() && !it.fullName.startsWith("طالب (") }
+                    .distinctBy { syncRepository.normalizeArabic(it.fullName) }
+
+                // 1. مزامنة الحذف: أي طالب حُذف من قائمة السحابة الرسمية يُحذف محلياً حتى لا يعود للظهور مجدداً
+                val validCloudNameKeys = uniqueCloudStudents.map { syncRepository.normalizeArabic(it.fullName) }.toSet()
+                val validCloudRecordKeys = uniqueCloudStudents.map { it.recordNumber.trim() }.filter { it.isNotBlank() && it != "0" }.toSet()
+
+                currentLocalStudents.forEach { localStd ->
+                    val localNameKey = syncRepository.normalizeArabic(sanitizeName(localStd.fullName))
+                    val localRec = localStd.recordNumber.trim()
+                    val isPresentInCloud = validCloudNameKeys.contains(localNameKey) || (localRec.isNotBlank() && validCloudRecordKeys.contains(localRec))
+                    if (!isPresentInCloud) {
+                        studentDao.deleteStudent(localStd)
+                    }
+                }
+
+                // 2. تحديث الطلاب الحاليين أو إضافتهم
                 uniqueCloudStudents.forEach { studentDto ->
                     val cleanDtoName = studentDto.fullName.trim()
                     val existingStudent = currentLocalStudents.find { old ->
                         (old.recordNumber.isNotBlank() && old.recordNumber == studentDto.recordNumber) ||
-                        (syncRepository.normalizeArabic(old.fullName) == syncRepository.normalizeArabic(cleanDtoName))
+                        (syncRepository.normalizeArabic(sanitizeName(old.fullName)) == syncRepository.normalizeArabic(cleanDtoName))
                     }
 
                     if (existingStudent != null) {

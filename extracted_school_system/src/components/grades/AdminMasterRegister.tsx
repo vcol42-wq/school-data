@@ -170,14 +170,14 @@ export const AdminMasterRegister: React.FC<AdminMasterRegisterProps> = ({
 
       {/* 2. جدول الشيت الإداري المركزي الموحد */}
       <div className="bg-white rounded-2xl border-2 border-slate-300 shadow-xl overflow-hidden">
-        <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-center border-collapse text-xs min-w-[1050px]">
+        <div className="w-full">
+          <table className="w-full text-center border-collapse text-xs">
             <thead>
               <tr className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white font-black text-[11px] border-b-2 border-amber-500">
-                <th className="py-2.5 px-1 border-r border-slate-800 w-10 text-center">ت</th>
+                <th className="py-2.5 px-1 border-r border-slate-800 w-8 text-center">ت</th>
                 <th className="py-2.5 px-1 border-r border-slate-800 w-16 text-center">القيد</th>
-                <th className="py-2.5 px-3 border-r border-slate-800 text-right min-w-[200px] sticky right-0 bg-slate-950 z-10">
-                  اسم الطالب الرباعي (انقر للتوسعة 🔍)
+                <th className="py-2.5 px-2 border-r border-slate-800 text-right sticky right-0 bg-slate-950 z-10">
+                  اسم الطالب الرباعي
                 </th>
 
                 {/* أعمدة المواد الدراسية */}
@@ -271,7 +271,7 @@ export const AdminMasterRegister: React.FC<AdminMasterRegisterProps> = ({
                         title="انقر لعرض بطاقة درجات الطالب الكاملة 360°"
                       >
                         <div className="flex items-center justify-between">
-                          <span>{std.firstName} {std.secondName} {std.thirdName} {std.fourthName || ''} {std.titleName || ''}</span>
+                          <span>{[std.firstName, std.secondName, std.thirdName, std.fourthName].filter(Boolean).join(' ')}</span>
                           <span className="text-[10px] text-amber-600 opacity-60 hover:opacity-100">
                             🔍
                           </span>

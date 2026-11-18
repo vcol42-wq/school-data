@@ -118,19 +118,18 @@ export const FormerStudentsView: React.FC<FormerStudentsViewProps> = ({
           <table className="w-full text-xs text-right border-collapse">
             <thead>
               <tr className="bg-slate-100 text-slate-900 font-black text-center border-b-2 border-slate-300">
-                <th className="py-3.5 px-3 border-r border-slate-300 w-12 text-center text-slate-950 font-black">ت</th>
-                <th className="py-3.5 px-3 border-r border-slate-300 w-24 text-center text-slate-950 font-black">رقم القيد</th>
-                <th className="py-3.5 px-3 border-r border-slate-300 w-24 text-center text-slate-950 font-black">رقم الصفحة</th>
-                <th className="py-3.5 px-3 border-r border-slate-300 text-right text-slate-950 font-black">الاسم الرباعي واللقب</th>
-                <th className="py-3.5 px-3 border-r border-slate-300 text-right text-slate-950 font-black">اسم الأم</th>
-                <th className="py-3.5 px-3 border-r border-slate-300 text-center text-slate-950 font-black">حالته السابقة</th>
-                <th className="py-3.5 px-3 no-print w-28 text-center text-slate-950 font-black">الإجراءات</th>
+                <th className="py-2.5 px-2 border-r border-slate-300 w-10 text-center text-slate-950 font-black">ت</th>
+                <th className="py-2.5 px-2 border-r border-slate-300 w-20 text-center text-slate-950 font-black">رقم القيد</th>
+                <th className="py-2.5 px-2 border-r border-slate-300 w-20 text-center text-slate-950 font-black">الصفحة</th>
+                <th className="py-2.5 px-3 border-r border-slate-300 text-right text-slate-950 font-black">اسم الطالب الرباعي</th>
+                <th className="py-2.5 px-2 border-r border-slate-300 text-center text-slate-950 font-black w-28">حالته السابقة</th>
+                <th className="py-2.5 px-2 no-print w-24 text-center text-slate-950 font-black">الإجراءات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {filteredFormer.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500 font-bold">
+                  <td colSpan={6} className="py-8 text-center text-slate-500 font-bold">
                     لا يوجد طلاب مؤرشفين في سجل المغادرين حالياً.
                   </td>
                 </tr>
@@ -139,22 +138,19 @@ export const FormerStudentsView: React.FC<FormerStudentsViewProps> = ({
                   const formerState = std.promotionDestination || std.status;
                   return (
                     <tr key={std.id} className="hover:bg-sky-50/60 transition-colors">
-                      <td className="py-3 px-3 text-center font-mono font-black text-slate-900 border-r border-slate-200">
+                      <td className="py-2 px-2 text-center font-mono font-black text-slate-900 border-r border-slate-200">
                         {idx + 1}
                       </td>
-                      <td className="py-3 px-3 text-center font-mono font-black text-sky-950 border-r border-slate-200">
+                      <td className="py-2 px-2 text-center font-mono font-black text-sky-950 border-r border-slate-200">
                         #{std.recordNumber}
                       </td>
-                      <td className="py-3 px-3 text-center font-mono font-black text-amber-900 border-r border-slate-200">
+                      <td className="py-2 px-2 text-center font-mono font-black text-amber-900 border-r border-slate-200">
                         ص {std.registerPageNumber || '1'}
                       </td>
-                      <td className="py-3 px-3 font-black text-slate-950 text-right border-r border-slate-200 text-xs">
-                        {std.firstName} {std.secondName} {std.thirdName} {std.fourthName || ''} {std.titleName || ''}
+                      <td className="py-2 px-3 font-black text-slate-950 text-right border-r border-slate-200 text-xs">
+                        {[std.firstName, std.secondName, std.thirdName, std.fourthName].filter(Boolean).join(' ')}
                       </td>
-                      <td className="py-3 px-3 font-black text-slate-900 text-right border-r border-slate-200 text-xs">
-                        {std.motherName || 'غير مسجل'}
-                      </td>
-                      <td className="py-3 px-3 text-center border-r border-slate-200">
+                      <td className="py-2 px-2 text-center border-r border-slate-200">
                         <span className={`px-2.5 py-0.5 rounded-full font-black text-[11px] border ${
                           formerState === 'تخرج' || formerState === 'متخرج'
                             ? 'bg-amber-100 text-amber-950 border-amber-300'
@@ -167,7 +163,7 @@ export const FormerStudentsView: React.FC<FormerStudentsViewProps> = ({
                           {formerState}
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-center no-print flex items-center justify-center gap-1.5">
+                      <td className="py-2 px-2 text-center no-print flex items-center justify-center gap-1.5">
                         <button
                           onClick={() => setSelectedStudentForDetails(std)}
                           className="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-black text-[11px] border border-sky-300 transition-all cursor-pointer"

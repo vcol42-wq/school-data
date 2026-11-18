@@ -190,14 +190,14 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
 
       {/* 2. جدول سجل المدرج الرسمي المعتمد */}
       <div className="bg-white rounded-2xl border-2 border-slate-300 shadow-xl overflow-hidden">
-        <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-center border-collapse text-xs min-w-[1000px]">
+        <div className="w-full">
+          <table className="w-full text-center border-collapse text-xs">
             <thead>
               {/* الصف الأول من الترويسة */}
               <tr className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 text-white font-black text-[11px]">
-                <th rowSpan={2} className="py-2 px-1 border-r border-indigo-700 w-10 text-center">ت</th>
+                <th rowSpan={2} className="py-2 px-1 border-r border-indigo-700 w-8 text-center">ت</th>
                 <th rowSpan={2} className="py-2 px-1 border-r border-indigo-700 w-16 text-center">القيد</th>
-                <th rowSpan={2} className="py-2 px-3 border-r border-indigo-700 text-right min-w-[200px]">اسم الطالب الرباعي (انقر للتوسعة)</th>
+                <th rowSpan={2} className="py-2 px-2 border-r border-indigo-700 text-right">اسم الطالب الرباعي</th>
                 
                 {/* الفصل الأول */}
                 <th colSpan={showThirdMonthTerm1 ? 4 : 3} className="py-1 px-1 border-r border-indigo-700 bg-blue-900/60 text-blue-200">
@@ -286,7 +286,7 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                         title="انقر لعرض بطاقة درجات الطالب الكاملة"
                       >
                         <div className="flex items-center justify-between">
-                          <span>{std.firstName} {std.secondName} {std.thirdName} {std.fourthName || ''} {std.titleName || ''}</span>
+                          <span>{[std.firstName, std.secondName, std.thirdName, std.fourthName].filter(Boolean).join(' ')}</span>
                           <span className="text-[10px] text-indigo-600 opacity-60 hover:opacity-100 flex items-center gap-0.5">
                             كشف 🔍
                           </span>

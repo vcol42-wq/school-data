@@ -1276,61 +1276,23 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
         </div>
       </div>
 
-      {/* Horizontal Scroll Quick Bar & Table View */}
+      {/* Staff Table View */}
       <div className="data-grid-shell bg-white rounded-2xl border-2 border-slate-300 shadow-lg overflow-hidden">
-        
-        {/* Quick Top Scroll Strip / Control Indicator */}
-        <div className="bg-slate-100 border-b border-slate-200 px-4 py-2 flex items-center justify-between text-xs text-slate-700 font-bold">
-          <div className="flex items-center gap-2">
-            <span className="bg-indigo-100 text-indigo-900 px-2.5 py-0.5 rounded-md text-[11px] font-black">
-              ↔️ شريط التمرير الجانبي المباشر:
-            </span>
-            <span className="text-slate-600 hidden sm:inline">
-              يمكنك التمرير يميناً ويساراً مباشرة من أي مكان أو استخدام الأزرار:
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                const el = document.getElementById('staff-table-scroll-container');
-                if (el) el.scrollBy({ left: -300, behavior: 'smooth' });
-              }}
-              className="px-3 py-1 rounded-lg bg-white hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition-all shadow-xs cursor-pointer"
-            >
-              ⬅️ تمرير لليسار
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const el = document.getElementById('staff-table-scroll-container');
-                if (el) el.scrollBy({ left: 300, behavior: 'smooth' });
-              }}
-              className="px-3 py-1 rounded-lg bg-white hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition-all shadow-xs cursor-pointer"
-            >
-              ➡️ تمرير لليمين
-            </button>
-          </div>
-        </div>
-
-        {/* Full Table Container - No height clipping so all staff members are visible */}
-        <div 
-          id="staff-table-scroll-container" 
-          className="overflow-x-auto scrollbar-thin scrollbar-thumb-sky-500"
-        >
-          <table className="data-grid w-full text-center border-collapse min-w-[1250px] text-xs">
+        {/* Full Table Container - Fits cleanly horizontally without horizontal scroll */}
+        <div id="staff-table-scroll-container" className="w-full">
+          <table className="data-grid w-full text-center border-collapse text-xs">
             <thead className="sticky top-0 z-20 shadow-md">
               <tr className="bg-gradient-to-r from-sky-800 via-indigo-800 to-purple-800 text-white font-black border-b-2 border-indigo-400 text-xs">
-                <th className="py-3.5 px-2.5 border-r border-indigo-600 w-10 text-center whitespace-nowrap">ت</th>
-                <th className="py-3.5 px-3 border-r border-indigo-600 text-right whitespace-nowrap">اسم الأستاذ الرباعي واللقب</th>
-                <th className="py-3.5 px-3 border-r border-indigo-600 text-center whitespace-nowrap">الموقف / الحالة</th>
-                <th className="py-3.5 px-3 border-r border-indigo-600 text-center whitespace-nowrap">الاختصاص الأكاديمي</th>
-                <th className="py-3.5 px-3 border-r border-indigo-600 text-center whitespace-nowrap">المادة التي يدرّسها</th>
-                <th className="py-3.5 px-3 border-r border-indigo-600 text-center whitespace-nowrap min-w-[150px]">الصفوف المكلف بها 🎓</th>
-                <th className="py-3.5 px-3 border-r border-indigo-600 text-center whitespace-nowrap min-w-[260px]">الشعب المكلف بها 🏷️ (أ، ب، ...)</th>
-                <th className="py-3.5 px-3 border-r border-indigo-600 text-center whitespace-nowrap">عدد الحصص (من الجدول الأسبوعي)</th>
-                <th className="py-3.5 px-3 border-r border-indigo-600 text-center whitespace-nowrap">الوظيفة في المدرسة</th>
-                <th className="py-3.5 px-3 border-r border-indigo-600 text-center whitespace-nowrap">السجل</th>
+                <th className="py-2.5 px-1.5 border-r border-indigo-600 w-8 text-center whitespace-nowrap">ت</th>
+                <th className="py-2.5 px-2 border-r border-indigo-600 text-right whitespace-nowrap">اسم الأستاذ الرباعي</th>
+                <th className="py-2.5 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap w-24">الموقف / الحالة</th>
+                <th className="py-2.5 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap w-24">الاختصاص</th>
+                <th className="py-2.5 px-2 border-r border-indigo-600 text-center whitespace-nowrap w-32">المادة المسندة</th>
+                <th className="py-2.5 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap w-24">الصفوف المكلف بها</th>
+                <th className="py-2.5 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap">الشعب المكلف بها (أ، ب، ...)</th>
+                <th className="py-2.5 px-1 border-r border-indigo-600 text-center whitespace-nowrap w-16">الحصص</th>
+                <th className="py-2.5 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap w-20">الوظيفة</th>
+                <th className="py-2.5 px-1.5 text-center whitespace-nowrap w-20">التحكم</th>
               </tr>
             </thead>
 
@@ -1358,14 +1320,14 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
                     <tr key={staff.id} className="hover:bg-sky-50/80 transition-colors">
                       
                       {/* 1. Seq */}
-                      <td className="py-3 px-2 border-r border-slate-200 text-center font-mono font-bold text-slate-700">
+                      <td className="py-2 px-1 border-r border-slate-200 text-center font-mono font-bold text-slate-700">
                         {idx + 1}
                       </td>
 
-                      {/* 2. Full 4-Part Name & Title */}
-                      <td className="py-3 px-3 border-r border-slate-200 text-right whitespace-nowrap">
-                        <div className="font-black text-slate-900 text-sm">
-                          أ. {[staff.firstName, staff.secondName, staff.thirdName, staff.fourthName, staff.titleName].filter(Boolean).join(' ')}
+                      {/* 2. Full 4-Part Name (Without Title) */}
+                      <td className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap">
+                        <div className="font-black text-slate-900 text-xs">
+                          أ. {[staff.firstName, staff.secondName, staff.thirdName, staff.fourthName].filter(Boolean).join(' ')}
                         </div>
                         <div className="text-[10px] text-slate-500 font-mono">
                           {staff.phoneNumber || staff.nationalCardNumber || 'بدون هاتف'}

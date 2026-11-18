@@ -306,6 +306,24 @@ interface SupabaseApi {
         @Body students: List<SupabaseStudentDto>
     ): Response<Void>
 
+    @DELETE("rest/v1/students")
+    suspend fun deleteStudentFromCloud(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("x-school-id") schoolId: String,
+        @Query("school_id") schoolFilter: String,
+        @Query("record_number") recordFilter: String
+    ): Response<Void>
+
+    @DELETE("rest/v1/grades")
+    suspend fun deleteStudentGradesFromCloud(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("x-school-id") schoolId: String,
+        @Query("school_id") schoolFilter: String,
+        @Query("student_record_number") recordFilter: String
+    ): Response<Void>
+
     @DELETE("rest/v1/attendance")
     suspend fun deleteAttendance(
         @Header("apikey") apiKey: String,
@@ -1639,20 +1657,28 @@ class SyncRepository @Inject constructor(
                 val targetSecStd = standardizeSectionName(assign.section)
                 val targetSubjStd = standardizeSubjectName(assign.subject_name)
 
+                fun cleanName(raw: String?): String {
+                    return (raw ?: "").trim()
+                        .replace("^[0-9١-٩]+[\\.\\-\\s\\)]+\\s*".toRegex(), "")
+                        .replace("\\s+[0-9١-٩]+$".toRegex(), "")
+                        .replace("\\s+".toRegex(), " ")
+                        .trim()
+                }
+
                 val matchedStudents = studentsList.filter { stdDto ->
                     val g = stdDto.current_grade ?: ""
                     val s = stdDto.section ?: ""
                     isGradeMatch(g, targetGradeStd) &&
                     (standardizeSectionName(s) == targetSecStd || targetSecStd == "الكل" || (targetSecStd == "اللغة" && standardizeSectionName(s) == "أ"))
-                }.distinctBy { (it.full_name ?: "").trim() }
+                }.map { it.copy(full_name = cleanName(it.full_name)) }
+                .filter { it.full_name.isNotBlank() && !it.full_name.startsWith("طالب (") }
+                .distinctBy { normalizeArabic(it.full_name) }
                 .sortedWith { s1, s2 ->
-                    val n1 = s1.full_name?.trim()?.replace("^\\d+[\\.\\-\\s]+".toRegex(), "") ?: ""
-                    val n2 = s2.full_name?.trim()?.replace("^\\d+[\\.\\-\\s]+".toRegex(), "") ?: ""
-                    collator.compare(n1, n2)
+                    collator.compare(s1.full_name, s2.full_name)
                 }.take(maxStudentsPerSection)
 
                 matchedStudents.forEach { stdDto ->
-                    val fName = stdDto.full_name?.trim()?.takeIf { it.isNotBlank() } ?: "طالب"
+                    val fName = stdDto.full_name
                     val recNum = stdDto.record_number?.takeIf { it.isNotBlank() && it != "0" } 
                         ?: "std_${Math.abs(fName.hashCode())}"
                     val newStudent = Student(
@@ -1943,21 +1969,29 @@ class SyncRepository @Inject constructor(
                     )
                 }
 
+                fun cleanName(raw: String?): String {
+                    return (raw ?: "").trim()
+                        .replace("^[0-9١-٩]+[\\.\\-\\s\\)]+\\s*".toRegex(), "")
+                        .replace("\\s+[0-9١-٩]+$".toRegex(), "")
+                        .replace("\\s+".toRegex(), " ")
+                        .trim()
+                }
+
                 val matchedStudents = studentsList.filter { stdDto ->
                     val g = stdDto.current_grade ?: ""
                     val s = stdDto.section ?: ""
                     isGradeMatch(g, targetGradeStd) &&
                     (standardizeSectionName(s) == targetSecStd || targetSecStd == "الكل" || (targetSecStd == "اللغة" && standardizeSectionName(s) == "أ"))
-                }.distinctBy { (it.full_name ?: "").trim() }
+                }.map { it.copy(full_name = cleanName(it.full_name)) }
+                .filter { it.full_name.isNotBlank() && !it.full_name.startsWith("طالب (") }
+                .distinctBy { normalizeArabic(it.full_name) }
                 .sortedWith { s1, s2 ->
-                    val n1 = s1.full_name?.trim()?.replace("^\\d+[\\.\\-\\s]+".toRegex(), "") ?: ""
-                    val n2 = s2.full_name?.trim()?.replace("^\\d+[\\.\\-\\s]+".toRegex(), "") ?: ""
-                    collator.compare(n1, n2)
+                    collator.compare(s1.full_name, s2.full_name)
                 }.take(maxStudentsPerSection)
 
                 val toInsertStudents = mutableListOf<Student>()
                 matchedStudents.forEach { stdDto ->
-                    val fName = stdDto.full_name?.trim()?.takeIf { it.isNotBlank() } ?: "طالب"
+                    val fName = stdDto.full_name
                     val recNum = stdDto.record_number?.takeIf { it.isNotBlank() && it != "0" } 
                         ?: "std_${Math.abs(fName.hashCode())}"
                     val newStudent = Student(
@@ -2434,20 +2468,8 @@ class SyncRepository @Inject constructor(
                 if (matchedStudent != null) {
                     studentDao.updateStudent(matchedStudent.copy(marks = updatedMarks))
                     restoredCount++
-                } else if (cloudRec.isNotBlank()) {
-                    val fallbackName = if (cloudRec.startsWith("std_")) cloudRec.removePrefix("std_") else "طالب ($cloudRec)"
-                    studentDao.insertStudent(
-                        Student(
-                            recordNumber = cloudRec,
-                            fullName = fallbackName,
-                            grade = cleanGrade,
-                            section = cleanSection,
-                            subject = cleanSubject,
-                            marks = updatedMarks
-                        )
-                    )
-                    restoredCount++
                 }
+                // منع إضافة أي طالب وهمي أو مشوه بأرقام مثل "طالب (123)" إذا كان الطالب محذوفاً من القائمة الرسمية
             }
 
             GradeRestoreResult.Success(restoredCount)
@@ -3352,6 +3374,57 @@ class SyncRepository @Inject constructor(
             )
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    /**
+     * حذف الطالب نهائياً من السحابة (جدول students وجدول grades) ومن قاعدة البيانات المحلية
+     * لضمان عدم عودته للظهور مجدداً عند إجراء أي مزامنة أو استدعاء للشعبة.
+     */
+    suspend fun deleteStudentPermanently(student: Student): Boolean {
+        return try {
+            val conf = configDao.getConfig().first()
+            val schoolId = conf?.schoolId?.trim() ?: ""
+            val (url, apiKey) = resolveCredentials(conf?.cloudUrl, conf?.cloudKey)
+            val api = getApi(url)
+            val authHeader = "Bearer $apiKey"
+
+            // 1. حذف من قاعدة البيانات المحلية أولاً
+            studentDao.deleteStudent(student)
+
+            // 2. إذا كان الحساب مقترناً بمدرسة سحابية، نحذف الطالب من السحابة لمنع عودته
+            if (schoolId.isNotBlank() && schoolId != "school_01") {
+                val recNum = student.recordNumber.trim()
+                if (recNum.isNotBlank()) {
+                    try {
+                        api.deleteStudentFromCloud(
+                            apiKey = apiKey,
+                            auth = authHeader,
+                            schoolId = schoolId,
+                            schoolFilter = "eq.$schoolId",
+                            recordFilter = "eq.$recNum"
+                        )
+                    } catch (e: Exception) {
+                        Log.w("SyncRepository", "Cloud delete student notice: ${e.message}")
+                    }
+
+                    try {
+                        api.deleteStudentGradesFromCloud(
+                            apiKey = apiKey,
+                            auth = authHeader,
+                            schoolId = schoolId,
+                            schoolFilter = "eq.$schoolId",
+                            recordFilter = "eq.$recNum"
+                        )
+                    } catch (e: Exception) {
+                        Log.w("SyncRepository", "Cloud delete grades notice: ${e.message}")
+                    }
+                }
+            }
+            true
+        } catch (e: Exception) {
+            Log.e("SyncRepository", "deleteStudentPermanently error: ${e.message}", e)
+            false
         }
     }
 }

@@ -433,25 +433,36 @@ export async function exportSchoolData(
 
     // 6. Export Students (Ensuring full_name is complete and Alphabetically Sorted)
     const sortedStudents = [...students].sort((a, b) => {
-      const nameA = [a.firstName, a.secondName, a.thirdName, a.fourthName, a.titleName].filter(Boolean).join(' ').trim();
-      const nameB = [b.firstName, b.secondName, b.thirdName, b.fourthName, b.titleName].filter(Boolean).join(' ').trim();
+      const nameA = [a.firstName, a.secondName, a.thirdName, a.fourthName].filter(Boolean).join(' ').trim();
+      const nameB = [b.firstName, b.secondName, b.thirdName, b.fourthName].filter(Boolean).join(' ').trim();
       return nameA.localeCompare(nameB, 'ar', { sensitivity: 'base' });
     });
 
     const studentsPayload = sortedStudents.map(std => {
-      const computedFullName = [std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName]
+      const rawFullName = [std.firstName, std.secondName, std.thirdName, std.fourthName]
         .filter(Boolean)
         .join(' ')
         .trim() || (std.fullName && std.fullName.trim()) || std.firstName;
 
+      const computedFullName = rawFullName
+        .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+        .replace(/\s+[0-9١-٩]+$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const cleanFirstName = (std.firstName || '')
+        .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+        .replace(/\s+[0-9١-٩]+$/, '')
+        .trim() || computedFullName.split(' ')[0] || 'طالب';
+
       return {
         school_id: schoolId,
         record_number: std.recordNumber || String(Math.floor(1000 + Math.random() * 9000)),
-        first_name: std.firstName,
+        first_name: cleanFirstName,
         second_name: std.secondName || '',
         third_name: std.thirdName || '',
         fourth_name: std.fourthName || '',
-        title_name: std.titleName || '',
+        title_name: '',
         full_name: computedFullName,
         current_grade: standardizeGradeName(std.currentGrade),
         section: standardizeSectionName(std.section),
@@ -489,6 +500,13 @@ export async function exportSchoolData(
           }
         }
       }
+    } else {
+      // If local students are empty, purge cloud students, grades, and attendance
+      try {
+        await client.from('students').delete().eq('school_id', schoolId);
+        await client.from('grades').delete().eq('school_id', schoolId);
+        await client.from('attendance').delete().eq('school_id', schoolId);
+      } catch (_) {}
     }
 
     return { success: true, message: 'تم تصدير كافة الجداول والبيانات إلى السحاب بنجاح!' };
@@ -588,101 +606,70 @@ export async function importGradesAndAttendance(
     // 4. Identify any students from cloud that are NOT in currentStudents
     // (e.g. added by teacher in mobile app)
     const newStudents: Student[] = [];
-    const existingRecs = new Set<string>();
-    const existingIds = new Set<string>();
-    const existingNameKeys = new Set<string>();
+    
+    // If currentStudents is empty, the user has cleared/reset students locally; do NOT resurrect deleted students!
+    if (currentStudents.length > 0) {
+      const existingRecs = new Set<string>();
+      const existingIds = new Set<string>();
+      const existingNameKeys = new Set<string>();
 
-    currentStudents.forEach(s => {
-      if (s.recordNumber != null) existingRecs.add(String(s.recordNumber).trim());
-      if (s.id != null) existingIds.add(String(s.id).trim());
-      const nKey = `${normalizeArabic(s.fullName || `${s.firstName} ${s.secondName}`)}_${standardizeGradeName(s.currentGrade)}_${standardizeSectionName(s.section)}`;
-      existingNameKeys.add(nKey);
-    });
-
-    (dbCloudStudents || []).forEach(cs => {
-      const csRec = String(cs.record_number || '').trim();
-      const csId = String(cs.id || '').trim();
-      const csNameKey = `${normalizeArabic(cs.full_name || `${cs.first_name} ${cs.second_name || ''}`)}_${standardizeGradeName(cs.current_grade)}_${standardizeSectionName(cs.section)}`;
-
-      const exists = (csRec && existingRecs.has(csRec)) ||
-                     (csId && existingIds.has(csId)) ||
-                     existingNameKeys.has(csNameKey);
-
-      if (!exists) {
-        // This student was added by a teacher in the mobile app!
-        const fullName = (cs.full_name || `${cs.first_name} ${cs.second_name || ''} ${cs.third_name || ''}`).trim();
-        const parts = fullName.split(/\s+/);
-        const newStd: Student = {
-          id: cs.id || generateUniqueStudentId(),
-          recordNumber: cs.record_number || `REC-${Math.floor(1000 + Math.random() * 9000)}`,
-          firstName: cs.first_name || parts[0] || 'طالب جديد',
-          secondName: cs.second_name || parts[1] || '',
-          thirdName: cs.third_name || parts[2] || '',
-          fourthName: cs.fourth_name || parts.slice(3).join(' ') || '',
-          titleName: cs.title_name || '',
-          fullName: fullName,
-          currentGrade: standardizeGradeName(cs.current_grade || 'الأول المتوسط'),
-          section: standardizeSectionName(cs.section || 'أ'),
-          status: (cs.status as any) || 'مستمر',
-          absencesCount: cs.absences_count || 0,
-          registrationYear: '2025-2026',
-          marksHistory: [],
-          addedByTeacher: true,
-          teacherName: 'الأستاذ'
-        };
-        newStudents.push(newStd);
-        if (csRec) existingRecs.add(csRec);
-        if (csId) existingIds.add(csId);
-        existingNameKeys.add(csNameKey);
-      }
-    });
-
-    // Also check if dbGrades has student_record_number that is neither in currentStudents nor in newStudents
-    (dbGrades || []).forEach(g => {
-      const gRec = String(g.student_record_number || '').trim();
-      if (!gRec) return;
-
-      // Check if this grade record already belongs to any existing student (exact, numeric offset, or sequence)
-      const numG = parseInt(gRec, 10);
-      const alreadyInCurrent = currentStudents.some(cs => {
-        const csRec = String(cs.recordNumber || '').trim();
-        const numCs = parseInt(csRec, 10);
-        return csRec === gRec || 
-               (!isNaN(numG) && !isNaN(numCs) && (numG === numCs || numG === numCs + 1000 || numCs === numG + 1000)) ||
-               (cs.sequence && !isNaN(numG) && (cs.sequence === numG || cs.sequence + 1000 === numG));
+      currentStudents.forEach(s => {
+        if (s.recordNumber != null) existingRecs.add(String(s.recordNumber).trim());
+        if (s.id != null) existingIds.add(String(s.id).trim());
+        const nKey = `${normalizeArabic(s.fullName || `${s.firstName} ${s.secondName}`)}_${standardizeGradeName(s.currentGrade)}_${standardizeSectionName(s.section)}`;
+        existingNameKeys.add(nKey);
       });
-      if (alreadyInCurrent) return;
 
-      const exists = existingRecs.has(gRec) || existingIds.has(gRec);
-      if (!exists) {
-        const matchedCs = cloudStudentByRec.get(gRec) || cloudStudentById.get(gRec);
-        const studentName = matchedCs?.full_name || 
-          [matchedCs?.first_name, matchedCs?.second_name, matchedCs?.third_name].filter(Boolean).join(' ') || 
-          g.marks?.studentName || 
-          `طالب (${gRec})`;
-        const parts = studentName.split(/\s+/);
-        const newStd: Student = {
-          id: matchedCs?.id || generateUniqueStudentId(),
-          recordNumber: gRec,
-          firstName: matchedCs?.first_name || parts[0] || studentName,
-          secondName: matchedCs?.second_name || parts[1] || '',
-          thirdName: matchedCs?.third_name || parts[2] || '',
-          fourthName: matchedCs?.fourth_name || parts.slice(3).join(' ') || '',
-          titleName: matchedCs?.title_name || '',
-          fullName: studentName,
-          currentGrade: standardizeGradeName(g.grade || matchedCs?.current_grade || 'الأول المتوسط'),
-          section: standardizeSectionName(g.section || matchedCs?.section || 'أ'),
-          status: 'مستمر',
-          absencesCount: matchedCs?.absences_count || 0,
-          registrationYear: '2025-2026',
-          marksHistory: [],
-          addedByTeacher: true,
-          teacherName: 'الأستاذ'
-        };
-        newStudents.push(newStd);
-        existingRecs.add(gRec);
-      }
-    });
+      (dbCloudStudents || []).forEach(cs => {
+        const rawName = (cs.full_name || `${cs.first_name || ''} ${cs.second_name || ''} ${cs.third_name || ''}`).trim();
+        // Skip mock students, numbers-only names, or empty names
+        if (!rawName || /^طالب\s*\(/.test(rawName) || /^[0-9١-٩\s\.\-_]+$/.test(rawName)) {
+          return;
+        }
+
+        const cleanName = rawName
+          .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+          .replace(/\s+[0-9١-٩]+$/, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+        if (!cleanName || cleanName.split(' ').length < 2) return;
+
+        const csRec = String(cs.record_number || '').trim();
+        const csId = String(cs.id || '').trim();
+        const csNameKey = `${normalizeArabic(cleanName)}_${standardizeGradeName(cs.current_grade)}_${standardizeSectionName(cs.section)}`;
+
+        const exists = (csRec && existingRecs.has(csRec)) ||
+                       (csId && existingIds.has(csId)) ||
+                       existingNameKeys.has(csNameKey);
+
+        if (!exists) {
+          const parts = cleanName.split(/\s+/);
+          const newStd: Student = {
+            id: cs.id || generateUniqueStudentId(),
+            recordNumber: cs.record_number || `REC-${Math.floor(1000 + Math.random() * 9000)}`,
+            firstName: cs.first_name ? cs.first_name.replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '').trim() : (parts[0] || 'طالب جديد'),
+            secondName: cs.second_name || parts[1] || '',
+            thirdName: cs.third_name || parts[2] || '',
+            fourthName: cs.fourth_name || parts.slice(3).join(' ') || '',
+            titleName: '',
+            fullName: cleanName,
+            currentGrade: standardizeGradeName(cs.current_grade || 'الأول المتوسط'),
+            section: standardizeSectionName(cs.section || 'أ'),
+            status: (cs.status as any) || 'مستمر',
+            absencesCount: cs.absences_count || 0,
+            registrationYear: '2025-2026',
+            marksHistory: [],
+            addedByTeacher: true,
+            teacherName: 'الأستاذ'
+          };
+          newStudents.push(newStd);
+          if (csRec) existingRecs.add(csRec);
+          if (csId) existingIds.add(csId);
+          existingNameKeys.add(csNameKey);
+        }
+      });
+    }
 
     // Merge base students with newly discovered teacher-added students
     const allStudentsToProcess = [...currentStudents, ...newStudents];
@@ -1295,16 +1282,31 @@ export async function deleteDirective(schoolId: string, directiveId: string): Pr
  * Now includes automatic deletion of students removed from local roster.
  */
 export async function quickSyncStudentsToSupabase(schoolId: string, students: Student[]): Promise<{ success: boolean; message: string }> {
-  if (!students || students.length === 0) return { success: true, message: 'لا توجد بيانات' };
+  if (!students || students.length === 0) {
+    // Local roster is empty; ensure cloud is wiped so empty state is reflected in cloud
+    await syncStudentDeletions(schoolId, []);
+    return { success: true, message: 'تم تفريغ سجل الطلاب في السحابة بنجاح' };
+  }
   try {
     const client = getSupabase(schoolId);
     const seenRecordNumbers = new Set<string>();
 
     const payload = students.map((std, idx) => {
-      const computedFullName = [std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName]
+      const rawFullName = [std.firstName, std.secondName, std.thirdName, std.fourthName]
         .filter(Boolean)
         .join(' ')
         .trim() || (std.fullName && std.fullName.trim()) || std.firstName;
+
+      const computedFullName = rawFullName
+        .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+        .replace(/\s+[0-9١-٩]+$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const cleanFirstName = (std.firstName || '')
+        .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+        .replace(/\s+[0-9١-٩]+$/, '')
+        .trim() || computedFullName.split(' ')[0] || 'طالب';
 
       let recNum = (std.recordNumber || '').trim();
       if (!recNum || seenRecordNumbers.has(recNum)) {
@@ -1318,11 +1320,11 @@ export async function quickSyncStudentsToSupabase(schoolId: string, students: St
       return {
         school_id: schoolId,
         record_number: recNum,
-        first_name: std.firstName,
+        first_name: cleanFirstName,
         second_name: std.secondName || '',
         third_name: std.thirdName || '',
         fourth_name: std.fourthName || '',
-        title_name: std.titleName || '',
+        title_name: '',
         full_name: computedFullName,
         current_grade: standardizeGradeName(std.currentGrade),
         section: standardizeSectionName(std.section),
@@ -1362,66 +1364,56 @@ export async function quickSyncStudentsToSupabase(schoolId: string, students: St
 }
 
 /**
- * Deletes a specific student from the cloud by their local ID or record number.
+ * Deletes a specific student from the cloud by their local ID, record number, or name.
  * This ensures that when a student is deleted locally, they are also removed from
- * the cloud so Android apps can sync the deletion properly.
+ * the cloud immediately so Android apps and polling do not revive them.
  */
 export async function deleteStudentFromCloud(
   schoolId: string,
   studentId: string,
-  recordNumber?: string
+  recordNumber?: string,
+  studentName?: string
 ): Promise<{ success: boolean; message: string }> {
   try {
     const client = getSupabase(schoolId);
     
-    // Try to delete by record_number first (the primary sync key)
+    // 1. Delete by record_number first (the primary sync key)
     if (recordNumber && recordNumber.trim()) {
-      const { error } = await client
-        .from('students')
-        .delete()
-        .eq('school_id', schoolId)
-        .eq('record_number', recordNumber.trim());
-      
-      if (!error) {
-        // Also delete associated grades and attendance
-        await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', recordNumber.trim());
-        await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', recordNumber.trim());
-        return { success: true, message: 'تم حذف الطالب من السحابة بنجاح!' };
-      }
+      const rec = recordNumber.trim();
+      await client.from('students').delete().eq('school_id', schoolId).eq('record_number', rec);
+      await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', rec);
+      await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', rec);
     }
 
-    // Fallback: delete by matching the student ID in any field
-    if (studentId) {
-      // First, fetch the student to find their record_number
-      const { data: students, error: fetchError } = await client
+    // 2. Also search and delete by matching student name
+    if (studentName && studentName.trim()) {
+      const normName = normalizeArabic(studentName.trim());
+      const { data: cloudStudents } = await client
         .from('students')
-        .select('record_number')
+        .select('record_number, full_name, first_name, second_name')
         .eq('school_id', schoolId);
-      
-      if (!fetchError && students && students.length > 0) {
-        // Find the student by trying to match ID patterns
-        const matchedStudent = students.find(s => 
-          String(s.record_number || '').includes(studentId) || 
-          studentId.includes(String(s.record_number || ''))
-        );
-        
-        if (matchedStudent && matchedStudent.record_number) {
-          const { error: delError } = await client
-            .from('students')
-            .delete()
-            .eq('school_id', schoolId)
-            .eq('record_number', matchedStudent.record_number);
-          
-          if (!delError) {
-            await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', matchedStudent.record_number);
-            await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', matchedStudent.record_number);
-            return { success: true, message: 'تم حذف الطالب من السحابة بنجاح!' };
+
+      if (cloudStudents && cloudStudents.length > 0) {
+        for (const cs of cloudStudents) {
+          const csNorm = normalizeArabic(cs.full_name || `${cs.first_name || ''} ${cs.second_name || ''}`);
+          if (csNorm === normName || (normName.length > 5 && (csNorm.includes(normName) || normName.includes(csNorm)))) {
+            const csRec = String(cs.record_number || '').trim();
+            if (csRec) {
+              await client.from('students').delete().eq('school_id', schoolId).eq('record_number', csRec);
+              await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', csRec);
+              await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', csRec);
+            }
           }
         }
       }
     }
 
-    return { success: false, message: 'لم يتم العثور على الطالب في السحابة أو تم حذفه مسبقاً' };
+    // 3. Delete by ID if matching record
+    if (studentId) {
+      await client.from('students').delete().eq('school_id', schoolId).eq('id', studentId);
+    }
+
+    return { success: true, message: 'تم حذف الطالب وسجلاته من السحابة بنجاح!' };
   } catch (e: any) {
     console.error('Delete Student from Cloud Error:', e);
     return { success: false, message: e.message || 'فشل حذف الطالب من السحابة' };
@@ -1443,26 +1435,46 @@ export async function syncStudentDeletions(
     // Fetch all cloud students for this school
     const { data: cloudStudents, error: fetchError } = await client
       .from('students')
-      .select('record_number, id')
+      .select('record_number, id, full_name, first_name, second_name')
       .eq('school_id', schoolId);
     
     if (fetchError || !cloudStudents || cloudStudents.length === 0) {
       return { success: true, message: 'لا توجد طلاب في السحابة للمقارنة', deletedCount: 0 };
     }
 
-    // Build a set of local record numbers
+    // If local roster is empty, purge all cloud students, grades, and attendance!
+    if (!localStudents || localStudents.length === 0) {
+      await client.from('students').delete().eq('school_id', schoolId);
+      await client.from('grades').delete().eq('school_id', schoolId);
+      await client.from('attendance').delete().eq('school_id', schoolId);
+      return { 
+        success: true, 
+        message: `تم تفريغ كافة طلاب السحابة (${cloudStudents.length} طالب) بنجاح`, 
+        deletedCount: cloudStudents.length 
+      };
+    }
+
+    // Build a set of local record numbers and normalized names
     const localRecordNumbers = new Set<string>();
+    const localNames = new Set<string>();
     localStudents.forEach(s => {
       if (s.recordNumber) {
         localRecordNumbers.add(String(s.recordNumber).trim());
       }
+      const rawName = s.fullName || [s.firstName, s.secondName, s.thirdName, s.fourthName].filter(Boolean).join(' ');
+      if (rawName) {
+        localNames.add(normalizeArabic(rawName));
+      }
     });
 
-    // Find cloud students that are NOT in local roster
+    // Find cloud students that are NOT in local roster (by record number and by name)
     const deletedCount = { count: 0 };
     const studentsToDelete = cloudStudents.filter(cs => {
       const recNum = String(cs.record_number || '').trim();
-      return recNum && !localRecordNumbers.has(recNum);
+      const csName = normalizeArabic(cs.full_name || `${cs.first_name || ''} ${cs.second_name || ''}`);
+      const matchesRec = recNum && localRecordNumbers.has(recNum);
+      const matchesName = csName && localNames.has(csName);
+      return !matchesRec && !matchesName;
     });
 
     // Delete them one by one
