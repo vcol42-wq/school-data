@@ -306,8 +306,8 @@ fun StudentSettingsScreen(
                 val clean = code.trim()
                 if (clean.startsWith("{") && clean.endsWith("}")) {
                     val gson = com.google.gson.Gson()
-                    val mapType = object : com.google.gson.reflect.TypeToken<Map<String, Any>>() {}.type
-                    val data: Map<String, Any> = gson.fromJson(clean, mapType)
+                    @Suppress("UNCHECKED_CAST")
+                    val data: Map<String, Any> = (gson.fromJson(clean, Map::class.java) as? Map<String, Any>) ?: emptyMap()
                     
                     val url = data["url"]?.toString()?.trim()?.removeSurrounding("\"") ?: ""
                     val apiKey = data["apiKey"]?.toString()?.trim()?.removeSurrounding("\"") ?: ""

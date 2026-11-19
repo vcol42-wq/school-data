@@ -142,14 +142,13 @@ class GradeViewModel @Inject constructor(
                         val toInsert = distinctRaw.map { it.copy(id = 0, grade = stdGrade, section = stdSection, subject = stdSubject) }
                         studentDao.insertStudents(toInsert)
                     } else {
-                        val allStudents = studentDao.getAllStudentsList()
-                        val matched = allStudents.filter { s ->
-                            syncRepository.isGradeMatch(s.grade, stdGrade) &&
-                            syncRepository.standardizeSectionName(s.section) == stdSection &&
-                            (s.subject.isBlank() || syncRepository.standardizeSubjectName(s.subject) == stdSubject)
-                        }
-                        if (matched.isNotEmpty()) {
-                            val distinctMatched = matched.distinctBy { (it.fullName ?: "").trim() }
+                        val classStudents = studentDao.getStudentsForGradeAndSection(stdGrade, stdSection)
+                            .filter { it.fullName.isNotBlank() && !it.fullName.startsWith("طالب (") }
+                        if (classStudents.isNotEmpty()) {
+                            val distinctMatched = classStudents.distinctBy { 
+                                if (it.recordNumber.isNotBlank() && it.recordNumber != "0") it.recordNumber 
+                                else syncRepository.normalizeArabic(it.fullName) 
+                            }
                             val toInsert = distinctMatched.map {
                                 it.copy(id = 0, grade = stdGrade, section = stdSection, subject = stdSubject, marks = StudentMarks())
                             }
@@ -252,13 +251,8 @@ class GradeViewModel @Inject constructor(
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 val ok = syncManager.downloadSimpleRosterForClass(stdGrade, stdSection, stdSubject)
-                val currentConfig = configDao.getConfig().first()
-                val token = currentConfig?.syncSealToken ?: ""
-                val schoolId = currentConfig?.schoolId ?: ""
-                val rosterOk = if (!ok) syncManager.downloadClassRoster(schoolId, token) else true
-
                 val count = studentDao.getStudentsListForClass(stdGrade, stdSection, stdSubject).size
-                if (count > 0 || ok || rosterOk) {
+                if (count > 0 || ok) {
                     val savedPin = getStoredPin(stdGrade, stdSection, stdSubject)
                     var gradesMsg = ""
                     if (!savedPin.isNullOrBlank()) {
@@ -268,7 +262,7 @@ class GradeViewModel @Inject constructor(
                         }
                     }
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        onComplete(true, "تم تحديث قائمة الطلبة$gradesMsg من السحابة بنجاح! ⚡ (العدد: $count)")
+                        onComplete(true, "تم تحديث ومزامنة قائمة الطلبة$gradesMsg من السحابة بنجاح! ⚡ (العدد الفعلي: $count)")
                     }
                 } else {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {

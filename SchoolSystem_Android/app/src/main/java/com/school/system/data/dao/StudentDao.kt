@@ -47,4 +47,10 @@ interface StudentDao {
 
     @Query("SELECT * FROM students ORDER BY fullName ASC")
     suspend fun getAllStudentsList(): List<Student>
+
+    @Query("DELETE FROM students WHERE grade = :grade AND section = :section AND ((recordNumber IS NOT NULL AND recordNumber = :recordNumber AND recordNumber != '' AND recordNumber != '0') OR fullName = :fullName)")
+    suspend fun deleteStudentAcrossAllSubjects(grade: String, section: String, recordNumber: String, fullName: String)
+
+    @Query("DELETE FROM students WHERE id IN (:ids)")
+    suspend fun deleteStudentsByIds(ids: List<Long>)
 }

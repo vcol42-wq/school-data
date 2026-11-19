@@ -366,7 +366,8 @@ fun ScheduleScreen(
 
         try {
 
-            val rootObj = gson.fromJson<Map<String, Any>>(rawScheduleJson, object : TypeToken<Map<String, Any>>() {}.type)
+            @Suppress("UNCHECKED_CAST")
+            val rootObj = gson.fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>
 
             if (rootObj != null) {
 
@@ -3739,9 +3740,8 @@ fun saveTimingPreferences(
 
         try {
 
-            val type = object : TypeToken<MutableMap<String, Any>>() {}.type
-
-            val rootObj: MutableMap<String, Any>? = gson.fromJson(rawJson, type)
+            @Suppress("UNCHECKED_CAST")
+            val rootObj = (gson.fromJson(rawJson, Map::class.java) as? Map<String, Any>)?.toMutableMap()
 
             if (rootObj != null) {
 

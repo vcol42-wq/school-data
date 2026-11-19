@@ -12,8 +12,11 @@ class Converters {
 
     @TypeConverter
     fun toFloatList(value: String): List<Float> {
-        val listType = object : TypeToken<List<Float>>() {}.type
-        return Gson().fromJson(value, listType) ?: emptyList()
+        return try {
+            Gson().fromJson(value, Array<Float>::class.java)?.toList() ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     @TypeConverter
@@ -23,7 +26,10 @@ class Converters {
 
     @TypeConverter
     fun toStringList(value: String): List<String> {
-        val listType = object : TypeToken<List<String>>() {}.type
-        return Gson().fromJson(value, listType) ?: emptyList()
+        return try {
+            Gson().fromJson(value, Array<String>::class.java)?.toList() ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 }

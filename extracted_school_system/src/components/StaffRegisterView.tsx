@@ -1183,7 +1183,7 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <div className="w-full px-2 sm:px-4 py-4 space-y-4">
       
       {/* Title & Top Bar */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-[var(--theme-card)] p-5 rounded-2xl border border-[var(--theme-card-border)] shadow-sm">
@@ -1276,30 +1276,26 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
         </div>
       </div>
 
-      {/* Staff Table View */}
-      <div className="data-grid-shell bg-white rounded-2xl border-2 border-slate-300 shadow-lg overflow-hidden">
-        {/* Full Table Container - Fits cleanly horizontally without horizontal scroll */}
-        <div id="staff-table-scroll-container" className="w-full">
+      {/* Staff Table View - Compact Single Page View Without Horizontal Scroll */}
+      <div className="data-grid-shell bg-white rounded-2xl border-2 border-slate-300 shadow-md overflow-hidden">
+        <div id="staff-table-scroll-container" className="w-full overflow-hidden">
           <table className="data-grid w-full text-center border-collapse text-xs">
-            <thead className="sticky top-0 z-20 shadow-md">
+            <thead className="sticky top-0 z-20 shadow-sm">
               <tr className="bg-gradient-to-r from-sky-800 via-indigo-800 to-purple-800 text-white font-black border-b-2 border-indigo-400 text-xs">
-                <th className="py-2.5 px-1.5 border-r border-indigo-600 w-8 text-center whitespace-nowrap">ت</th>
-                <th className="py-2.5 px-2 border-r border-indigo-600 text-right whitespace-nowrap">اسم الأستاذ الرباعي</th>
-                <th className="py-2.5 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap w-24">الموقف / الحالة</th>
-                <th className="py-2.5 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap w-24">الاختصاص</th>
-                <th className="py-2.5 px-2 border-r border-indigo-600 text-center whitespace-nowrap w-32">المادة المسندة</th>
-                <th className="py-2.5 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap w-24">الصفوف المكلف بها</th>
-                <th className="py-2.5 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap">الشعب المكلف بها (أ، ب، ...)</th>
-                <th className="py-2.5 px-1 border-r border-indigo-600 text-center whitespace-nowrap w-16">الحصص</th>
-                <th className="py-2.5 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap w-20">الوظيفة</th>
-                <th className="py-2.5 px-1.5 text-center whitespace-nowrap w-20">التحكم</th>
+                <th className="py-2 px-1 border-r border-indigo-600 w-8 text-center whitespace-nowrap">ت</th>
+                <th className="py-2 px-2 border-r border-indigo-600 text-right whitespace-nowrap">اسم الأستاذ والوظيفة</th>
+                <th className="py-2 px-1.5 border-r border-indigo-600 text-center whitespace-nowrap w-24">الموقف / الحالة</th>
+                <th className="py-2 px-2 border-r border-indigo-600 text-center whitespace-nowrap w-44">المادة المسندة والاختصاص</th>
+                <th className="py-2 px-2 border-r border-indigo-600 text-center whitespace-nowrap">الصفوف والشعب المكلفة</th>
+                <th className="py-2 px-1 border-r border-indigo-600 text-center whitespace-nowrap w-20">الحصص</th>
+                <th className="py-2 px-1.5 text-center whitespace-nowrap w-20">التحكم</th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-slate-200 text-xs">
               {filteredStaff.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-slate-500 font-bold">
+                  <td colSpan={7} className="py-8 text-center text-slate-500 font-bold">
                     لا توجد منتسبون مطابقون لخيارات الفلترة أو البحث الحالية.
                   </td>
                 </tr>
@@ -1320,26 +1316,31 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
                     <tr key={staff.id} className="hover:bg-sky-50/80 transition-colors">
                       
                       {/* 1. Seq */}
-                      <td className="py-2 px-1 border-r border-slate-200 text-center font-mono font-bold text-slate-700">
+                      <td className="py-1.5 px-1 border-r border-slate-200 text-center font-mono font-bold text-slate-700">
                         {idx + 1}
                       </td>
 
-                      {/* 2. Full 4-Part Name (Without Title) */}
-                      <td className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap">
-                        <div className="font-black text-slate-900 text-xs">
+                      {/* 2. Full Name & Job Title */}
+                      <td className="py-1.5 px-2 border-r border-slate-200 text-right">
+                        <div className="font-black text-slate-900 text-xs truncate max-w-[210px]" title={[staff.firstName, staff.secondName, staff.thirdName, staff.fourthName].filter(Boolean).join(' ')}>
                           أ. {[staff.firstName, staff.secondName, staff.thirdName, staff.fourthName].filter(Boolean).join(' ')}
                         </div>
-                        <div className="text-[10px] text-slate-500 font-mono">
-                          {staff.phoneNumber || staff.nationalCardNumber || 'بدون هاتف'}
+                        <div className="flex items-center gap-1.5 text-[10px] mt-0.5">
+                          <span className="font-bold text-purple-700 bg-purple-50 px-1 py-0.2 rounded border border-purple-200">
+                            {staff.jobTitle || 'مدرس'}
+                          </span>
+                          <span className="text-slate-400 font-mono">
+                            {staff.phoneNumber || staff.nationalCardNumber || ''}
+                          </span>
                         </div>
                       </td>
 
-                      {/* 3. Status (الموقف / الحالة: مستمر، مجاز، منسب) */}
-                      <td className="py-2.5 px-2 border-r border-slate-200 text-center whitespace-nowrap">
+                      {/* 3. Status (الموقف / الحالة) */}
+                      <td className="py-1.5 px-1.5 border-r border-slate-200 text-center whitespace-nowrap">
                         <select
                           value={staff.status || 'مستمر في الملاك'}
                           onChange={(e) => handleStatusChange(staff.id, e.target.value as StaffMember['status'])}
-                          className={`px-2.5 py-1.5 rounded-xl font-black text-[11px] border-2 shadow-xs cursor-pointer focus:outline-none transition-all ${
+                          className={`px-1.5 py-1 rounded-lg font-black text-[10.5px] border shadow-xs cursor-pointer focus:outline-none transition-all ${
                             staff.status === 'مجاز إجازة طويلة'
                               ? 'bg-amber-100 text-amber-950 border-amber-400'
                               : staff.status === 'منسب إلى المدرسة'
@@ -1348,47 +1349,40 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
                               ? 'bg-purple-100 text-purple-950 border-purple-400'
                               : 'bg-emerald-100 text-emerald-950 border-emerald-400'
                           }`}
-                          title="تعديل الموقف وحالة الملاك (مستمر، مجاز، منسب)"
+                          title="تعديل الموقف وحالة الملاك"
                         >
-                          <option value="مستمر في الملاك">مستمر في الملاك</option>
-                          <option value="مجاز إجازة طويلة">مجاز إجازة طويلة</option>
-                          <option value="منسب إلى المدرسة">منسب إلى المدرسة</option>
-                          <option value="منسب خارج المدرسة">منسب خارج المدرسة</option>
+                          <option value="مستمر في الملاك">مستمر بالملاك</option>
+                          <option value="مجاز إجازة طويلة">مجاز طويلة</option>
+                          <option value="منسب إلى المدرسة">منسب للمدرسة</option>
+                          <option value="منسب خارج المدرسة">منسب خارجها</option>
                         </select>
                       </td>
 
-                      {/* 4. Specialization */}
-                      <td className="py-3 px-3 border-r border-slate-200 text-center whitespace-nowrap">
-                        <span className="inline-block px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 border border-slate-300 font-black text-xs">
-                          {staff.specialization || 'عام'}
-                        </span>
-                      </td>
-
-                      {/* 5. Actual Subject Taught (Dropdown) */}
-                      <td className="py-2.5 px-3 border-r border-slate-200 text-center whitespace-nowrap">
+                      {/* 4. Subject & Specialization */}
+                      <td className="py-1.5 px-2 border-r border-slate-200 text-center">
                         <div className="flex items-center justify-center gap-1">
                           <select
                             value={actualSubject}
                             onChange={(e) => handleActualSubjectChange(staff.id, e.target.value)}
-                            className={`px-2.5 py-1.5 rounded-lg font-bold text-xs border-2 shadow-xs cursor-pointer focus:outline-none transition-all ${
+                            className={`w-full max-w-[150px] px-1.5 py-1 rounded-lg font-bold text-[11px] border shadow-xs cursor-pointer focus:outline-none transition-all ${
                               isSubjectMismatch 
                                 ? 'bg-amber-50 text-amber-950 border-amber-400' 
                                 : 'bg-sky-50 text-sky-950 border-sky-300'
                             }`}
-                            title={isSubjectMismatch ? 'تنبيه: المادة المدرّسة تختلف عن الاختصاص الأصلي' : 'المادة المسندة للمدرس'}
+                            title={isSubjectMismatch ? `تنبيه: اختصاصه (${staff.specialization}) يختلف عن المادة المدرّسة` : 'المادة المسندة'}
                           >
-                            <optgroup label="الدروس الوزارية المعتمدة">
+                            <optgroup label="الدروس المعتمدة">
                               {STANDARD_APPROVED_SUBJECTS.map(subj => (
                                 <option key={subj} value={subj}>{subj}</option>
                               ))}
                             </optgroup>
                             <option value="مفرغ إدارياً / إدارة">مفرغ إدارياً / إدارة</option>
                             {!STANDARD_APPROVED_SUBJECTS.includes(actualSubject) && actualSubject !== 'مفرغ إدارياً / إدارة' && (
-                              <optgroup label="مادة جديدة مستحدثة">
+                              <optgroup label="مادة مستحدثة">
                                 <option value={actualSubject}>{actualSubject} ✨</option>
                               </optgroup>
                             )}
-                            <option value="__custom_new__">➕ إضافة / كتابة مادة جديدة...</option>
+                            <option value="__custom_new__">➕ مادة جديدة...</option>
                           </select>
                           <button
                             type="button"
@@ -1396,86 +1390,42 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
                               setCustomSubjectStaffId(staff.id);
                               setCustomSubjectInput(actualSubject);
                             }}
-                            title="تعديل أو كتابة اسم مادة جديدة"
-                            className="p-1 rounded text-sky-700 hover:bg-sky-100 transition-colors cursor-pointer"
+                            title="تعديل اسم المادة"
+                            className="p-1 rounded text-sky-700 hover:bg-sky-100 cursor-pointer"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
+                            <Edit3 className="w-3 h-3" />
                           </button>
-                          {isSubjectMismatch && (
-                            <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-1 py-0.5 rounded border border-amber-300" title="مخالف للاختصاص">
-                              مغاير
-                            </span>
-                          )}
                         </div>
-                      </td>
-
-                      {/* 6. Classes Taught (Dropdown from 1st to 6th) */}
-                      <td className="py-2 px-2 border-r border-slate-200 text-center whitespace-nowrap min-w-[150px]">
-                        {isExemptStaff(staff) ? (
-                          <span className="px-2.5 py-1 rounded-xl bg-purple-100 text-purple-950 border border-purple-300 font-bold text-[11px] inline-flex items-center gap-1 shadow-2xs">
-                            <span>مفرغ إدارياً</span>
-                          </span>
-                        ) : (
-                          <div className="flex flex-col items-center gap-1.5">
-                            {assignedGrades.length > 0 && (
-                              <div className="flex flex-wrap items-center justify-center gap-1 max-w-[190px]">
-                                {assignedGrades.map(g => (
-                                  <span key={g} className="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-[11px] flex items-center gap-1 shadow-2xs">
-                                    <span>الصف {g}</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveGrade(staff.id, g)}
-                                      className="text-slate-400 hover:text-rose-600 font-black text-xs cursor-pointer transition-colors"
-                                      title={`حذف كافة شعب الصف ${g}`}
-                                    >
-                                      ×
-                                    </button>
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                            <select
-                              value=""
-                              onChange={(e) => {
-                                if (e.target.value) {
-                                  handleAddGrade(staff.id, e.target.value);
-                                }
-                              }}
-                              className="px-2 py-1 rounded-lg border-2 border-indigo-200 bg-white text-indigo-950 font-bold text-xs cursor-pointer hover:border-indigo-400 focus:outline-none focus:border-indigo-600 transition-all shadow-2xs"
-                              title="اختر صفاً لإضافته للمدرس"
-                            >
-                              <option value="">➕ إضافة صف...</option>
-                              {GRADE_OPTIONS.map(grade => (
-                                <option key={grade} value={grade}>الصف {grade}</option>
-                              ))}
-                            </select>
+                        {staff.specialization && staff.specialization !== actualSubject && (
+                          <div className="text-[10px] text-amber-800 font-bold mt-0.5 truncate" title={`اختصاصه الأصلي: ${staff.specialization}`}>
+                            اختصاص: {staff.specialization}
                           </div>
                         )}
                       </td>
 
-                      {/* 7. Sections Taught (Badges + Multi-Section Quick Selector) */}
-                      <td className="py-2 px-2 border-r border-slate-200 text-center whitespace-nowrap min-w-[260px]">
+                      {/* 5. Assigned Classes & Sections (Merged Compact View) */}
+                      <td className="py-1.5 px-2 border-r border-slate-200 text-center">
                         {isExemptStaff(staff) ? (
-                          <span className="px-2.5 py-1 rounded-xl bg-purple-50 text-purple-900 border border-purple-200 font-bold text-[11px] inline-flex items-center gap-1 shadow-2xs">
-                            <span>معفى من الشعب (0 حصة)</span>
+                          <span className="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-950 border border-purple-200 font-bold text-[10.5px]">
+                            معفى من الحصص والشعب (إدارة)
                           </span>
                         ) : (
-                          <div className="flex flex-col items-center gap-1.5">
-                            {/* Assigned Class+Section Badges */}
-                            <div className="flex flex-wrap items-center justify-center gap-1 max-w-[280px]">
+                          <div className="flex flex-col items-center gap-1">
+                            {/* Badges */}
+                            <div className="flex flex-wrap items-center justify-center gap-1 max-w-full">
                               {teacherClasses.length === 0 ? (
-                                <span className="text-[11px] text-slate-400 font-bold">لم تُسند شعب بعد</span>
+                                <span className="text-[10.5px] text-slate-400 font-bold">لم تُسند شعب بعد</span>
                               ) : (
                                 teacherClasses.map((item, cIdx) => (
                                   <span
                                     key={cIdx}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50 text-sky-950 border border-sky-300 font-bold text-xs shadow-2xs group"
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md bg-sky-50 text-sky-950 border border-sky-300 font-bold text-[10.5px]"
                                   >
                                     <span>{item}</span>
                                     <button
                                       type="button"
                                       onClick={() => handleRemoveClassSection(staff.id, item)}
-                                      className="text-slate-400 group-hover:text-rose-600 font-black text-xs cursor-pointer transition-colors"
+                                      className="text-slate-400 hover:text-rose-600 font-black text-xs cursor-pointer leading-none px-0.5"
                                       title={`إلغاء تكليف شعبة (${item})`}
                                     >
                                       ×
@@ -1486,11 +1436,11 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
                             </div>
 
                             {/* Section Quick Toggle Bar */}
-                            <div className="flex items-center justify-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-200 shadow-2xs">
+                            <div className="flex items-center justify-center gap-1 bg-slate-50 px-1 py-0.5 rounded-lg border border-slate-200 shadow-2xs">
                               <select
                                 value={curActiveGrade}
                                 onChange={(e) => setRowActiveGrade(prev => ({ ...prev, [staff.id]: e.target.value }))}
-                                className="px-1.5 py-0.5 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold text-[11px] focus:outline-none cursor-pointer"
+                                className="px-1 py-0.5 rounded border border-slate-300 bg-white text-slate-900 font-bold text-[10px] focus:outline-none cursor-pointer"
                                 title="اختر الصف لتحديد شعبه"
                               >
                                 {GRADE_OPTIONS.map(g => (
@@ -1514,12 +1464,12 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
                                       key={sec}
                                       type="button"
                                       onClick={() => handleToggleClassSection(staff.id, curActiveGrade, sec)}
-                                      className={`w-6 h-6 rounded-md font-bold text-xs flex items-center justify-center transition-all cursor-pointer shadow-2xs ${
+                                      className={`w-5 h-5 rounded text-[10px] font-bold flex items-center justify-center transition-all cursor-pointer ${
                                         isAssigned
-                                          ? 'bg-indigo-700 text-white font-black ring-1 ring-indigo-800 shadow-sm'
+                                          ? 'bg-indigo-700 text-white font-black'
                                           : 'bg-white hover:bg-indigo-50 text-indigo-950 border border-slate-300'
                                       }`}
-                                      title={isAssigned ? `إلغاء تكليف شعبة (${curActiveGrade} ${sec})` : `تكليف شعبة (${curActiveGrade} ${sec})`}
+                                      title={isAssigned ? `إلغاء شعبة (${curActiveGrade} ${sec})` : `إسناد شعبة (${curActiveGrade} ${sec})`}
                                     >
                                       {sec}
                                     </button>
@@ -1531,65 +1481,51 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
                         )}
                       </td>
 
-                      {/* 7. Quota (From Weekly Schedule or Direct Override) */}
-                      <td className="py-2 px-2 border-r border-slate-200 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1.5">
+                      {/* 6. Quota */}
+                      <td className="py-1.5 px-1 border-r border-slate-200 text-center whitespace-nowrap">
+                        <div className="flex items-center justify-center gap-1">
                           <input
                             type="number"
                             min="0"
                             max="40"
                             value={staff.teachingQuota !== undefined ? staff.teachingQuota : calculatedLessons}
                             onChange={(e) => handleQuotaChange(staff.id, parseInt(e.target.value, 10) || 0)}
-                            className={`w-14 text-center py-1 rounded-lg font-mono font-black text-xs border-2 shadow-xs transition-all ${
+                            className={`w-11 text-center py-0.5 rounded font-mono font-black text-xs border transition-all ${
                               (staff.teachingQuota === 0 || (staff.teachingQuota === undefined && calculatedLessons === 0))
-                                ? 'bg-purple-100 text-purple-950 border-purple-400 font-black'
+                                ? 'bg-purple-100 text-purple-950 border-purple-400'
                                 : 'bg-emerald-50 text-emerald-950 border-emerald-300'
                             }`}
-                            title="تعديل عدد الحصص الأسبوعية (اكتب 0 للمدير أو المعاون المفرغ)"
+                            title="تعديل الحصص الأسبوعية"
                           />
                           <button
                             type="button"
                             onClick={() => handleQuotaChange(staff.id, staff.teachingQuota === 0 ? 18 : 0)}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer border ${
+                            className={`px-1.5 py-0.5 rounded text-[9.5px] font-black cursor-pointer border ${
                               staff.teachingQuota === 0
                                 ? 'bg-purple-700 text-white border-purple-800'
                                 : 'bg-slate-100 hover:bg-purple-100 text-slate-700 border-slate-300'
                             }`}
                             title="تفريغ إداري (0 حصة) بنقرة واحدة"
                           >
-                            {staff.teachingQuota === 0 ? 'مفرغ 0' : 'تفريغ 0'}
+                            {staff.teachingQuota === 0 ? '0' : 'تفريغ'}
                           </button>
                         </div>
                       </td>
 
-                      {/* 8. Job Title (Dropdown) */}
-                      <td className="py-2.5 px-3 border-r border-slate-200 text-center whitespace-nowrap">
-                        <select
-                          value={staff.jobTitle || 'مدرس'}
-                          onChange={(e) => handleJobTitleChange(staff.id, e.target.value)}
-                          className="px-2.5 py-1.5 rounded-lg bg-purple-50 text-purple-950 border-2 border-purple-300 font-bold text-xs shadow-xs cursor-pointer focus:outline-none focus:border-purple-500"
-                        >
-                          {JOB_TITLE_OPTIONS.map(title => (
-                            <option key={title} value={title}>{title}</option>
-                          ))}
-                        </select>
-                      </td>
-
-                      {/* 9. Action Buttons */}
-                      <td className="py-2 px-3 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1.5">
+                      {/* 7. Action Buttons */}
+                      <td className="py-1.5 px-1.5 text-center whitespace-nowrap">
+                        <div className="flex items-center justify-center gap-1">
                           <button
                             onClick={() => setSelectedStaffForDetail(staff)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
-                            title="تعديل وفتح سجل التفاصيل الكاملة للأستاذ"
+                            className="p-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
+                            title="تعديل وفتح السجل المفصل"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
-                            <span>تعديل ✏️</span>
                           </button>
                           <button
                             onClick={() => handleDeleteStaff(staff.id, `${staff.firstName} ${staff.secondName}`)}
-                            className="p-1.5 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white border border-rose-300 font-bold text-xs shadow-xs transition-all cursor-pointer"
-                            title="حذف المنتسب نهائياً من السجل"
+                            className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white border border-rose-300 font-bold text-xs shadow-xs transition-all cursor-pointer"
+                            title="حذف المنتسب"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

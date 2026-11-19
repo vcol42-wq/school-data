@@ -24,6 +24,9 @@ interface AbsenceDao {
     @Query("SELECT studentId, COUNT(*) as count FROM absences WHERE dateString < :cutoffDate GROUP BY studentId")
     suspend fun getExpiredAbsencesCount(cutoffDate: String): List<StudentAbsenceCount>
 
+    @Query("DELETE FROM absences WHERE studentId IN (:studentIds)")
+    suspend fun deleteAbsencesForStudents(studentIds: List<Long>)
+
     @Query("DELETE FROM absences")
     suspend fun clearAll()
 }

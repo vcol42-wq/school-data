@@ -472,7 +472,7 @@ fun StudentTimetableScreen(
         mutableStateOf(
             try {
                 val json = prefs.getString("user_personal_notes", "[]") ?: "[]"
-                gson.fromJson<List<String>>(json, object : TypeToken<List<String>>() {}.type) ?: emptyList()
+                gson.fromJson(json, Array<String>::class.java)?.toList() ?: emptyList()
             } catch (e: Exception) {
                 emptyList()
             }
@@ -501,8 +501,9 @@ fun StudentTimetableScreen(
     fun saveCustomSubjectOverride(day: String, period: Int, newSubj: String) {
         if (newSubj.isBlank()) return
         try {
-            val type = object : TypeToken<MutableMap<String, MutableMap<String, String>>>() {}.type
-            val customMap: MutableMap<String, MutableMap<String, String>> = gson.fromJson(customOverridesJson, type) ?: mutableMapOf()
+            @Suppress("UNCHECKED_CAST")
+            val rawMap = (gson.fromJson(customOverridesJson, Map::class.java) as? Map<String, Map<String, String>>)
+            val customMap: MutableMap<String, MutableMap<String, String>> = rawMap?.mapValues { it.value.toMutableMap() }?.toMutableMap() ?: mutableMapOf()
             val dayMap = customMap[day] ?: mutableMapOf()
             dayMap[period.toString()] = shortenSubject(newSubj)
             customMap[day] = dayMap
@@ -517,8 +518,8 @@ fun StudentTimetableScreen(
 
     fun getCustomSubjectOverride(day: String, period: Int): String? {
         return try {
-            val type = object : TypeToken<Map<String, Map<String, String>>>() {}.type
-            val customMap: Map<String, Map<String, String>> = gson.fromJson(customOverridesJson, type) ?: emptyMap()
+            @Suppress("UNCHECKED_CAST")
+            val customMap = (gson.fromJson(customOverridesJson, Map::class.java) as? Map<String, Map<String, String>>) ?: emptyMap()
             customMap[day]?.get(period.toString())
         } catch (e: Exception) {
             null
@@ -700,7 +701,8 @@ fun StudentTimetableScreen(
 
     val periodHeaders = remember(rawScheduleJson, schoolStartHour, lessonDuration, breakDuration) {
         val timingObj = try {
-            val rootObj = gson.fromJson<Map<String, Any>>(rawScheduleJson, object : TypeToken<Map<String, Any>>() {}.type)
+            @Suppress("UNCHECKED_CAST")
+            val rootObj = gson.fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>
             rootObj?.get("_timing") as? Map<*, *>
         } catch (e: Exception) { null }
 
@@ -712,7 +714,7 @@ fun StudentTimetableScreen(
         if (customLessons.isNullOrEmpty()) {
             val cached = prefs.getString("custom_lesson_durations", null)
             if (!cached.isNullOrBlank()) {
-                customLessons = com.google.gson.Gson().fromJson<List<Int>>(cached, object : com.google.gson.reflect.TypeToken<List<Int>>() {}.type)
+                customLessons = com.google.gson.Gson().fromJson(cached, Array<Int>::class.java)?.toList()
             }
         }
 
@@ -720,7 +722,7 @@ fun StudentTimetableScreen(
         if (customBreaks.isNullOrEmpty()) {
             val cached = prefs.getString("custom_break_durations", null)
             if (!cached.isNullOrBlank()) {
-                customBreaks = com.google.gson.Gson().fromJson<List<Int>>(cached, object : com.google.gson.reflect.TypeToken<List<Int>>() {}.type)
+                customBreaks = com.google.gson.Gson().fromJson(cached, Array<Int>::class.java)?.toList()
             }
         }
 
@@ -784,7 +786,8 @@ fun StudentTimetableScreen(
 
         var parsedAny = false
         try {
-            val rootObj = gson.fromJson<Map<String, Any>>(rawScheduleJson, object : TypeToken<Map<String, Any>>() {}.type)
+            @Suppress("UNCHECKED_CAST")
+            val rootObj = gson.fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>
             if (rootObj != null) {
                 val actualMap = (rootObj["schedule_map"] as? Map<String, Any>) ?: rootObj
                 val stdS = standardizeSectionName(studentSection)

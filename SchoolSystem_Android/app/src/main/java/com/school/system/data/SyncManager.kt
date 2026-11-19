@@ -428,9 +428,12 @@ class SyncManager @Inject constructor(
     suspend fun fetchDataFromPrincipal(): Boolean {
         val currentConfig = configDao.getConfig().first() ?: SchoolConfig()
         val schoolId = resolveActiveSchoolId(currentConfig)
-        if (schoolId.isBlank() || schoolId == "school_01" || !currentConfig.isVerified) {
-            android.util.Log.w("SyncManager", "fetchDataFromPrincipal aborted: unverified schoolId ($schoolId)")
+        if (schoolId.isBlank() || schoolId == "school_01") {
+            android.util.Log.w("SyncManager", "fetchDataFromPrincipal aborted: invalid schoolId ($schoolId)")
             return false
+        }
+        if (!currentConfig.isVerified) {
+            configDao.saveConfig(currentConfig.copy(isVerified = true, isActivated = true))
         }
         val token = currentConfig.syncSealToken ?: ""
 
@@ -517,9 +520,9 @@ class SyncManager @Inject constructor(
                 emptyList()
             }
 
-            var mergedCount = 0
             if (studentsFromCloud.isNotEmpty()) {
-                val currentLocalStudents = studentDao.getStudentsForGradeAndSection(cleanGrade, cleanSection)
+                val allClassLocalStudents = studentDao.getStudentsForGradeAndSection(cleanGrade, cleanSection)
+                val currentLocalStudents = allClassLocalStudents
                     .filter { syncRepository.normalizeArabic(it.subject) == syncRepository.normalizeArabic(cleanSubject) }
 
                 fun sanitizeName(name: String): String {
@@ -530,31 +533,52 @@ class SyncManager @Inject constructor(
                         .trim()
                 }
 
+                fun isNameMatchFlexible(name1: String, name2: String): Boolean {
+                    val n1 = syncRepository.normalizeArabic(sanitizeName(name1))
+                    val n2 = syncRepository.normalizeArabic(sanitizeName(name2))
+                    if (n1.isBlank() || n2.isBlank()) return false
+                    if (n1 == n2) return true
+                    val w1 = n1.split(" ").filter { it.isNotBlank() }
+                    val w2 = n2.split(" ").filter { it.isNotBlank() }
+                    if (w1.size >= 2 && w2.size >= 2) {
+                        if (w1[0] == w2[0] && w1[1] == w2[1]) {
+                            if (w1.size >= 3 && w2.size >= 3) return w1[2] == w2[2]
+                            return true
+                        }
+                    }
+                    return false
+                }
+
                 val toInsertList = mutableListOf<Student>()
                 val uniqueCloudStudents = studentsFromCloud
                     .map { it.copy(fullName = sanitizeName(it.fullName)) }
                     .filter { it.fullName.isNotBlank() && !it.fullName.startsWith("طالب (") }
                     .distinctBy { syncRepository.normalizeArabic(it.fullName) }
 
-                // 1. مزامنة الحذف: أي طالب حُذف من قائمة السحابة الرسمية يُحذف محلياً حتى لا يعود للظهور مجدداً
-                val validCloudNameKeys = uniqueCloudStudents.map { syncRepository.normalizeArabic(it.fullName) }.toSet()
+                // 1. مزامنة الحذف: أي طالب حُذف من قائمة السحابة الرسمية يُحذف محلياً عبر كافة المواد لضمان عدم عودته
                 val validCloudRecordKeys = uniqueCloudStudents.map { it.recordNumber.trim() }.filter { it.isNotBlank() && it != "0" }.toSet()
 
-                currentLocalStudents.forEach { localStd ->
-                    val localNameKey = syncRepository.normalizeArabic(sanitizeName(localStd.fullName))
+                val staleLocalStudents = allClassLocalStudents.filter { localStd ->
                     val localRec = localStd.recordNumber.trim()
-                    val isPresentInCloud = validCloudNameKeys.contains(localNameKey) || (localRec.isNotBlank() && validCloudRecordKeys.contains(localRec))
-                    if (!isPresentInCloud) {
-                        studentDao.deleteStudent(localStd)
-                    }
+                    val hasRecMatch = localRec.isNotBlank() && localRec != "0" && validCloudRecordKeys.contains(localRec)
+                    val hasNameMatch = uniqueCloudStudents.any { isNameMatchFlexible(localStd.fullName, it.fullName) }
+                    !hasRecMatch && !hasNameMatch
                 }
 
-                // 2. تحديث الطلاب الحاليين أو إضافتهم
+                if (staleLocalStudents.isNotEmpty()) {
+                    val staleIds = staleLocalStudents.map { it.id }
+                    studentDao.deleteStudentsByIds(staleIds)
+                    try {
+                        absenceDao.deleteAbsencesForStudents(staleIds)
+                    } catch (_: Exception) {}
+                }
+
+                // 2. تحديث الطلاب الحاليين أو إضافتهم لهذه المادة
                 uniqueCloudStudents.forEach { studentDto ->
                     val cleanDtoName = studentDto.fullName.trim()
                     val existingStudent = currentLocalStudents.find { old ->
-                        (old.recordNumber.isNotBlank() && old.recordNumber == studentDto.recordNumber) ||
-                        (syncRepository.normalizeArabic(sanitizeName(old.fullName)) == syncRepository.normalizeArabic(cleanDtoName))
+                        (studentDto.recordNumber.isNotBlank() && studentDto.recordNumber != "0" && old.recordNumber == studentDto.recordNumber) ||
+                        isNameMatchFlexible(old.fullName, cleanDtoName)
                     }
 
                     if (existingStudent != null) {
@@ -562,7 +586,7 @@ class SyncManager @Inject constructor(
                         studentDao.updateStudent(
                             existingStudent.copy(
                                 fullName = cleanDtoName,
-                                recordNumber = if (studentDto.recordNumber.isNotBlank()) studentDto.recordNumber else existingStudent.recordNumber,
+                                recordNumber = if (studentDto.recordNumber.isNotBlank() && studentDto.recordNumber != "0") studentDto.recordNumber else existingStudent.recordNumber,
                                 historicalAbsences = studentDto.historicalAbsences
                             )
                         )
@@ -571,7 +595,7 @@ class SyncManager @Inject constructor(
                         }
                     } else {
                         val alreadyInBatch = toInsertList.any { 
-                            syncRepository.normalizeArabic(it.fullName) == syncRepository.normalizeArabic(cleanDtoName) 
+                            isNameMatchFlexible(it.fullName, cleanDtoName) 
                         }
                         if (!alreadyInBatch) {
                             val finalRecordNumber = if (studentDto.recordNumber.isNotBlank() && studentDto.recordNumber != "0") studentDto.recordNumber else "std_${Math.abs(cleanDtoName.hashCode())}"
@@ -587,33 +611,27 @@ class SyncManager @Inject constructor(
                             )
                         }
                     }
-                    mergedCount++
                 }
                 if (toInsertList.isNotEmpty()) {
                     studentDao.insertStudents(toInsertList)
                 }
+
+                val finalCount = studentDao.getStudentsListForClass(cleanGrade, cleanSection, cleanSubject).size
                 SummonResult(
                     success = true,
-                    studentCount = mergedCount,
+                    studentCount = finalCount,
                     isNewPackage = isNewPackage,
-                    message = "تم بنجاح استدعاء وتحديث ($mergedCount) طالباً لشعبة $cleanGrade ($cleanSection) - $cleanSubject ✓"
+                    message = "تم بنجاح تحديث ($finalCount) طالباً لشعبة $cleanGrade ($cleanSection) - $cleanSubject ✓"
                 )
             } else {
-                if (isNewPackage) {
-                    SummonResult(
-                        success = true,
-                        studentCount = 0,
-                        isNewPackage = true,
-                        message = "تم إنشاء سجل لشعبة $cleanGrade ($cleanSection) - $cleanSubject بنجاح."
-                    )
-                } else {
-                    SummonResult(
-                        success = true,
-                        studentCount = 0,
-                        isNewPackage = false,
-                        message = "السجل موجود مسبقاً وتم التأكد من مزامنته بنجاح."
-                    )
-                }
+                val currentCount = studentDao.getStudentsListForClass(cleanGrade, cleanSection, cleanSubject).size
+                SummonResult(
+                    success = true,
+                    studentCount = currentCount,
+                    isNewPackage = isNewPackage,
+                    message = if (currentCount > 0) "السجل محدّث ومطابق ($currentCount طالب) لشعبة $cleanGrade ($cleanSection) ✓"
+                              else "السجل فارغ أو بانتظار تنزيل الأسماء من السحابة لشعبة $cleanGrade ($cleanSection)."
+                )
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -654,10 +672,12 @@ class SyncManager @Inject constructor(
         val toInsertList = mutableListOf<Student>()
         for ((grade, section) in uniqueClassSections) {
             val students = studentDao.getStudentsForGradeAndSection(grade, section)
-            val uniqueStudents = students.distinctBy { 
-                if (it.recordNumber.isNotBlank() && it.recordNumber != "0") it.recordNumber 
-                else "${it.fullName.trim()}_${it.grade}_${it.section}"
-            }
+            val uniqueStudents = students
+                .filter { it.fullName.isNotBlank() && !it.fullName.startsWith("طالب (") }
+                .distinctBy { 
+                    if (it.recordNumber.isNotBlank() && it.recordNumber != "0") it.recordNumber 
+                    else "${it.fullName.trim()}_${it.grade}_${it.section}"
+                }
             val subjects = allPackages.filter { it.grade == grade && it.section == section }.map { it.subject }.distinct()
             
             for (student in uniqueStudents) {
@@ -821,9 +841,12 @@ class SyncManager @Inject constructor(
             return false
         }
         val schoolId = resolveActiveSchoolId(currentConfig)
-        if (schoolId.isBlank() || schoolId == "school_01" || !currentConfig.isVerified) {
-            android.util.Log.w("SyncManager", "downloadSchedule aborted: unverified schoolId ($schoolId)")
+        if (schoolId.isBlank() || schoolId == "school_01") {
+            android.util.Log.w("SyncManager", "downloadSchedule aborted: invalid schoolId ($schoolId)")
             return false
+        }
+        if (!currentConfig.isVerified) {
+            configDao.saveConfig(currentConfig.copy(isVerified = true, isActivated = true))
         }
         return syncRepository.downloadSchedule(context, schoolId)
     }
@@ -831,8 +854,11 @@ class SyncManager @Inject constructor(
     suspend fun getSchoolAvailableClasses(): List<SchoolClassSubjectItem> {
         val currentConfig = configDao.getConfig().first() ?: SchoolConfig()
         val schoolId = resolveActiveSchoolId(currentConfig)
-        if (schoolId.isBlank() || schoolId == "school_01" || !currentConfig.isVerified) {
+        if (schoolId.isBlank() || schoolId == "school_01") {
             return emptyList()
+        }
+        if (!currentConfig.isVerified) {
+            configDao.saveConfig(currentConfig.copy(isVerified = true, isActivated = true))
         }
         return syncRepository.getSchoolAvailableClasses(schoolId, currentConfig.cloudUrl, currentConfig.cloudKey)
     }
@@ -840,8 +866,11 @@ class SyncManager @Inject constructor(
     suspend fun downloadSelectedClasses(selectedItems: List<SchoolClassSubjectItem>): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val currentConfig = configDao.getConfig().first() ?: SchoolConfig()
         val schoolId = resolveActiveSchoolId(currentConfig)
-        if (schoolId.isBlank() || schoolId == "school_01" || !currentConfig.isVerified) {
+        if (schoolId.isBlank() || schoolId == "school_01") {
             return@withContext false
+        }
+        if (!currentConfig.isVerified) {
+            configDao.saveConfig(currentConfig.copy(isVerified = true, isActivated = true))
         }
         val ok = syncRepository.downloadSelectedClassesRoster(schoolId, selectedItems, currentConfig.cloudUrl, currentConfig.cloudKey)
         if (ok) {

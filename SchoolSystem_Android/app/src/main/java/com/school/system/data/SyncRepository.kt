@@ -294,7 +294,8 @@ interface SupabaseApi {
         @Header("x-school-id") schoolId: String,
         @Query("school_id") schoolFilter: String,
         @Query("current_grade") gradeFilter: String? = null,
-        @Query("section") sectionFilter: String? = null
+        @Query("section") sectionFilter: String? = null,
+        @Query("limit") limit: Int? = 5000
     ): Response<List<SupabaseStudentDto>>
 
     @POST("rest/v1/students")
@@ -1626,24 +1627,30 @@ class SyncRepository @Inject constructor(
             // Save old student marks to merge back
             val existingStudents = studentDao.getAllStudentsList()
 
-            // Clear old local packages and students for clean synchronization
-            packageDao.clearAll()
-            studentDao.clearAll()
+            // Safe incremental update: do NOT clear all packages and students blindly
+            val existingPackages = packageDao.getAllPackagesList()
 
-            // 2. Insert packages ONLY for this teacher's assigned classes & subjects
+            // 2. Insert packages ONLY for this teacher's assigned classes & subjects if not existing
             assignments.forEach { assign ->
                 val stdGrd = standardizeGradeName(assign.class_name)
                 val stdSec = standardizeSectionName(assign.section)
                 val stdSubj = standardizeSubjectName(assign.subject_name)
 
-                packageDao.insertPackage(
-                    ClassPackage(
-                        grade = stdGrd,
-                        section = stdSec,
-                        subject = stdSubj,
-                        iconName = "yrd"
+                val alreadyPkg = existingPackages.any {
+                    isGradeMatch(it.grade, stdGrd) &&
+                    standardizeSectionName(it.section) == stdSec &&
+                    standardizeSubjectName(it.subject) == stdSubj
+                }
+                if (!alreadyPkg) {
+                    packageDao.insertPackage(
+                        ClassPackage(
+                            grade = stdGrd,
+                            section = stdSec,
+                            subject = stdSubj,
+                            iconName = "yrd"
+                        )
                     )
-                )
+                }
             }
 
             // 3. Insert students strictly for this teacher's assigned classes & subjects
@@ -1671,14 +1678,14 @@ class SyncRepository @Inject constructor(
                     isGradeMatch(g, targetGradeStd) &&
                     (standardizeSectionName(s) == targetSecStd || targetSecStd == "الكل" || (targetSecStd == "اللغة" && standardizeSectionName(s) == "أ"))
                 }.map { it.copy(full_name = cleanName(it.full_name)) }
-                .filter { it.full_name.isNotBlank() && !it.full_name.startsWith("طالب (") }
-                .distinctBy { normalizeArabic(it.full_name) }
+                .filter { it.full_name?.isNotBlank() == true && !it.full_name!!.startsWith("طالب (") }
+                .distinctBy { normalizeArabic(it.full_name ?: "") }
                 .sortedWith { s1, s2 ->
-                    collator.compare(s1.full_name, s2.full_name)
+                    collator.compare(s1.full_name ?: "", s2.full_name ?: "")
                 }.take(maxStudentsPerSection)
 
                 matchedStudents.forEach { stdDto ->
-                    val fName = stdDto.full_name
+                    val fName = stdDto.full_name ?: ""
                     val recNum = stdDto.record_number?.takeIf { it.isNotBlank() && it != "0" } 
                         ?: "std_${Math.abs(fName.hashCode())}"
                     val newStudent = Student(
@@ -1983,15 +1990,15 @@ class SyncRepository @Inject constructor(
                     isGradeMatch(g, targetGradeStd) &&
                     (standardizeSectionName(s) == targetSecStd || targetSecStd == "الكل" || (targetSecStd == "اللغة" && standardizeSectionName(s) == "أ"))
                 }.map { it.copy(full_name = cleanName(it.full_name)) }
-                .filter { it.full_name.isNotBlank() && !it.full_name.startsWith("طالب (") }
-                .distinctBy { normalizeArabic(it.full_name) }
+                .filter { it.full_name?.isNotBlank() == true && !it.full_name!!.startsWith("طالب (") }
+                .distinctBy { normalizeArabic(it.full_name ?: "") }
                 .sortedWith { s1, s2 ->
-                    collator.compare(s1.full_name, s2.full_name)
+                    collator.compare(s1.full_name ?: "", s2.full_name ?: "")
                 }.take(maxStudentsPerSection)
 
                 val toInsertStudents = mutableListOf<Student>()
                 matchedStudents.forEach { stdDto ->
-                    val fName = stdDto.full_name
+                    val fName = stdDto.full_name ?: ""
                     val recNum = stdDto.record_number?.takeIf { it.isNotBlank() && it != "0" } 
                         ?: "std_${Math.abs(fName.hashCode())}"
                     val newStudent = Student(
@@ -2025,6 +2032,30 @@ class SyncRepository @Inject constructor(
                 }
                 if (toInsertStudents.isNotEmpty()) {
                     studentDao.insertStudents(toInsertStudents)
+                }
+
+                // مزامنة الحذف: أي طالب محلي لهذه الشعبة والصف لم يعد موجوداً في قائمة السحابة الرسمية يُحذف فوراً
+                if (studentsResponse?.isSuccessful == true) {
+                    val validCloudRecs = matchedStudents.mapNotNull { it.record_number?.trim()?.takeIf { r -> r.isNotBlank() && r != "0" } }.toSet()
+                    val validCloudNames = matchedStudents.mapNotNull { it.full_name?.takeIf { n -> n.isNotBlank() }?.let { n -> normalizeArabic(n) } }.toSet()
+
+                    val currentLocalForClass = studentDao.getStudentsForGradeAndSection(targetGradeStd, targetSecStd)
+                    val staleStudents = currentLocalForClass.filter { localStd ->
+                        val lRec = localStd.recordNumber.trim()
+                        val lNameNorm = normalizeArabic(cleanName(localStd.fullName))
+                        val isPresent = (lRec.isNotBlank() && lRec != "0" && validCloudRecs.contains(lRec)) ||
+                                        validCloudNames.contains(lNameNorm) ||
+                                        validCloudNames.any { it.startsWith(lNameNorm) || lNameNorm.startsWith(it) }
+                        !isPresent
+                    }
+
+                    if (staleStudents.isNotEmpty()) {
+                        val staleIds = staleStudents.map { it.id }
+                        studentDao.deleteStudentsByIds(staleIds)
+                        try {
+                            absenceDao.deleteAbsencesForStudents(staleIds)
+                        } catch (_: Exception) {}
+                    }
                 }
             }
 
@@ -2077,7 +2108,9 @@ class SyncRepository @Inject constructor(
                 matchGradeFlexible(student.grade, cleanGrade) &&
                     matchSectionFlexible(student.section, cleanSection) &&
                     (student.subject.isBlank() ||
-                        standardizeSubjectName(student.subject) == cleanSubject)
+                        standardizeSubjectName(student.subject) == cleanSubject) &&
+                    student.fullName.isNotBlank() &&
+                    !student.fullName.startsWith("طالب (")
             }
             if (allStudents.isEmpty()) {
                 return GradeUploadResult.Failure("لا يوجد طلاب لهذه الشعبة والمادة لرفع درجاتهم.")
@@ -2831,7 +2864,12 @@ class SyncRepository @Inject constructor(
                 val editor = prefs.edit().putString("synced_schedule", scheduleJson)
                 val bossEditor = bossPrefs.edit().putString("synced_schedule", scheduleJson)
                 try {
-                    val root = com.google.gson.Gson().fromJson<Map<String, Any>>(scheduleJson, object : com.google.gson.reflect.TypeToken<Map<String, Any>>() {}.type)
+                    @Suppress("UNCHECKED_CAST")
+                    val root = try {
+                        com.google.gson.Gson().fromJson(scheduleJson, Map::class.java) as? Map<String, Any>
+                    } catch (_: Exception) {
+                        null
+                    }
                     val timingObj = root?.get("_timing") as? Map<*, *>
                     if (timingObj != null) {
                         val startHourStr = timingObj["schoolStartHour"]?.toString() ?: ""
@@ -3389,8 +3427,26 @@ class SyncRepository @Inject constructor(
             val api = getApi(url)
             val authHeader = "Bearer $apiKey"
 
-            // 1. حذف من قاعدة البيانات المحلية أولاً
-            studentDao.deleteStudent(student)
+            // 1. حذف من قاعدة البيانات المحلية أولاً عبر كافة المواد لهذه الشعبة والصف
+            val targetGradeStd = standardizeGradeName(student.grade)
+            val targetSecStd = standardizeSectionName(student.section)
+            val targetRec = student.recordNumber.trim()
+            val targetName = student.fullName.trim()
+
+            val allLocal = studentDao.getStudentsForGradeAndSection(targetGradeStd, targetSecStd)
+            val idsToDelete = allLocal.filter {
+                (targetRec.isNotBlank() && targetRec != "0" && it.recordNumber.trim() == targetRec) ||
+                (normalizeArabic(it.fullName) == normalizeArabic(targetName))
+            }.map { it.id }.toMutableList()
+            if (!idsToDelete.contains(student.id)) idsToDelete.add(student.id)
+
+            studentDao.deleteStudentAcrossAllSubjects(targetGradeStd, targetSecStd, targetRec, targetName)
+            if (idsToDelete.isNotEmpty()) {
+                studentDao.deleteStudentsByIds(idsToDelete)
+                try {
+                    absenceDao.deleteAbsencesForStudents(idsToDelete)
+                } catch (_: Exception) {}
+            }
 
             // 2. إذا كان الحساب مقترناً بمدرسة سحابية، نحذف الطالب من السحابة لمنع عودته
             if (schoolId.isNotBlank() && schoolId != "school_01") {

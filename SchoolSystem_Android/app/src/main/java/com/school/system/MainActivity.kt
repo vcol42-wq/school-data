@@ -62,6 +62,14 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private val appUpdateLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode != RESULT_OK) {
+            Log.d("SchoolSystem", "Update flow dismissed or finished with code: ${result.resultCode}")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -94,6 +102,11 @@ class MainActivity : FragmentActivity() {
         } catch (e: Exception) {
             e.printStackTrace()
         }
+
+        // Check for flexible Google Play updates quietly in background
+        try {
+            com.school.system.utils.AppUpdateHelper.checkPlayStoreUpdate(this, appUpdateLauncher)
+        } catch (_: Exception) {}
 
         setContent {
             SchoolSystemTheme {

@@ -179,8 +179,8 @@ class StudentRepository @Inject constructor(
             if (cleanCode.startsWith("{") && cleanCode.endsWith("}")) {
                 try {
                     val gson = Gson()
-                    val mapType = object : com.google.gson.reflect.TypeToken<Map<String, Any>>() {}.type
-                    val map: Map<String, Any> = gson.fromJson(cleanCode, mapType)
+                    @Suppress("UNCHECKED_CAST")
+                    val map = gson.fromJson(cleanCode, Map::class.java) as? Map<String, Any> ?: emptyMap()
                     val sId = (map["schoolId"] ?: map["id"])?.toString()?.trim()?.removeSurrounding("\"") ?: ""
                     val sName = (map["schoolName"] ?: map["name"])?.toString()?.trim()?.removeSurrounding("\"") ?: "المدرسة الذكية"
                     val pCode = (map["studentPairingCode"] ?: map["student_pairing_code"] ?: map["pairingCode"])?.toString()?.trim()?.removeSurrounding("\"") ?: ""
@@ -512,13 +512,14 @@ class StudentRepository @Inject constructor(
             val rawScheduleJson = prefs.getString("synced_schedule", null)
             if (!rawScheduleJson.isNullOrBlank()) {
                 try {
-                    val rootObj = com.google.gson.Gson().fromJson<Map<String, Any>>(
+                    @Suppress("UNCHECKED_CAST")
+                    val rootObj = com.google.gson.Gson().fromJson(
                         rawScheduleJson,
-                        object : com.google.gson.reflect.TypeToken<Map<String, Any>>() {}.type
-                    )
+                        Map::class.java
+                    ) as? Map<String, Any>
                     val daysList = listOf("الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس")
                     for (day in daysList) {
-                        val dayData = rootObj[day] as? List<*>
+                        val dayData = rootObj?.get(day) as? List<*>
                         if (dayData != null) {
                             for (row in dayData) {
                                 if (row is Map<*, *>) {

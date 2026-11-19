@@ -148,7 +148,12 @@ class FullScheduleWidgetFactory(private val context: Context) : RemoteViewsServi
             activeLessonNumber = if (isViewingRealToday) currentActiveLesson else 0
 
             val gson = Gson()
-            val rootObj = gson.fromJson<Map<String, Any>>(rawScheduleJson, object : TypeToken<Map<String, Any>>() {}.type)
+            @Suppress("UNCHECKED_CAST")
+            val rootObj = try {
+                gson.fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>
+            } catch (_: Exception) {
+                null
+            }
 
             if (rootObj != null) {
                 val dayData = rootObj[currentDayArabic]

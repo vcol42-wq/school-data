@@ -2264,8 +2264,12 @@ fun resolveTeacherName(
             ?: context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE).getString("synced_schedule", null)
 
         if (!rawSchedule.isNullOrBlank()) {
-            val type = object : TypeToken<Map<String, Any>>() {}.type
-            val rootObj = Gson().fromJson<Map<String, Any>>(rawSchedule, type)
+            @Suppress("UNCHECKED_CAST")
+            val rootObj = try {
+                Gson().fromJson(rawSchedule, Map::class.java) as? Map<String, Any>
+            } catch (_: Exception) {
+                null
+            } ?: return ""
             val daysList = listOf("الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس")
             for (day in daysList) {
                 val dayData = rootObj[day] as? List<*> ?: continue

@@ -74,7 +74,7 @@
         <receiver
             android:name=".widget.FullScheduleWidgetProvider"
             android:exported="true"
-            android:label="الجدول العام للمدرسة">
+            android:label="ودجت الجدول الأسبوعي العام (الكامل)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.school.system.widget.ACTION_REFRESH_FULL" />
@@ -89,7 +89,7 @@
         <receiver
             android:name=".widget.DailyScheduleWidgetProvider"
             android:exported="true"
-            android:label="جدول الحصص اليومي">
+            android:label="ودجت الوقت والحصص اليومية (المصغر)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.school.system.widget.ACTION_REFRESH" />

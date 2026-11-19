@@ -129,7 +129,8 @@ class SmartBellViewModel @Inject constructor(
             var importedLessonCount = 0
             try {
                 val gson = Gson()
-                val rootObj = gson.fromJson<Map<String, Any>>(rawScheduleJson, object : TypeToken<Map<String, Any>>() {}.type)
+                @Suppress("UNCHECKED_CAST")
+                val rootObj = gson.fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>
                 val importedLessons = mutableMapOf<Pair<Int, Int>, LinkedHashSet<String>>()
                 val dayMap = mapOf(
                     "الأحد" to Calendar.SUNDAY,

@@ -342,7 +342,12 @@ fun DashboardScreen(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
+
+            // شريط التنبيه بوجود تحديث جديد في متجر Google Play (اختياري ولطيف ولا يعطل عمل المدرس)
+            com.school.system.utils.OptionalUpdateBanner()
+
+            Spacer(Modifier.height(4.dp))
 
             // كارت لوحة المشرف التربوي (يظهر حصراً عند تفعيل وضع المشرف)
             if (isSupervisor) {

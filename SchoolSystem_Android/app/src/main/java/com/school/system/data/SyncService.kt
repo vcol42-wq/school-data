@@ -67,15 +67,16 @@ class SyncService : Service() {
                         Log.d("SyncService", "SyncService background execution - syncing all classes")
                         val packages = packageDao.getAllPackagesList()
                         for (pkg in packages) {
-                            val success = syncManager.syncGrades(pkg.grade, pkg.section, pkg.subject)
-                            Log.d("SyncService", "Synced class: ${pkg.grade}-${pkg.section} [${pkg.subject}] - success = $success")
-
-                            // 2. تحديث أسماء الطلاب والقوائم آلياً من السحابة
+                            // 1. تحديث أسماء الطلاب ومزامنة الحذف آلياً من السحابة أولاً
                             try {
                                 syncManager.downloadSimpleRosterForClass(pkg.grade, pkg.section, pkg.subject)
                             } catch (e: Exception) {
                                 Log.e("SyncService", "Error auto-updating roster for ${pkg.grade}-${pkg.section}: ${e.message}")
                             }
+
+                            // 2. رفع درجات الطلاب الحاليين فقط وتفادي إعادة رفع أي طالب محذوف
+                            val success = syncManager.syncGrades(pkg.grade, pkg.section, pkg.subject)
+                            Log.d("SyncService", "Synced class: ${pkg.grade}-${pkg.section} [${pkg.subject}] - success = $success")
                         }
 
                         // 3. تحديث جدول الحصص الأسبوعي والودجت آلياً من السحابة

@@ -6,19 +6,37 @@
     @com.google.gson.annotations.SerializedName <fields>;
 }
 
-# DTOs and Data Models for Room, Gson, and Retrofit serialization
+# ==================== Gson & TypeToken Protection ====================
+-keep class com.google.gson.** { *; }
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
+-keepclassmembers class * extends com.google.gson.reflect.TypeToken { *; }
+-dontwarn com.google.gson.**
+
+-keep class * implements com.google.gson.TypeAdapterFactory
+-keep class * implements com.google.gson.JsonSerializer
+-keep class * implements com.google.gson.JsonDeserializer
+
+# ==================== Retrofit & APIs ====================
+-keep class retrofit2.** { *; }
+-keepclasseswithmembers class * {
+    @retrofit2.http.* <methods>;
+}
+-keep interface retrofit2.** { *; }
+-keep interface com.school.system.data.SupabaseApi { *; }
+-keep interface com.school.system.data.DiyalaSchoolApi { *; }
+-keep interface com.school.system.data.network.SupabaseService { *; }
+-keep interface com.example.theboss.data.remote.SupabaseApi { *; }
+
+# ==================== DTOs and Data Models ====================
 -keep class com.school.system.data.model.** { *; }
 -keep class com.school.system.data.*Dto { *; }
 -keep class com.school.system.data.*Request { *; }
 -keep class com.school.system.data.*Response { *; }
 -keep class com.school.system.data.Supabase* { *; }
 -keep class com.school.system.data.Student* { *; }
+-keep class com.school.system.data.SchoolClassSubjectItem { *; }
 -keep class com.example.theboss.data.** { *; }
--keep class com.google.gson.** { *; }
-
--keep interface * {
-    @retrofit2.http.* <methods>;
-}
 
 # Room loads generated database implementations by convention and accesses
 # entity fields through generated adapters.
@@ -63,9 +81,16 @@
 -keep class org.tensorflow.** { *; }
 -dontwarn org.tensorflow.**
 
-# ==================== App Packages ====================
--keep class com.school.system.** { *; }
--keep class com.example.theboss.** { *; }
+# ==================== App Components & Widgets ====================
+-keep public class * extends android.app.Activity
+-keep public class * extends android.app.Application
+-keep public class * extends android.app.Service
+-keep public class * extends android.content.BroadcastReceiver
+-keep public class * extends android.content.ContentProvider
+-keep public class * extends android.appwidget.AppWidgetProvider { *; }
+-keep public class * extends android.widget.RemoteViewsService { *; }
+-keep class com.school.system.widget.** { *; }
+-keep class com.school.system.receiver.** { *; }
 
 # ==================== Compose Runtime ====================
 -keepclassmembers class * {
@@ -88,3 +113,9 @@
     @androidx.room.* <methods>;
 }
 -dontwarn androidx.room.RoomInjectionProcessor
+
+# ==================== Google Play In-App Updates ====================
+-keep class com.google.android.play.core.appupdate.** { *; }
+-keep class com.google.android.play.core.install.** { *; }
+-keep interface com.google.android.play.core.appupdate.** { *; }
+-keep interface com.google.android.play.core.install.** { *; }

@@ -475,7 +475,12 @@ object WidgetScheduleHelper {
                 ?: bossPrefs.getString("synced_schedule", null)?.takeIf { it.isNotBlank() && it != "{}" }
                 ?: legacyPrefs.getString("synced_schedule", null)?.takeIf { it.isNotBlank() && it != "{}" }
                 ?: "{}"
-            val rootObj = Gson().fromJson<Map<String, Any>>(rawScheduleJson, object : TypeToken<Map<String, Any>>() {}.type)
+            @Suppress("UNCHECKED_CAST")
+            val rootObj = try {
+                Gson().fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>
+            } catch (_: Exception) {
+                null
+            }
             val timingObj = rootObj?.get("_timing") as? Map<*, *>
 
             val startHour = timingObj?.get("schoolStartHour")?.toString()
@@ -507,7 +512,11 @@ object WidgetScheduleHelper {
                     ?: bossPrefs.getString("custom_lesson_durations", null)?.takeIf { it.isNotBlank() }
                     ?: legacyPrefs.getString("custom_lesson_durations", null)?.takeIf { it.isNotBlank() }
                 if (!cached.isNullOrBlank()) {
-                    customLessons = Gson().fromJson<List<Int>>(cached, object : TypeToken<List<Int>>() {}.type)
+                    customLessons = try {
+                        Gson().fromJson(cached, Array<Int>::class.java)?.toList()
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
             }
 
@@ -517,7 +526,11 @@ object WidgetScheduleHelper {
                     ?: bossPrefs.getString("custom_break_durations", null)?.takeIf { it.isNotBlank() }
                     ?: legacyPrefs.getString("custom_break_durations", null)?.takeIf { it.isNotBlank() }
                 if (!cached.isNullOrBlank()) {
-                    customBreaks = Gson().fromJson<List<Int>>(cached, object : TypeToken<List<Int>>() {}.type)
+                    customBreaks = try {
+                        Gson().fromJson(cached, Array<Int>::class.java)?.toList()
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
             }
 
@@ -695,7 +708,12 @@ object WidgetScheduleHelper {
                     (studentGrade.isNotBlank() && teacherNameInput.isBlank())
 
             val gson = Gson()
-            val rootObj = gson.fromJson<Map<String, Any>>(rawScheduleJson, object : TypeToken<Map<String, Any>>() {}.type) ?: return emptyList()
+            @Suppress("UNCHECKED_CAST")
+            val rootObj = try {
+                gson.fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>
+            } catch (_: Exception) {
+                null
+            } ?: return emptyList()
             val actualMap = (rootObj["schedule_map"] as? Map<String, Any>) ?: rootObj
 
             val targetDayNorm = normArabic(dayArabic)
