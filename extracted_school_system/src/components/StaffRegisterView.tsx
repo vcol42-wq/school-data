@@ -31,7 +31,7 @@ import {
   Sparkles,
   Check
 } from 'lucide-react';
-import { standardizeSubjectInput, STANDARD_APPROVED_SUBJECTS } from '../utils/subjectHelper';
+import { standardizeSubjectInput, STANDARD_APPROVED_SUBJECTS, shortenClassSection, shortenSubject } from '../utils/subjectHelper';
 import { printElement } from '../utils/printHelper';
 
 interface StaffRegisterViewProps {
@@ -1421,7 +1421,7 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
                                     key={cIdx}
                                     className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md bg-sky-50 text-sky-950 border border-sky-300 font-bold text-[10.5px]"
                                   >
-                                    <span>{item}</span>
+                                    <span title={item}>{shortenClassSection(item)}</span>
                                     <button
                                       type="button"
                                       onClick={() => handleRemoveClassSection(staff.id, item)}

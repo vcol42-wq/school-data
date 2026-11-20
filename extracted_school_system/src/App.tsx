@@ -508,6 +508,7 @@ export default function App() {
             {activeView === 'stats' && (
               <StatisticsView
                 staffList={staffList}
+                setStaffList={setStaffList}
                 students={students}
                 scheduleMap={scheduleMap}
               />

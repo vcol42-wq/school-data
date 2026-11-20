@@ -326,3 +326,83 @@ export const matchStaffWithScheduleCell = (
 
   return false;
 };
+
+/**
+ * Shortens subject names for compact single-page roster view
+ * e.g. اللغة العربية -> عربي, اللغة الإنكليزية -> E, التربية الإسلامية -> اسلامية, التربية الأخلاقية -> اخلاقية
+ */
+export const shortenSubject = (subjectOrSpec?: string): string => {
+  if (!subjectOrSpec) return '—';
+  const clean = subjectOrSpec.trim();
+  const canon = canonicalSubject(clean);
+
+  switch (canon) {
+    case 'اللغة العربية':
+      return 'عربي';
+    case 'اللغة الإنكليزية':
+      return 'E';
+    case 'التربية الإسلامية':
+      return 'اسلامية';
+    case 'التربية الأخلاقية':
+      return 'اخلاقية';
+    case 'الرياضيات':
+      return 'رياضيات';
+    case 'الاجتماعيات':
+      return 'اجتماعيات';
+    case 'الأحياء':
+      return 'أحياء';
+    case 'الكيمياء':
+      return 'كيمياء';
+    case 'الفيزياء':
+      return 'فيزياء';
+    case 'الحاسوب':
+      return 'حاسوب';
+    case 'النشاط البدني':
+      return 'رياضة';
+    case 'التربية الفنية':
+      return 'فنية';
+    case 'العلوم':
+    case 'العلوم العامة':
+      return 'علوم';
+    case 'اللغة الفرنسية':
+      return 'فرنسي';
+    case 'مفرغ إدارياً / إدارة':
+      return 'إدارة';
+    default: {
+      const norm = normalizeText(clean);
+      if (norm.includes('عرب')) return 'عربي';
+      if (norm.includes('انكل') || norm.includes('انجل') || norm.includes('english')) return 'E';
+      if (norm.includes('اسلام') || norm.includes('دين') || norm.includes('قران')) return 'اسلامية';
+      if (norm.includes('اخلاق')) return 'اخلاقية';
+      if (norm.includes('رياضي') && !norm.includes('بدن')) return 'رياضيات';
+      if (norm.includes('اجتماع') || norm.includes('تاريخ') || norm.includes('جغراف')) return 'اجتماعيات';
+      if (norm.includes('احيا')) return 'أحياء';
+      if (norm.includes('كيم')) return 'كيمياء';
+      if (norm.includes('فيز')) return 'فيزياء';
+      if (norm.includes('حاس') || norm.includes('كمبيوتر')) return 'حاسوب';
+      if (norm.includes('فني') || norm.includes('رسم')) return 'فنية';
+      if (norm.includes('رياضه') || norm.includes('بدن')) return 'رياضة';
+      if (norm.includes('فرنس')) return 'فرنسي';
+      if (norm.includes('اداره') || norm.includes('مفرغ')) return 'إدارة';
+      return clean.length > 9 ? clean.substring(0, 8) + '..' : clean;
+    }
+  }
+};
+
+/**
+ * Shortens class/section strings to compact notation
+ * e.g. "الأول المتوسط أ" -> "1/أ", "الثاني المتوسط ب" -> "2/ب", "الثالث المتوسط أ" -> "3/أ"
+ */
+export const shortenClassSection = (classStr: string): string => {
+  if (!classStr) return '';
+  let s = classStr.replace(/^(الصف|صف)\s+/, '').trim();
+  s = s.replace(/الأول\s*(المتوسط)?/g, '1')
+       .replace(/الثاني\s*(المتوسط)?/g, '2')
+       .replace(/الثالث\s*(المتوسط)?/g, '3')
+       .replace(/الرابع\s*(العلمي|الأدبي)?/g, '4')
+       .replace(/الخامس\s*(العلمي|الأدبي|الأحيائي|التطبيقي)?/g, '5')
+       .replace(/السادس\s*(العلمي|الأدبي|الأحيائي|التطبيقي)?/g, '6')
+       .replace(/\s+/g, '/')
+       .replace(/\/\//g, '/');
+  return s;
+};

@@ -42,6 +42,8 @@ export interface AppConfig {
   customBreakDurations?: number[];  // [b1, b2, b3, b4, b5] in minutes (0 for merged lessons / no break)
   schoolStartHour: string;
   enableBellSound: boolean;
+  bellTone?: 'classic_brass' | 'electronic_melody' | 'digital_pulse' | 'gentle_chime' | 'siren_alert';
+  bellVolume?: number;
   enableScreensaver?: boolean;
   splashImageUrl?: string;
   screensaverImageUrl?: string;
