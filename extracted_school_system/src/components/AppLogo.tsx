@@ -38,7 +38,7 @@ export const AppLogo: React.FC<AppLogoProps> = ({
       {showText && (
         <div className="flex items-center select-none">
           <span className="font-mono font-black text-xs md:text-sm px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-xs" title="رقم الإصدار">
-            v7.0.4
+            v7.0.5
           </span>
         </div>
       )}

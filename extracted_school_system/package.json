@@ -1,8 +1,8 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "7.0.4",
-  "description": "نظام الإدارة المدرسية المتكامل - الإصدار المحدث v7.0.4 Super Edition",
+  "version": "7.0.5",
+  "description": "نظام الإدارة المدرسية المتكامل - الإصدار المحدث v7.0.5 Super Edition",
   "author": "School Management System",
   "type": "module",
   "main": "electron-main.js",
@@ -48,7 +48,7 @@
   },
   "build": {
     "appId": "com.school.management",
-    "productName": "The Principal v7.0.4 Super Edition",
+    "productName": "The Principal v7.0.5 Super Edition",
     "icon": "public/logo.png",
     "directories": {
       "output": "dist_electron"
@@ -75,11 +75,11 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "The Principal v7.0.4",
-      "artifactName": "The_Principal_Setup_v7.0.4.exe"
+      "shortcutName": "The Principal v7.0.5",
+      "artifactName": "The_Principal_Setup_v7.0.5.exe"
     },
     "portable": {
-      "artifactName": "The_Principal_Portable_v7.0.4.exe"
+      "artifactName": "The_Principal_Portable_v7.0.5.exe"
     },
     "appx": {
       "identityName": "waleedal-hasson.ThePrincipal-",
@@ -92,7 +92,7 @@
         "ar",
         "en-US"
       ],
-      "artifactName": "The_Principal_v7.0.4_MicrosoftStore.appx"
+      "artifactName": "The_Principal_v7.0.5_MicrosoftStore.appx"
     }
   }
 }
