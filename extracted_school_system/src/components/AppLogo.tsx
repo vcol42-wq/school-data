@@ -20,7 +20,7 @@ export const AppLogo: React.FC<AppLogoProps> = ({
   };
 
   return (
-    <div className={`flex items-center gap-2.5 ${className}`}>
+    <div className={`flex items-center gap-2 ${className} shrink-0`}>
       {/* Official App Logo without any box, cell, border or enclosing frame */}
       <img 
         src="./logo.png" 
@@ -36,8 +36,8 @@ export const AppLogo: React.FC<AppLogoProps> = ({
 
       {/* Version Number badge in place of the English text */}
       {showText && (
-        <div className="flex items-center select-none">
-          <span className="font-mono font-black text-xs md:text-sm px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-xs" title="رقم الإصدار">
+        <div className="flex items-center select-none shrink-0">
+          <span className="font-mono font-black text-xs md:text-sm px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-xs shrink-0 whitespace-nowrap" title="رقم الإصدار">
             v7.0.5
           </span>
         </div>

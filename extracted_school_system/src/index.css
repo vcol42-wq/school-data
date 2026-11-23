@@ -116,7 +116,7 @@
   .header-school-identity > span:first-child { color: var(--theme-header-bg) !important; letter-spacing: -.01em; }
   .header-school-identity > span:last-child { color: var(--theme-text-muted) !important; }
   .header-school-identity > span:last-child span { color: var(--theme-text-main) !important; }
-  .header-brand { border-color: var(--theme-card-border) !important; background: color-mix(in srgb, var(--theme-card) 88%, var(--theme-primary)) !important; }
+  .header-brand { border: none !important; background: transparent !important; box-shadow: none !important; }
   .header-clock { color: var(--theme-text-main) !important; border-color: var(--theme-card-border) !important; background: color-mix(in srgb, var(--theme-card) 78%, var(--theme-primary)) !important; }
   .header-clock .text-slate-900 { color: var(--theme-text-main) !important; }
   .header-lesson-status {
@@ -134,7 +134,7 @@
   .theme-burgundy .header-school-identity > span:first-child,
   .theme-night .header-school-identity > span:first-child,
   .theme-moon .header-school-identity > span:first-child { color: var(--theme-header-text) !important; }
-  .theme-burgundy .header-brand, .theme-night .header-brand, .theme-moon .header-brand { background: rgba(255,255,255,.08) !important; }
+  .theme-burgundy .header-brand, .theme-night .header-brand, .theme-moon .header-brand { background: transparent !important; border: none !important; box-shadow: none !important; }
   .theme-burgundy .theme-shell-header { background: linear-gradient(115deg, #3d1029, #741c43 58%, #9a3155) !important; }
   .theme-burgundy .theme-shell-header .text-slate-900, .theme-night .theme-shell-header .text-slate-900,
   .theme-moon .theme-shell-header .text-slate-900 { color: var(--theme-header-text) !important; }

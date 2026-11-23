@@ -202,20 +202,20 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               </div>
             </div>
 
-            {/* Center Section: App Brand (The Principal Logo & Title) - Unbordered standalone brand */}
+            {/* Center Section: App Brand (The Principal Logo & Version) - Unbordered standalone brand */}
             <div 
               onClick={() => setActiveView('launcher')}
-              className="header-brand cursor-pointer hover:opacity-85 transition-opacity flex items-center select-none"
+              className="header-brand cursor-pointer hover:opacity-85 transition-opacity flex items-center shrink-0 mx-1.5 z-20 select-none"
             >
               <AppLogo size="md" showText={true} />
             </div>
 
             {/* Left Section: Live Date & Time Widget */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <div className="header-clock hidden sm:flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg text-xs font-black text-slate-700 shadow-xs">
+              <div className="header-clock hidden sm:flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg text-xs font-black text-slate-700 shadow-xs shrink-0">
                 <Clock className="w-3.5 h-3.5 text-indigo-600 animate-pulse shrink-0" />
-                <span>{dayName}، {now.toLocaleDateString('ar-IQ', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
-                <span className="text-slate-300">|</span>
+                <span className="hidden xl:inline">{dayName}، {now.toLocaleDateString('ar-IQ', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                <span className="hidden xl:inline text-slate-300">|</span>
                 <span className="font-mono dir-ltr text-slate-900 text-xs font-black">{now.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
               </div>
               <div className={`header-lesson-status hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-black ${activeLessonInfo.isWarning ? 'header-lesson-warning' : ''}`}>
