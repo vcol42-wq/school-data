@@ -20,7 +20,8 @@ export type ActiveView =
   | 'management_tips'
   | 'cloud_schedule'
   | 'mobile_dashboard'
-  | 'teacher_authority';
+  | 'teacher_authority'
+  | 'directorate_portal';
 
 export type AppTheme = 'cream' | 'burgundy' | 'sky' | 'emerald' | 'night' | 'moon';
 
@@ -271,4 +272,74 @@ export interface OfficialDocument {
   managerTitle: string;
   managerName: string;
   watermarkText: string;
+}
+
+// 5. Directorate & Multi-School Supervisory Portal Types
+export type SchoolTier = 'primary' | 'secondary';
+export type SchoolShift = 'morning' | 'evening';
+export type SchoolGender = 'boys' | 'girls' | 'mixed';
+
+export interface SupervisorSchool {
+  id: string;
+  name: string;
+  tier: SchoolTier; // 'primary' | 'secondary'
+  stage: 'primary' | 'intermediate' | 'preparatory' | 'secondary';
+  shift: SchoolShift;
+  gender: SchoolGender;
+  managerName: string;
+  district: string;
+  sectionsCount: number;
+  studentsCount: number;
+  vacantClassrooms: number; // عدد الصفوف الخالية الصالحة للاستيعاب
+  totalClassrooms: number;
+  pairingCode: string;
+}
+
+export interface SupervisorTeacher {
+  id: string;
+  name: string;
+  specialization: string;
+  schoolId: string;
+  gender: 'male' | 'female';
+  joinedSchoolDate: string; // YYYY-MM-DD (الأحدث مباشرة يُنقل أولاً)
+  firstEmploymentDate: string; // YYYY-MM-DD
+  birthDate: string; // YYYY-MM-DD
+  weeklyQuota: number; // e.g. 24 or 20
+  assignedLessons: number;
+}
+
+export interface SubjectStaffBalance {
+  id: string;
+  subjectName: string;
+  schoolId: string;
+  schoolName: string;
+  tier: SchoolTier;
+  teachersCount: number;
+  totalQuota: number;
+  requiredLessons: number;
+  balanceHours: number; // positive = surplus lessons, negative = deficit lessons
+  status: 'deficit' | 'surplus' | 'sufficient';
+}
+
+export interface ReallocationProposal {
+  id: string;
+  subjectName: string;
+  sourceSchool: SupervisorSchool;
+  targetSchool: SupervisorSchool;
+  teacher: SupervisorTeacher;
+  reason: string;
+  justificationNotes: string[];
+  priorityScore: number;
+  status: 'recommended' | 'approved' | 'rejected';
+}
+
+export interface DirectorateDashboardStats {
+  totalSchools: number;
+  primarySchoolsCount: number;
+  secondarySchoolsCount: number;
+  totalTeachers: number;
+  totalStudents: number;
+  totalDeficits: number;
+  totalSurpluses: number;
+  totalVacantClassrooms: number;
 }

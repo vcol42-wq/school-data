@@ -36,7 +36,7 @@ export const AppLogo: React.FC<AppLogoProps> = ({
 
       {/* Version Number badge in place of the English text */}
       {showText && (
-        <div className="flex items-center select-none shrink-0">
+        <div className="flex items-center select-none shrink-0 relative z-30">
           <span className="font-mono font-black text-xs md:text-sm px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-xs shrink-0 whitespace-nowrap" title="رقم الإصدار">
             v7.0.5
           </span>

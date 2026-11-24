@@ -48,6 +48,7 @@ import { ApprovalDashboard } from './components/ApprovalDashboard';
 import { SyncCenterView } from './components/SyncCenterView';
 import { ManagementTipsView } from './components/ManagementTipsView';
 import { CloudScheduleView } from './components/CloudScheduleView';
+import { DirectoratePortalView } from './components/DirectoratePortalView';
 import { MobilePrincipalDashboard } from './components/MobilePrincipalDashboard';
 import { TeacherAuthorityHub } from './components/TeacherAuthorityHub';
 import { LicenseModal } from './components/LicenseModal';
@@ -613,6 +614,12 @@ export default function App() {
                 schedule={scheduleMap}
                 schoolName={config.schoolName || 'مدرستنا'}
                 onBack={() => setActiveView('launcher')}
+              />
+            )}
+
+            {activeView === 'directorate_portal' && (
+              <DirectoratePortalView
+                onBackToApp={() => setActiveView('launcher')}
               />
             )}
           </>
