@@ -57,6 +57,8 @@ interface TopHeaderProps {
   setIconShape?: (shape: 'squircle' | 'round') => void;
   isAutoSyncEnabled?: boolean;
   onToggleAutoSync?: () => void;
+  supervisorPortalMode?: 'primary' | 'secondary';
+  setSupervisorPortalMode?: (mode: 'primary' | 'secondary') => void;
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
@@ -71,7 +73,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   iconShape = 'squircle',
   setIconShape,
   isAutoSyncEnabled = true,
-  onToggleAutoSync
+  onToggleAutoSync,
+  supervisorPortalMode = 'secondary',
+  setSupervisorPortalMode
 }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [showPairingModal, setShowPairingModal] = useState(false);
@@ -296,6 +300,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               <span className="hidden sm:inline text-[11px]">{isAutoSyncEnabled ? 'لحظية: نشطة' : 'لحظية: متوقفة'}</span>
             </button>
           )}
+
+              {/* Supervisor Mode Direct Gateway Button */}
+              <button
+                onClick={() => setShowSupervisorModal(true)}
+                title="بوابة الإشراف والتخطيط التربوي المركزي (PIN: 2026)"
+                className="p-1 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-400 transition-all border border-slate-700 shrink-0 cursor-pointer shadow-xs flex items-center gap-1 active:scale-95"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                <span className="hidden xl:inline text-[11px] font-black">الإشراف</span>
+              </button>
 
               {/* Lock / Settings Trigger */}
               <button
@@ -595,7 +609,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <div className="p-4 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-indigo-500" />
-                <span className="font-bold text-slate-700">إصدار المنظومة v7.0.0 Super Edition</span>
+                <span className="font-bold text-slate-700">إصدار المنظومة v8.0.0 Super Edition</span>
               </div>
               <span className="text-indigo-600 font-bold font-mono text-[10px] bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200">The Principal</span>
             </div>
@@ -632,8 +646,35 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
             <div className="space-y-3">
               <p className="text-xs text-slate-600 leading-relaxed font-bold">
-                يرجى إدخال الرمز السري للمشرف التربوي للوصول إلى لوحة المدارس المركزية وتحليل الملاكات والتسوية:
+                أدخل رمز المشرف للدخول للبوابة المعنية (الرمز هو من يحدد حوض الإشراف المعزول):
               </p>
+
+              <div className="grid grid-cols-2 gap-2 text-center text-[10.5px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setSupervisorPin('1111')}
+                  className={`p-2 rounded-lg border transition ${
+                    supervisorPin === '1111' 
+                      ? 'bg-amber-100 border-amber-400 text-amber-900 ring-2 ring-amber-400/40' 
+                      : 'bg-amber-50/60 border-amber-200 text-amber-800 hover:bg-amber-100'
+                  }`}
+                >
+                  <span className="block font-black text-xs">إشراف الابتدائي</span>
+                  <span className="text-[10px] font-mono opacity-80">الرمز: 1111</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSupervisorPin('2222')}
+                  className={`p-2 rounded-lg border transition ${
+                    supervisorPin === '2222' || supervisorPin === '2026'
+                      ? 'bg-indigo-100 border-indigo-400 text-indigo-900 ring-2 ring-indigo-400/40' 
+                      : 'bg-indigo-50/60 border-indigo-200 text-indigo-800 hover:bg-indigo-100'
+                  }`}
+                >
+                  <span className="block font-black text-xs">إشراف الثانوي الموحد</span>
+                  <span className="text-[10px] font-mono opacity-80">الرمز: 2222 / 2026</span>
+                </button>
+              </div>
 
               <div>
                 <input
@@ -646,7 +687,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
-                      if (supervisorPin === '2026') {
+                      if (supervisorPin === '1111') {
+                        setSupervisorPortalMode?.('primary');
+                        setActiveView('directorate_portal');
+                        setShowSupervisorModal(false);
+                        setSupervisorPin('');
+                        setSupervisorPinError(false);
+                      } else if (supervisorPin === '2222' || supervisorPin === '2026') {
+                        setSupervisorPortalMode?.('secondary');
                         setActiveView('directorate_portal');
                         setShowSupervisorModal(false);
                         setSupervisorPin('');
@@ -656,13 +704,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                       }
                     }
                   }}
-                  placeholder="رمز المشرف (افتراضي: 2026)"
+                  placeholder="أدخل رمز المشرف هنا"
                   className="w-full text-center tracking-widest text-lg font-mono font-black py-2.5 rounded-xl border-2 border-slate-300 focus:border-indigo-600 focus:outline-hidden bg-slate-50 text-slate-900"
                   autoFocus
                 />
                 {supervisorPinError && (
                   <p className="text-rose-600 text-xs font-bold mt-1 text-center">
-                    الرمز السري غير صحيح، يرجى التحقق وإعادة المحاولة.
+                    الرمز غير معتمد. استخدم (1111) للابتدائي، أو (2222 / 2026) للثانوي.
                   </p>
                 )}
               </div>
@@ -683,7 +731,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (supervisorPin === '2026') {
+                  if (supervisorPin === '1111') {
+                    setSupervisorPortalMode?.('primary');
+                    setActiveView('directorate_portal');
+                    setShowSupervisorModal(false);
+                    setSupervisorPin('');
+                    setSupervisorPinError(false);
+                  } else if (supervisorPin === '2222' || supervisorPin === '2026') {
+                    setSupervisorPortalMode?.('secondary');
                     setActiveView('directorate_portal');
                     setShowSupervisorModal(false);
                     setSupervisorPin('');
@@ -695,7 +750,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 className="px-4 py-2 rounded-xl text-xs font-black bg-slate-900 hover:bg-slate-800 text-amber-400 transition cursor-pointer shadow-md flex items-center gap-1.5"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>دخول البوابة</span>
+                <span>دخول البوابة المحددة</span>
               </button>
             </div>
           </div>

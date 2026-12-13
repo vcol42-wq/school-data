@@ -57,6 +57,14 @@ export interface AppConfig {
   isAutoSyncEnabled?: boolean; // إمكانية تفعيل أو إيقاف التحديث والمزامنة التلقائية
   lastBackupDate?: string;
   backupCloudProvider?: 'google_drive' | 'local' | 'none';
+  // بيانات التخطيط والإشراف التربوي الميدانية (Supervisory & Planning Data)
+  totalClassrooms?: number;      // إجمالي القاعات والصفوف في بناية المدرسة
+  vacantClassrooms?: number;     // عدد الصفوف الخالية الصالحة للتدريس
+  vicePrincipalsCount?: number;  // عدد المعاونين الحاليين بالمدرسة
+  clerksCount?: number;          // عدد الموظفين الإداريين / الكتاب
+  serviceWorkersCount?: number;  // عدد موظفي الخدمة والحراس
+  schoolShift?: 'morning' | 'evening'; // نوع الدوام: صباحي أو مسائي
+  schoolGender?: 'boys' | 'girls' | 'mixed'; // جنس المدرسة: بنين أو بنات أو مختلط
 }
 
 // 1. Schedule Types
@@ -293,6 +301,9 @@ export interface SupervisorSchool {
   vacantClassrooms: number; // عدد الصفوف الخالية الصالحة للاستيعاب
   totalClassrooms: number;
   pairingCode: string;
+  vicePrincipalsCount?: number; // عدد المعاونين الفعليين
+  clerksCount?: number;          // عدد الكُتّاب / الموظفين الإداريين الفعليين
+  serviceWorkersCount?: number;  // عدد موظفي الخدمة والحرفيين الفعليين
 }
 
 export interface SupervisorTeacher {
@@ -306,6 +317,10 @@ export interface SupervisorTeacher {
   birthDate: string; // YYYY-MM-DD
   weeklyQuota: number; // e.g. 24 or 20
   assignedLessons: number;
+  role?: 'teacher' | 'principal' | 'vice_principal';
+  assignedClasses?: string[];
+  assignedSubjects?: string[]; // الصفة الوظيفية
+  ageReductionHours?: number; // ساعات التخفيض المستحقة بسبب العمر
 }
 
 export interface SubjectStaffBalance {
@@ -317,20 +332,77 @@ export interface SubjectStaffBalance {
   teachersCount: number;
   totalQuota: number;
   requiredLessons: number;
-  balanceHours: number; // positive = surplus lessons, negative = deficit lessons
-  status: 'deficit' | 'surplus' | 'sufficient';
+  balanceHours: number; // positive = surplus lessons, negative = shortage/vacancy lessons
+  status: 'vacancy' | 'surplus' | 'stable'; // شاغر (ملاك غير مكتمل) | ملاك فائض | مستقر الملاك (مكتفٍ)
 }
+
+export type StaffMovementType = 'quota_completion' | 'reallocation'; // إكمال نصاب (مع بقاء المدرس بملاكه الأصلي) | نقل وتسوية كادر
 
 export interface ReallocationProposal {
   id: string;
+  movementType: StaffMovementType;
   subjectName: string;
   sourceSchool: SupervisorSchool;
   targetSchool: SupervisorSchool;
   teacher: SupervisorTeacher;
+  lessonsCount: number; // عدد الحصص المنقولة أو حصص إكمال النصاب
   reason: string;
   justificationNotes: string[];
   priorityScore: number;
   status: 'recommended' | 'approved' | 'rejected';
+}
+
+export type SupervisorPortalMode = 'primary' | 'secondary';
+
+export interface SchoolAdminStaffAnalysis {
+  vicePrincipals: {
+    actual: number;
+    required: number;
+    diff: number; // positive = surplus, negative = deficit
+    status: 'surplus' | 'deficit' | 'balanced';
+    statusText: string;
+  };
+  clerks: {
+    actual: number;
+    required: number;
+    diff: number;
+    status: 'surplus' | 'deficit' | 'balanced';
+    statusText: string;
+  };
+  serviceWorkers: {
+    actual: number;
+    required: number;
+    diff: number;
+    status: 'surplus' | 'deficit' | 'balanced';
+    statusText: string;
+  };
+}
+
+export interface SchoolSectionCapacityAnalysis {
+  sectionsCount: number;
+  totalClassrooms: number;
+  vacantClassrooms: number;
+  studentsCount: number;
+  density: number; // students per section
+  recommendationType: 'split_possible' | 'split_needed_no_space' | 'merge_recommended' | 'balanced';
+  recommendationTitle: string;
+  recommendationDetails: string;
+}
+
+export interface SchoolComprehensiveProfile {
+  school: SupervisorSchool;
+  teachers: SupervisorTeacher[];
+  subjectBalances: SubjectStaffBalance[];
+  overallStatus: 'stable' | 'vacancy' | 'surplus' | 'mixed';
+  statusBadge: {
+    label: string;
+    sublabel: string;
+    badgeType: 'stable' | 'vacancy' | 'surplus' | 'mixed';
+  };
+  totalShortageHours: number;
+  totalSurplusHours: number;
+  adminAnalysis: SchoolAdminStaffAnalysis;
+  capacityAnalysis: SchoolSectionCapacityAnalysis;
 }
 
 export interface DirectorateDashboardStats {
@@ -339,7 +411,37 @@ export interface DirectorateDashboardStats {
   secondarySchoolsCount: number;
   totalTeachers: number;
   totalStudents: number;
-  totalDeficits: number;
-  totalSurpluses: number;
+  totalVacancies: number; // إجمالي المواد التي بها شواغر (ملاك غير مكتمل)
+  totalSurpluses: number; // إجمالي المواد التي بها فوائض ملاك
+  totalStable: number;    // المواد المستقرة والمكتملة
   totalVacantClassrooms: number;
+}
+
+export type SupervisorTier = 'primary' | 'secondary';
+
+// 6. Supervisor & Principal Messaging Protocol (نظام المخاطبات وطلبات تعديل الملاك)
+export type SchoolSupervisorRequestType =
+  | 'staff_shortage'    // طلب إضافة كادر لسد شاغر
+  | 'staff_surplus'     // إشعار بوجود فائض ملاك للتدوير أو النقل
+  | 'quota_completion'  // طلب إكمال نصاب تدريسي
+  | 'add_vice_principal'// طلب إضافة معاون مدرسة
+  | 'add_service_clerk' // طلب إضافة كاتب أو موظف خدمة
+  | 'urgent_inquiry';   // استفسار أو إشعار إداري عاجل
+
+export interface SchoolSupervisorMessage {
+  id: string;
+  schoolId: string;
+  schoolName: string;
+  tier: SupervisorTier;
+  stage: SchoolStage;
+  managerName: string;
+  requestType: SchoolSupervisorRequestType;
+  subjectName?: string; // المادة المعنية إن وجدت (رياضيات، لغة عربية، إلخ)
+  title: string;
+  details: string;
+  urgency: 'normal' | 'urgent' | 'critical';
+  timestamp: string; // ISO string
+  status: 'pending' | 'reviewed' | 'resolved';
+  supervisorReply?: string;
+  resolvedAt?: string;
 }

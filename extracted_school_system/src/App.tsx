@@ -12,7 +12,8 @@ import {
   DayScheduleMap, 
   Student, 
   StaffMember, 
-  OfficialDocument 
+  OfficialDocument,
+  SupervisorPortalMode 
 } from './types';
 
 import { 
@@ -93,6 +94,7 @@ export default function App() {
   const [font, setFont] = useState<AppFont>(() => {
     return (localStorage.getItem('diyala_school_font') as AppFont) || 'tajawal';
   });
+  const [supervisorPortalMode, setSupervisorPortalMode] = useState<SupervisorPortalMode>('secondary');
 
   // Data Persistence with Safety Checks
   const [config, setConfig] = useState<AppConfig>(() => {
@@ -395,6 +397,8 @@ export default function App() {
         setIconShape={setIconShape}
         isAutoSyncEnabled={isAutoSyncEnabled}
         onToggleAutoSync={handleToggleAutoSync}
+        supervisorPortalMode={supervisorPortalMode}
+        setSupervisorPortalMode={setSupervisorPortalMode}
       />
 
       {/* Scrollable Main View Area - FORCED SCROLL FIX */}
@@ -619,6 +623,7 @@ export default function App() {
 
             {activeView === 'directorate_portal' && (
               <DirectoratePortalView
+                portalMode={supervisorPortalMode}
                 onBackToApp={() => setActiveView('launcher')}
               />
             )}

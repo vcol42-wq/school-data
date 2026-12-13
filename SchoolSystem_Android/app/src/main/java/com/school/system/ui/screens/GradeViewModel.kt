@@ -105,13 +105,17 @@ class GradeViewModel @Inject constructor(
         loadStudentsJob?.cancel()
         loadStudentsJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                // فحص وتنظيف أي طلاب مكررين في قاعدة البيانات لهذه الشعبة ودمج درجاتهم تلقائياً
+                // فحص وتنظيف أي سجلات مكررة لنفس الطالب (بنفس رقم القيد) فقط،
+                // دون حذف طالبين مختلفين يتشابهان بالاسم!
                 val existingLocalList = studentDao.getStudentsListForClass(stdGrade, stdSection, stdSubject)
                 if (existingLocalList.size > 1) {
-                    val grouped = existingLocalList.groupBy { (it.fullName ?: "").trim() }
+                    val grouped = existingLocalList.groupBy { std ->
+                        val rec = std.recordNumber.trim()
+                        if (rec.isNotEmpty()) "REC:$rec" else "NAME:${(std.fullName ?: "").trim()}"
+                    }
                     for ((_, group) in grouped) {
                         if (group.size > 1) {
-                            // وجدنا طالباً مكرراً: نحتفظ بالسجل الأفضل الذي يحتوي درجات ونحذف السجل الزائد
+                            // وجدنا سجلاً مكرراً لنفس الطالب: نحتفظ بالسجل الأفضل الذي يحتوي درجات ونحذف الزائد
                             val primary = group.maxByOrNull { s ->
                                 val m = s.marks
                                 (if (m.annualAverage > 0f) 100 else 0) +
@@ -138,16 +142,20 @@ class GradeViewModel @Inject constructor(
                 if (currentCount == 0) {
                     val rawList = studentDao.getStudentsListForClass(grade, section, subject)
                     if (rawList.isNotEmpty()) {
-                        val distinctRaw = rawList.distinctBy { (it.fullName ?: "").trim() }
+                        val distinctRaw = rawList.distinctBy { std ->
+                            val rec = std.recordNumber.trim()
+                            if (rec.isNotEmpty()) "REC:$rec" else "NAME:${(std.fullName ?: "").trim()}"
+                        }
                         val toInsert = distinctRaw.map { it.copy(id = 0, grade = stdGrade, section = stdSection, subject = stdSubject) }
                         studentDao.insertStudents(toInsert)
                     } else {
                         val classStudents = studentDao.getStudentsForGradeAndSection(stdGrade, stdSection)
                             .filter { it.fullName.isNotBlank() && !it.fullName.startsWith("طالب (") }
                         if (classStudents.isNotEmpty()) {
-                            val distinctMatched = classStudents.distinctBy { 
-                                if (it.recordNumber.isNotBlank() && it.recordNumber != "0") it.recordNumber 
-                                else syncRepository.normalizeArabic(it.fullName) 
+                            val distinctMatched = classStudents.distinctBy {
+                                val rec = it.recordNumber.trim()
+                                if (rec.isNotEmpty()) "REC:$rec"
+                                else "NAME:${syncRepository.normalizeArabic(it.fullName)}"
                             }
                             val toInsert = distinctMatched.map {
                                 it.copy(id = 0, grade = stdGrade, section = stdSection, subject = stdSubject, marks = StudentMarks())
@@ -172,15 +180,13 @@ class GradeViewModel @Inject constructor(
                                 s
                             }
                         }
-                        // تصفية مانعة لأي تكرار بالاسم في شاشة العرض لضمان عدم ظهور أي اسم بلون أحمر
+                        // تصفية التكرار حسب رقم القيد فقط لضمان مطابقة 100% مع سطح المكتب وعدم إخفاء أي طالبين متشابهين بالاسم
                         val deduplicatedList = mutableListOf<Student>()
                         val seen = mutableSetOf<String>()
                         for (std in cleanedList) {
-                            val key = (std.fullName ?: "").trim()
-                            if (key.isNotBlank() && !seen.contains(key)) {
-                                seen.add(key)
-                                deduplicatedList.add(std)
-                            } else if (key.isBlank()) {
+                            val rec = std.recordNumber.trim()
+                            val key = if (rec.isNotEmpty()) "REC:$rec" else "ID:${std.id}"
+                            if (seen.add(key)) {
                                 deduplicatedList.add(std)
                             }
                         }
@@ -191,7 +197,10 @@ class GradeViewModel @Inject constructor(
                             collator.compare(n1, n2)
                         }
                     } catch (e: Exception) {
-                        _students.value = list.distinctBy { (it.fullName ?: "").trim() }
+                        _students.value = list.distinctBy { std ->
+                            val rec = std.recordNumber.trim()
+                            if (rec.isNotEmpty()) "REC:$rec" else "ID:${std.id}"
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -250,7 +259,7 @@ class GradeViewModel @Inject constructor(
         loadGradeLocks()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val ok = syncManager.downloadSimpleRosterForClass(stdGrade, stdSection, stdSubject)
+                val ok = syncManager.downloadSimpleRosterForClass(stdGrade, stdSection, stdSubject, forceRefresh = true)
                 val count = studentDao.getStudentsListForClass(stdGrade, stdSection, stdSubject).size
                 if (count > 0 || ok) {
                     val savedPin = getStoredPin(stdGrade, stdSection, stdSubject)

@@ -506,7 +506,7 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                         title="انقر لعرض بطاقة درجات الطالب الكاملة"
                       >
                         <div className="flex items-center justify-between">
-                          <span>{[std.firstName, std.secondName, std.thirdName, std.fourthName].filter(Boolean).join(' ')}</span>
+                          <span>{[std.firstName, std.secondName, std.thirdName, std.fourthName].filter(Boolean).join(' ').trim() || std.fullName || 'طالب'}</span>
                           <span className="text-[10px] text-amber-600 opacity-60 hover:opacity-100 flex items-center gap-0.5">
                             كشف 🔍
                           </span>

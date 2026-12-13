@@ -480,6 +480,142 @@ export function findBestTeacherForSubjectAndSection(
  * Executes a full step-by-step export of all school data to Supabase
  * with real-time callbacks for visual progress tracking.
  */
+/**
+ * Fetches all rows from a Supabase table for a given school using pagination
+ * (1,000 rows per page) so schools with >1,000 students are never truncated
+ * by Supabase PostgREST's default 1,000-row cap.
+ */
+export async function fetchAllCloudStudentsPaginated(
+  client: any,
+  schoolId: string,
+  selectColumns: string = '*',
+  includeLegacyFallback: boolean = false
+): Promise<{ data: any[]; error: any; isComplete: boolean }> {
+  const PAGE_SIZE = 1000;
+  const cleanId = (schoolId || '').trim();
+  const allRows: any[] = [];
+  let from = 0;
+
+  while (true) {
+    let query = client
+      .from('students')
+      .select(selectColumns)
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (cleanId) {
+      if (includeLegacyFallback) {
+        query = query.or(`school_id.eq.${cleanId},school_id.eq.SCH-KAB2-5055`);
+      } else {
+        query = query.eq('school_id', cleanId);
+      }
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return { data: allRows, error, isComplete: false };
+    }
+    if (!Array.isArray(data) || data.length === 0) {
+      break;
+    }
+    allRows.push(...data);
+    if (data.length < PAGE_SIZE) {
+      break;
+    }
+    from += PAGE_SIZE;
+  }
+
+  return { data: allRows, error: null, isComplete: true };
+}
+
+/**
+ * Builds a collision-free, deterministic Supabase students payload.
+ * Guarantees 1-to-1 preservation of all local students (never drops students
+ * due to blank or duplicate record_number values).
+ */
+export function buildUniqueStudentsCloudPayload(schoolId: string, students: Student[]) {
+  const sortedStudentsList = [...students].sort((a, b) => {
+    const nameA = [a.firstName, a.secondName, a.thirdName, a.fourthName, a.titleName].filter(Boolean).join(' ').trim() || (a.fullName || '').trim();
+    const nameB = [b.firstName, b.secondName, b.thirdName, b.fourthName, b.titleName].filter(Boolean).join(' ').trim() || (b.fullName || '').trim();
+    return nameA.localeCompare(nameB, 'ar', { sensitivity: 'base' });
+  });
+
+  // First pass: collect every non-empty original recordNumber so generated fallbacks
+  // can NEVER collide with another student's real recordNumber appearing later in the list.
+  const reservedRealRecordNumbers = new Set<string>();
+  for (const std of sortedStudentsList) {
+    const rawRec = String(std.recordNumber || '').trim();
+    if (rawRec) reservedRealRecordNumbers.add(rawRec);
+  }
+
+  const usedRecordNumbers = new Set<string>();
+  let autoSeq = 1;
+
+  return sortedStudentsList.map((std, idx) => {
+    const partsName = [std.firstName, std.secondName, std.thirdName, std.fourthName]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    const storedFullName = (std.fullName || '').trim();
+    const partsWordCount = partsName ? partsName.split(/\s+/).length : 0;
+    const storedWordCount = storedFullName ? storedFullName.split(/\s+/).length : 0;
+    const rawFullName = (storedWordCount > partsWordCount ? storedFullName : partsName) || storedFullName || std.firstName || 'طالب';
+
+    // Sanitize name: remove any leading numbers/symbols (e.g. "1- ", "2. ") and trailing numbers
+    const computedFullName = rawFullName
+      .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+      .replace(/\s+[0-9١-٩]+$/, '')
+      .replace(/\s+/g, ' ')
+      .trim() || 'طالب';
+
+    const cleanFirstName = (std.firstName || '')
+      .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+      .replace(/\s+[0-9١-٩]+$/, '')
+      .trim() || computedFullName.split(' ')[0] || 'طالب';
+
+    const rawRec = String(std.recordNumber || '').trim();
+    let recNum = '';
+
+    if (rawRec && !usedRecordNumbers.has(rawRec)) {
+      recNum = rawRec;
+    } else if (rawRec) {
+      // Duplicate recordNumber: suffix cleanly without colliding with any real or used record number
+      let suffix = 2;
+      let candidate = `${rawRec}-${suffix}`;
+      while (usedRecordNumbers.has(candidate) || reservedRealRecordNumbers.has(candidate)) {
+        suffix++;
+        candidate = `${rawRec}-${suffix}`;
+      }
+      recNum = candidate;
+    } else {
+      // Blank recordNumber: use stable ID-derived key or AUTO sequence, guaranteed collision-free
+      const cleanId = String(std.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(-12);
+      let candidate = cleanId ? `AUTO-${cleanId}` : `AUTO-${autoSeq++}`;
+      while (usedRecordNumbers.has(candidate) || reservedRealRecordNumbers.has(candidate)) {
+        candidate = `AUTO-${autoSeq++}-${idx + 1}`;
+      }
+      recNum = candidate;
+    }
+
+    usedRecordNumbers.add(recNum);
+
+    return {
+      school_id: schoolId,
+      record_number: recNum,
+      first_name: cleanFirstName,
+      second_name: std.secondName || '',
+      third_name: std.thirdName || '',
+      fourth_name: std.fourthName || '',
+      title_name: '',
+      full_name: computedFullName,
+      current_grade: standardizeGradeName(std.currentGrade),
+      section: standardizeSectionName(std.section),
+      absences_count: std.absencesCount || 0,
+      status: std.status || 'مستمر'
+    };
+  });
+}
+
 export async function exportSchoolDataWithProgress(
   schoolId: string,
   schoolName: string,
@@ -946,96 +1082,42 @@ export async function exportSchoolDataWithProgress(
     // Step 8: Export Students Roster (Ensuring Complete full_name & Alphabetical Order)
     // ----------------------------------------------------
     emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 92, `جاري رفع سجلات ${students.length} طالب إلى السحابة...`, 'active');
-    const sortedStudentsList = [...students].sort((a, b) => {
-      const nameA = [a.firstName, a.secondName, a.thirdName, a.fourthName, a.titleName].filter(Boolean).join(' ').trim();
-      const nameB = [b.firstName, b.secondName, b.thirdName, b.fourthName, b.titleName].filter(Boolean).join(' ').trim();
-      return nameA.localeCompare(nameB, 'ar', { sensitivity: 'base' });
-    });
-
-    const seenRecordNumbers = new Set<string>();
-    const studentsPayload = sortedStudentsList.map((std, idx) => {
-      const rawFullName = [std.firstName, std.secondName, std.thirdName, std.fourthName]
-        .filter(Boolean)
-        .join(' ')
-        .trim() || (std.fullName && std.fullName.trim()) || std.firstName;
-
-      // Sanitize name: remove any leading numbers/symbols (e.g. "1- ", "2. ") and trailing numbers
-      const computedFullName = rawFullName
-        .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
-        .replace(/\s+[0-9١-٩]+$/, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      const cleanFirstName = (std.firstName || '')
-        .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
-        .replace(/\s+[0-9١-٩]+$/, '')
-        .trim() || computedFullName.split(' ')[0] || 'طالب';
-
-      let recNum = (std.recordNumber || '').trim();
-      if (!recNum || seenRecordNumbers.has(recNum)) {
-        recNum = recNum ? `${recNum}-${std.section || idx + 1}` : `${1000 + idx + 1}`;
-        if (seenRecordNumbers.has(recNum)) {
-          recNum = `${1000 + idx + 1}`;
-        }
-      }
-      seenRecordNumbers.add(recNum);
-
-      return {
-        school_id: schoolId,
-        record_number: recNum,
-        first_name: cleanFirstName,
-        second_name: std.secondName || '',
-        third_name: std.thirdName || '',
-        fourth_name: std.fourthName || '',
-        title_name: '',
-        full_name: computedFullName,
-        current_grade: standardizeGradeName(std.currentGrade),
-        section: standardizeSectionName(std.section),
-        absences_count: std.absencesCount || 0,
-        status: std.status || 'مستمر'
-      };
-    });
-
-    // Deduplicate payload strictly by record_number
-    const uniqueStudentsMap = new Map<string, typeof studentsPayload[0]>();
-    for (const s of studentsPayload) {
-      uniqueStudentsMap.set(s.record_number, s);
-    }
-    const safeStudentsPayload = Array.from(uniqueStudentsMap.values());
+    const safeStudentsPayload = buildUniqueStudentsCloudPayload(schoolId, students);
 
     if (safeStudentsPayload.length > 0) {
       for (let i = 0; i < safeStudentsPayload.length; i += 100) {
         const chunk = safeStudentsPayload.slice(i, i + 100);
-        const { error: studentError } = await client.from('students').upsert(chunk, { 
+        const { error: studentError } = await client.from('students').upsert(chunk, {
           onConflict: 'school_id,record_number',
-          ignoreDuplicates: false 
+          ignoreDuplicates: false
         });
         if (studentError) throw new Error(`خطأ في رفع سجل الطلاب: ${studentError.message}`);
       }
-      
-      // Sync deletions: remove cloud students that no longer exist locally
-      const localRecordNumbers = new Set<string>();
-      sortedStudentsList.forEach(s => {
-        const recNum = (s.recordNumber || '').trim();
-        if (recNum) localRecordNumbers.add(recNum);
-      });
-      
-      // Fetch cloud students to find those deleted locally
-      const { data: cloudStudents } = await client
-        .from('students')
-        .select('record_number')
-        .eq('school_id', schoolId);
-      
-      if (cloudStudents && cloudStudents.length > 0) {
+
+      // Sync deletions: compare cloud records strictly against the EXACT record_numbers just uploaded
+      const localRecordNumbers = new Set<string>(
+        safeStudentsPayload.map(s => String(s.record_number || '').trim()).filter(Boolean)
+      );
+
+      // Fetch ALL cloud students (paginated, bypassing Supabase 1,000-row cap) to find those deleted locally
+      const { data: cloudStudents, isComplete } = await fetchAllCloudStudentsPaginated(
+        client,
+        schoolId,
+        'record_number'
+      );
+
+      if (isComplete && cloudStudents.length > 0) {
+        const toDeleteRecs = cloudStudents
+          .map(cs => String(cs.record_number || '').trim())
+          .filter(recNum => recNum && !localRecordNumbers.has(recNum));
+
         let deletedCount = 0;
-        for (const cs of cloudStudents) {
-          const recNum = String(cs.record_number || '').trim();
-          if (recNum && !localRecordNumbers.has(recNum)) {
-            await client.from('students').delete().eq('school_id', schoolId).eq('record_number', recNum);
-            await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', recNum);
-            await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', recNum);
-            deletedCount++;
-          }
+        for (let i = 0; i < toDeleteRecs.length; i += 100) {
+          const batch = toDeleteRecs.slice(i, i + 100);
+          await client.from('students').delete().eq('school_id', schoolId).in('record_number', batch);
+          await client.from('grades').delete().eq('school_id', schoolId).in('student_record_number', batch);
+          await client.from('attendance').delete().eq('school_id', schoolId).in('student_record_number', batch);
+          deletedCount += batch.length;
         }
         if (deletedCount > 0) {
           emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, `تم تصدير ${safeStudentsPayload.length} طالب وحذف ${deletedCount} طالب محذوف محلياُ من السحابة ✓`, 'success', safeStudentsPayload.length);

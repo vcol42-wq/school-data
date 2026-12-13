@@ -455,20 +455,30 @@ class SyncManager @Inject constructor(
         return downloadClassRoster(schoolId, token)
     }
 
-    suspend fun downloadSimpleRosterForClass(grade: String, section: String, subject: String): Boolean {
+    suspend fun downloadSimpleRosterForClass(
+        grade: String,
+        section: String,
+        subject: String,
+        forceRefresh: Boolean = false
+    ): Boolean {
         val currentConfig = configDao.getConfig().first() ?: SchoolConfig()
         if (!currentConfig.isCloudSyncEnabled) {
             return false
         }
-        val result = summonClassRosterDetailed(grade, section, subject)
+        val result = summonClassRosterDetailed(grade, section, subject, forceRefresh)
         return result.success
     }
 
-    suspend fun summonClassRosterDetailed(grade: String, section: String, subject: String): SummonResult {
+    suspend fun summonClassRosterDetailed(
+        grade: String,
+        section: String,
+        subject: String,
+        forceRefresh: Boolean = true
+    ): SummonResult {
         return try {
-            val cleanGrade = grade.trim()
-            val cleanSection = section.trim()
-            val cleanSubject = subject.trim().ifEmpty { "المادة العامة" }
+            val cleanGrade = syncRepository.standardizeGradeName(grade.trim())
+            val cleanSection = syncRepository.standardizeSectionName(section.trim())
+            val cleanSubject = syncRepository.standardizeSubjectName(subject.trim().ifEmpty { "المادة العامة" })
 
             val currentConfig = configDao.getConfig().first() ?: SchoolConfig()
             val url = currentConfig.cloudUrl.ifEmpty { SyncRepository.DEFAULT_SUPABASE_URL }
@@ -477,10 +487,10 @@ class SyncManager @Inject constructor(
 
             // 1. Ensure ClassPackage exists without creating duplicates
             val allPackages = packageDao.getAllPackagesList()
-            val existingPkg = allPackages.find { 
-                syncRepository.normalizeArabic(it.grade) == syncRepository.normalizeArabic(cleanGrade) &&
-                syncRepository.normalizeArabic(it.section) == syncRepository.normalizeArabic(cleanSection) &&
-                syncRepository.normalizeArabic(it.subject) == syncRepository.normalizeArabic(cleanSubject)
+            val existingPkg = allPackages.find {
+                syncRepository.isGradeMatch(it.grade, cleanGrade) &&
+                syncRepository.standardizeSectionName(it.section) == cleanSection &&
+                syncRepository.standardizeSubjectName(it.subject) == cleanSubject
             }
 
             val isNewPackage = existingPkg == null
@@ -495,10 +505,13 @@ class SyncManager @Inject constructor(
                 )
             }
 
-            // 2. Fetch students from Cloud
+            // 2. Fetch ALL students from Cloud (paginated in SyncRepository so >1,000-student schools are never truncated)
+            var isCloudFetchComplete = false
             val studentsFromCloud = if (url.isNotEmpty()) {
                 if (isSupabase) {
-                    syncRepository.downloadSimpleRoster(schoolId, cleanGrade, cleanSection).map {
+                    val fetchRes = syncRepository.downloadSimpleRosterResult(schoolId, cleanGrade, cleanSection, forceRefresh)
+                    isCloudFetchComplete = fetchRes.isComplete
+                    fetchRes.students.map {
                         StudentDto(
                             recordNumber = it.record_number ?: "",
                             fullName = it.full_name ?: "",
@@ -511,6 +524,7 @@ class SyncManager @Inject constructor(
                     val api = getApi(url)
                     val response = api.downloadSimpleRoster(cleanGrade, cleanSection)
                     if (response.isSuccessful && response.body()?.success == true) {
+                        isCloudFetchComplete = true
                         response.body()!!.students
                     } else {
                         emptyList()
@@ -520,100 +534,119 @@ class SyncManager @Inject constructor(
                 emptyList()
             }
 
-            if (studentsFromCloud.isNotEmpty()) {
-                val allClassLocalStudents = studentDao.getStudentsForGradeAndSection(cleanGrade, cleanSection)
-                val currentLocalStudents = allClassLocalStudents
-                    .filter { syncRepository.normalizeArabic(it.subject) == syncRepository.normalizeArabic(cleanSubject) }
+            if (studentsFromCloud.isNotEmpty() || isCloudFetchComplete) {
+                // Match local students flexibly (migrating any older unstandardized grade/section strings cleanly)
+                val allLocalStudents = studentDao.getAllStudentsList()
+                val allClassLocalStudents = allLocalStudents.filter { localStd ->
+                    syncRepository.isGradeMatch(localStd.grade, cleanGrade) &&
+                    syncRepository.standardizeSectionName(localStd.section) == cleanSection
+                }
+                val currentLocalStudents = allClassLocalStudents.filter {
+                    syncRepository.standardizeSubjectName(it.subject) == cleanSubject
+                }
 
                 fun sanitizeName(name: String): String {
                     return name.trim()
-                        .replace("^[0-9١-٩]+[\\.\\-\\s\\)]+\\s*".toRegex(), "")
+                        .replace("^[0-9١-٩]+[\\.\\-\\s\\)\\/]+\\s*".toRegex(), "")
                         .replace("\\s+[0-9١-٩]+$".toRegex(), "")
                         .replace("\\s+".toRegex(), " ")
                         .trim()
                 }
 
-                fun isNameMatchFlexible(name1: String, name2: String): Boolean {
-                    val n1 = syncRepository.normalizeArabic(sanitizeName(name1))
-                    val n2 = syncRepository.normalizeArabic(sanitizeName(name2))
-                    if (n1.isBlank() || n2.isBlank()) return false
-                    if (n1 == n2) return true
-                    val w1 = n1.split(" ").filter { it.isNotBlank() }
-                    val w2 = n2.split(" ").filter { it.isNotBlank() }
-                    if (w1.size >= 2 && w2.size >= 2) {
-                        if (w1[0] == w2[0] && w1[1] == w2[1]) {
-                            if (w1.size >= 3 && w2.size >= 3) return w1[2] == w2[2]
-                            return true
-                        }
-                    }
-                    return false
-                }
-
-                val toInsertList = mutableListOf<Student>()
+                // Deduplicate strictly by recordNumber (1-to-1 with Desktop).
+                // NEVER collapse two distinct students who happen to share the same name!
                 val uniqueCloudStudents = studentsFromCloud
                     .map { it.copy(fullName = sanitizeName(it.fullName)) }
                     .filter { it.fullName.isNotBlank() && !it.fullName.startsWith("طالب (") }
-                    .distinctBy { syncRepository.normalizeArabic(it.fullName) }
+                    .distinctBy { dto ->
+                        val rec = dto.recordNumber.trim()
+                        if (rec.isNotEmpty()) "REC:$rec" else "NAME:${syncRepository.normalizeArabic(dto.fullName)}"
+                    }
 
-                // 1. مزامنة الحذف: أي طالب حُذف من قائمة السحابة الرسمية يُحذف محلياً عبر كافة المواد لضمان عدم عودته
-                val validCloudRecordKeys = uniqueCloudStudents.map { it.recordNumber.trim() }.filter { it.isNotBlank() && it != "0" }.toSet()
+                val validCloudRecordKeys = uniqueCloudStudents
+                    .map { it.recordNumber.trim() }
+                    .filter { it.isNotEmpty() }
+                    .toSet()
 
-                val staleLocalStudents = allClassLocalStudents.filter { localStd ->
-                    val localRec = localStd.recordNumber.trim()
-                    val hasRecMatch = localRec.isNotBlank() && localRec != "0" && validCloudRecordKeys.contains(localRec)
-                    val hasNameMatch = uniqueCloudStudents.any { isNameMatchFlexible(localStd.fullName, it.fullName) }
-                    !hasRecMatch && !hasNameMatch
-                }
+                val toInsertList = mutableListOf<Student>()
+                val claimedLocalIds = mutableSetOf<Long>()
 
-                if (staleLocalStudents.isNotEmpty()) {
-                    val staleIds = staleLocalStudents.map { it.id }
-                    studentDao.deleteStudentsByIds(staleIds)
-                    try {
-                        absenceDao.deleteAbsencesForStudents(staleIds)
-                    } catch (_: Exception) {}
-                }
-
-                // 2. تحديث الطلاب الحاليين أو إضافتهم لهذه المادة
+                // 1. Update existing students or insert new ones for this subject
                 uniqueCloudStudents.forEach { studentDto ->
                     val cleanDtoName = studentDto.fullName.trim()
+                    val dtoRec = studentDto.recordNumber.trim()
+                    val finalRecordNumber = dtoRec.ifEmpty { "std_${Math.abs(cleanDtoName.hashCode())}" }
+
+                    // Match strictly by recordNumber FIRST; fall back to exact name ONLY when local row has no conflicting cloud recordNumber
                     val existingStudent = currentLocalStudents.find { old ->
-                        (studentDto.recordNumber.isNotBlank() && studentDto.recordNumber != "0" && old.recordNumber == studentDto.recordNumber) ||
-                        isNameMatchFlexible(old.fullName, cleanDtoName)
+                        old.id !in claimedLocalIds &&
+                        dtoRec.isNotEmpty() &&
+                        old.recordNumber.trim() == dtoRec
+                    } ?: currentLocalStudents.find { old ->
+                        val oldRec = old.recordNumber.trim()
+                        old.id !in claimedLocalIds &&
+                        (oldRec.isEmpty() || oldRec.startsWith("std_") || oldRec !in validCloudRecordKeys) &&
+                        syncRepository.normalizeArabic(sanitizeName(old.fullName)) == syncRepository.normalizeArabic(cleanDtoName)
                     }
 
                     if (existingStudent != null) {
-                        // Update basic info without touching marks
+                        claimedLocalIds.add(existingStudent.id)
+                        // Update identity/metadata & normalize grade/section/subject without touching marks
                         studentDao.updateStudent(
                             existingStudent.copy(
                                 fullName = cleanDtoName,
-                                recordNumber = if (studentDto.recordNumber.isNotBlank() && studentDto.recordNumber != "0") studentDto.recordNumber else existingStudent.recordNumber,
+                                recordNumber = finalRecordNumber,
+                                grade = cleanGrade,
+                                section = cleanSection,
+                                subject = cleanSubject,
                                 historicalAbsences = studentDto.historicalAbsences
                             )
                         )
-                        if (existingStudent.recordNumber.isNotBlank()) {
-                            studentDao.updateStudentNameForAllSubjects(cleanGrade, cleanSection, existingStudent.recordNumber, cleanDtoName)
+                        if (finalRecordNumber.isNotEmpty()) {
+                            studentDao.updateStudentNameForAllSubjects(cleanGrade, cleanSection, finalRecordNumber, cleanDtoName)
                         }
                     } else {
-                        val alreadyInBatch = toInsertList.any { 
-                            isNameMatchFlexible(it.fullName, cleanDtoName) 
-                        }
-                        if (!alreadyInBatch) {
-                            val finalRecordNumber = if (studentDto.recordNumber.isNotBlank() && studentDto.recordNumber != "0") studentDto.recordNumber else "std_${Math.abs(cleanDtoName.hashCode())}"
-                            toInsertList.add(
-                                Student(
-                                    recordNumber = finalRecordNumber,
-                                    fullName = cleanDtoName,
-                                    grade = cleanGrade,
-                                    section = cleanSection,
-                                    subject = cleanSubject,
-                                    historicalAbsences = studentDto.historicalAbsences
-                                )
+                        toInsertList.add(
+                            Student(
+                                recordNumber = finalRecordNumber,
+                                fullName = cleanDtoName,
+                                grade = cleanGrade,
+                                section = cleanSection,
+                                subject = cleanSubject,
+                                historicalAbsences = studentDto.historicalAbsences
                             )
-                        }
+                        )
                     }
                 }
                 if (toInsertList.isNotEmpty()) {
                     studentDao.insertStudents(toInsertList)
+                }
+
+                // 2. Prune stale local rows ONLY when the paginated cloud fetch completed 100% cleanly
+                if (isCloudFetchComplete) {
+                    val staleLocalStudents = allClassLocalStudents.filter { localStd ->
+                        if (localStd.id in claimedLocalIds) return@filter false
+                        val localRec = localStd.recordNumber.trim()
+                        if (localRec.isNotEmpty() && validCloudRecordKeys.contains(localRec)) {
+                            return@filter false
+                        }
+                        if (localRec.isEmpty() || localRec.startsWith("std_")) {
+                            val lNorm = syncRepository.normalizeArabic(sanitizeName(localStd.fullName))
+                            val matchesByName = uniqueCloudStudents.any {
+                                syncRepository.normalizeArabic(it.fullName) == lNorm
+                            }
+                            if (matchesByName) return@filter false
+                        }
+                        true
+                    }
+
+                    if (staleLocalStudents.isNotEmpty()) {
+                        val staleIds = staleLocalStudents.map { it.id }
+                        studentDao.deleteStudentsByIds(staleIds)
+                        try {
+                            absenceDao.deleteAbsencesForStudents(staleIds)
+                        } catch (_: Exception) {}
+                    }
                 }
 
                 val finalCount = studentDao.getStudentsListForClass(cleanGrade, cleanSection, cleanSubject).size
@@ -675,8 +708,9 @@ class SyncManager @Inject constructor(
             val uniqueStudents = students
                 .filter { it.fullName.isNotBlank() && !it.fullName.startsWith("طالب (") }
                 .distinctBy { 
-                    if (it.recordNumber.isNotBlank() && it.recordNumber != "0") it.recordNumber 
-                    else "${it.fullName.trim()}_${it.grade}_${it.section}"
+                    val rec = it.recordNumber.trim()
+                    if (rec.isNotEmpty()) "REC:$rec"
+                    else "NAME:${it.fullName.trim()}_${it.grade}_${it.section}"
                 }
             val subjects = allPackages.filter { it.grade == grade && it.section == section }.map { it.subject }.distinct()
             

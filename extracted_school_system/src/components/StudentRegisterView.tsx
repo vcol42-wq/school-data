@@ -32,6 +32,27 @@ import { SyncModal } from './students/SyncModal';
 import { StudentTranscriptModal } from './StudentTranscriptModal';
 import { SectionDividerModal } from './students/SectionDividerModal';
 
+
+// Initial blank student factory to ensure clean resets on each add
+const createEmptyStudent = (defaultGrade?: string, defaultSection?: string): Partial<Student> => ({
+  firstName: '',
+  secondName: '',
+  thirdName: '',
+  fourthName: '',
+  titleName: '',
+  motherName: '',
+  nationalCardNumber: '',
+  currentGrade: defaultGrade || 'الأول المتوسط',
+  section: defaultSection || 'أ',
+  recordNumber: '',
+  registerPageNumber: '',
+  guardianPhone: '',
+  address: '',
+  status: 'مستمر',
+  healthStatus: 'سليم',
+  absencesCount: 0
+});
+
 interface StudentRegisterViewProps {
   students: Student[];
   setStudents: React.Dispatch<React.SetStateAction<Student[]>>;
@@ -68,11 +89,9 @@ export const StudentRegisterView: React.FC<StudentRegisterViewProps> = ({
   // Data States for Modals
   const [selectedStudentForDetail, setSelectedStudentForDetail] = useState<Student | null>(null);
   const [selectedStudentForPrint, setSelectedStudentForPrint] = useState<Student | null>(null);
-  const [newStudent, setNewStudent] = useState<Partial<Student>>({
-    firstName: '', secondName: '', thirdName: '', fourthName: '', titleName: '',
-    motherName: '', nationalCardNumber: '', currentGrade: 'الصف الأول', section: 'أ',
-    recordNumber: '', status: 'مستمر', healthStatus: 'سليم', absencesCount: 0
-  });
+  const [newStudent, setNewStudent] = useState<Partial<Student>>(() => createEmptyStudent());
+  const [addStudentFeedback, setAddStudentFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [addModalFocusTrigger, setAddModalFocusTrigger] = useState(0);
   const [importRawText, setImportRawText] = useState('');
   const [auditPendingList, setAuditPendingList] = useState<any[] | null>(null);
   const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null);
@@ -118,54 +137,89 @@ function normalizeForSearch(str: string): string {
 }
 
   // Logic: Handle Add Student
-  const handleAddStudentSubmit = (e: React.FormEvent) => {
+  const handleAddStudentSubmit = (e: React.FormEvent, keepOpen: boolean = false) => {
     e.preventDefault();
-    const cleanGrade = (newStudent.currentGrade && newStudent.currentGrade !== 'الصف الأول') 
-      ? newStudent.currentGrade 
-      : (students[0]?.currentGrade || 'الأول المتوسط');
+
+    const firstName = (newStudent.firstName || '').trim();
+    const secondName = (newStudent.secondName || '').trim();
+    const thirdName = (newStudent.thirdName || '').trim();
+    const fourthName = (newStudent.fourthName || '').trim();
+    const titleName = (newStudent.titleName || '').trim();
+
+    if (!firstName || !secondName || !thirdName) {
+      setAddStudentFeedback({
+        type: 'error',
+        text: 'يرجى إدخال الاسم الأول واسم الأب واسم الجد على الأقل.'
+      });
+      return;
+    }
+
+    const cleanGrade = (newStudent.currentGrade && newStudent.currentGrade !== 'الصف الأول')
+      ? newStudent.currentGrade
+      : (selectedGrade !== 'الكل' ? selectedGrade : (students[0]?.currentGrade || 'الأول المتوسط'));
+
+    const cleanSection = newStudent.section || (selectedSection !== 'الكل' ? selectedSection : 'أ');
 
     const cleanFullName = [
-      newStudent.firstName,
-      newStudent.secondName,
-      newStudent.thirdName,
-      newStudent.fourthName,
-      newStudent.titleName
+      firstName,
+      secondName,
+      thirdName,
+      fourthName,
+      titleName
     ].filter(Boolean).join(' ').trim();
 
     // Check for duplicate student by normalized name
-    const normalizedNewName = cleanFullName
-      .replace(/[أإآ]/g, 'ا')
-      .replace(/ة/g, 'ه')
-      .replace(/ى/g, 'ي')
-      .replace(/\s+/g, ' ')
-      .toLowerCase();
+    const normalizedNewName = normalizeForSearch(cleanFullName);
 
     const isDuplicate = students.some(s => {
-      const existingName = [s.firstName, s.secondName, s.thirdName, s.fourthName, s.titleName]
-        .filter(Boolean)
-        .join(' ')
-        .trim()
-        .replace(/[أإآ]/g, 'ا')
-        .replace(/ة/g, 'ه')
-        .replace(/ى/g, 'ي')
-        .replace(/\s+/g, ' ')
-        .toLowerCase();
+      const existingName = normalizeForSearch(
+        [s.firstName, s.secondName, s.thirdName, s.fourthName, s.titleName]
+          .filter(Boolean)
+          .join(' ')
+          .trim()
+      );
       return existingName === normalizedNewName;
     });
 
     if (isDuplicate) {
-      alert('⚠️ هذا الطالب موجود بالفعل في السجل! تم منع الإضافة المكررة.');
+      setAddStudentFeedback({
+        type: 'error',
+        text: '⚠️ هذا الطالب موجود بالفعل في السجل! تم منع الإضافة المكررة.'
+      });
       return;
+    }
+
+    const existingRecordNumbers = new Set(
+      students.map(s => String(s.recordNumber || '').trim()).filter(Boolean)
+    );
+    let cleanRecordNumber = (newStudent.recordNumber || '').trim();
+    if (!cleanRecordNumber) {
+      let nextNum = students.length + 1;
+      while (existingRecordNumbers.has(String(nextNum))) {
+        nextNum++;
+      }
+      cleanRecordNumber = String(nextNum);
     }
 
     const studentToAdd: Student = {
       ...newStudent as Student,
       id: generateUniqueStudentId(),
       sequence: students.length + 1,
+      firstName,
+      secondName,
+      thirdName,
+      fourthName,
+      titleName,
       currentGrade: cleanGrade,
-      section: newStudent.section || 'أ',
+      section: cleanSection,
+      recordNumber: cleanRecordNumber,
+      registerPageNumber: (newStudent.registerPageNumber || '').trim(),
+      guardianPhone: (newStudent.guardianPhone || '').trim(),
+      address: (newStudent.address || '').trim(),
       fullName: cleanFullName,
       status: 'مستمر',
+      healthStatus: newStudent.healthStatus || 'سليم',
+      absencesCount: 0,
       marksHistory: [],
       notesLog: []
     };
@@ -174,16 +228,26 @@ function normalizeForSearch(str: string): string {
     setStudents(updated);
     localStorage.setItem('diyala_school_students', JSON.stringify(updated));
     window.dispatchEvent(new Event('school_data_updated'));
-    const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
-    quickSyncStudentsToSupabase(schoolId, updated);
 
-    setShowAddStudentModal(false);
-    setNewStudent({
-      firstName: '', secondName: '', thirdName: '', fourthName: '', titleName: '',
-      motherName: '', nationalCardNumber: '', currentGrade: cleanGrade, section: 'أ',
-      recordNumber: '', status: 'مستمر', healthStatus: 'سليم', absencesCount: 0
+    const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
+    quickSyncStudentsToSupabase(schoolId, updated).catch(err => {
+      console.warn('Background sync on add student:', err);
     });
-    alert('تمت إضافة الطالب بنجاح وحفظه في سجل المدرسة وسجل الدرجات والسحابة! ✓');
+
+    // Reset form cleanly while keeping grade & section convenient for sequential entry
+    setNewStudent(createEmptyStudent(cleanGrade, cleanSection));
+
+    if (keepOpen) {
+      setAddStudentFeedback({
+        type: 'success',
+        text: `تمت إضافة الطالب (${cleanFullName}) بنجاح ✓ يمكنك الآن إدخال الطالب التالي فوراً.`
+      });
+      setAddModalFocusTrigger(c => c + 1);
+    } else {
+      setAddStudentFeedback(null);
+      setShowAddStudentModal(false);
+      alert(`تمت إضافة الطالب (${cleanFullName}) بنجاح وحفظه في سجل المدرسة وسجل الدرجات والسحابة! ✓`);
+    }
   };
 
   // Logic: Real AI OCR Scanner
@@ -388,7 +452,7 @@ function normalizeForSearch(str: string): string {
     const queryWords = query ? query.split(' ').filter(Boolean) : [];
 
     const list = students.filter(s => {
-      const isContinuing = ['active', 'مستمر', 'muted'].includes(s.status);
+      const isContinuing = !s.status || ['active', 'مستمر', 'muted', 'نشط'].includes(String(s.status).trim());
       if (activeTab === 'active' && !isContinuing) return false;
       if (activeTab === 'archive' && isContinuing) return false;
 
@@ -706,7 +770,14 @@ ${targetSection ? `تم استيراد شعبة (${targetSection}) على حده
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setShowAddStudentModal(true)}
+            onClick={() => {
+              const activeGrade = selectedGrade !== 'الكل' ? selectedGrade : (students[0]?.currentGrade || 'الأول المتوسط');
+              const activeSec = selectedSection !== 'الكل' ? selectedSection : 'أ';
+              setNewStudent(createEmptyStudent(activeGrade, activeSec));
+              setAddStudentFeedback(null);
+              setAddModalFocusTrigger(c => c + 1);
+              setShowAddStudentModal(true);
+            }}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition-all shadow-lg cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
@@ -894,10 +965,15 @@ ${targetSection ? `تم استيراد شعبة (${targetSection}) على حده
       {/* Modals */}
       <AddStudentModal
         isOpen={showAddStudentModal}
-        onClose={() => setShowAddStudentModal(false)}
+        onClose={() => {
+          setShowAddStudentModal(false);
+          setAddStudentFeedback(null);
+        }}
         newStudent={newStudent}
         setNewStudent={setNewStudent}
         onSubmit={handleAddStudentSubmit}
+        feedback={addStudentFeedback}
+        focusTrigger={addModalFocusTrigger}
       />
 
       <StudentDetailModal

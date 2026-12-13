@@ -29,6 +29,8 @@ import {
 import { refreshSupabaseClient, getSupabase } from '../utils/supabaseClient';
 import { purgeSchoolDataFromCloud, searchSchoolsInSupabase, restoreSchoolData, CloudSchoolSummary } from '../utils/syncService';
 import { ReportAiContentModal, AiReportData } from './ReportAiContentModal';
+import { PrincipalSupervisorModal } from './PrincipalSupervisorModal';
+import { MessageSquare } from 'lucide-react';
 
 interface SettingsViewProps {
   config: AppConfig;
@@ -64,6 +66,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Microsoft Store Policy 11.16 AI Content Reporting State
   const [isReportAiModalOpen, setIsReportAiModalOpen] = useState(false);
+  const [isSupervisorMessageModalOpen, setIsSupervisorMessageModalOpen] = useState(false);
   const [showReportsLog, setShowReportsLog] = useState(false);
   const [savedAiReports, setSavedAiReports] = useState<AiReportData[]>(() => {
     try {
@@ -451,14 +454,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => { setCloudSearchQuery(''); setCloudSearchResults([]); setHasCloudSearched(false); setShowCloudSearchModal(true); }}
-          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center gap-2 cursor-pointer"
-        >
-          <Search className="w-4 h-4" />
-          <span>استعادة / تبديل المدرسة من السحابة (بالاسم/البريد/الرمز) ☁️</span>
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsSupervisorMessageModalOpen(true)}
+            className="px-4 py-2 bg-gradient-to-r from-purple-700 to-indigo-800 hover:from-purple-800 hover:to-indigo-900 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <MessageSquare className="w-4 h-4 text-purple-200" />
+            <span>طلب تعديل ملاك / مراسلة الإشراف ✉️</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { setCloudSearchQuery(''); setCloudSearchResults([]); setHasCloudSearched(false); setShowCloudSearchModal(true); }}
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <Search className="w-4 h-4" />
+            <span>استعادة / تبديل المدرسة من السحابة (بالاسم/البريد/الرمز) ☁️</span>
+          </button>
+        </div>
       </div>
 
       <form onSubmit={handleSaveConfig} className="space-y-6">
@@ -575,6 +589,128 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Section 1.5: Supervisory & Planning Data (البيانات الميدانية المطلوبة للإشراف التربوي والاختصاصي) */}
+        <div className="bg-gradient-to-br from-purple-50/50 to-white dark:from-purple-950/20 dark:to-slate-900 p-6 rounded-2xl border-2 border-purple-200 dark:border-purple-800 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-purple-200 dark:border-purple-800 pb-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 text-[11px] font-black mb-1">
+                <Building2 className="w-3.5 h-3.5" />
+                <span>الربط الميداني مع بوابة الإشراف والتخطيط التربوي</span>
+              </div>
+              <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
+                بيانات الملاك الميدانية، الصفوف الخالية، والكوادر الإدارية
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                تُعتمد هذه البيانات مباشرة في بطاقة المدرسة الشاملة لدى المشرف لتحديد الاستيعاب، شطر أو دمج الشعب، وموازين الكادر.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            {/* Total Classrooms */}
+            <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
+              <label className="block font-black text-slate-800 dark:text-slate-200">
+                إجمالي قاعات وصفوف البناية:
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={formConfig.totalClassrooms ?? 14}
+                onChange={e => setFormConfig(p => ({ ...p, totalClassrooms: Number(e.target.value) }))}
+                className="w-full p-2.5 rounded-lg border bg-white dark:bg-slate-900 font-black text-slate-900 dark:text-slate-100 text-center text-sm"
+              />
+              <span className="text-[10px] text-slate-400 block">جميع الغرف الصالحة كصفوف</span>
+            </div>
+
+            {/* Vacant Classrooms */}
+            <div className="p-3 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200 dark:border-emerald-800 space-y-1">
+              <label className="block font-black text-emerald-900 dark:text-emerald-300">
+                عدد الصفوف الخالية الصالحة للتدريس:
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={formConfig.vacantClassrooms ?? 2}
+                onChange={e => setFormConfig(p => ({ ...p, vacantClassrooms: Number(e.target.value) }))}
+                className="w-full p-2.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 font-black text-emerald-700 dark:text-emerald-400 text-center text-sm"
+              />
+              <span className="text-[10px] text-emerald-600 block">معيار رئيسي لقرار شطر الشعب أو استقبال روافد</span>
+            </div>
+
+            {/* Vice Principals */}
+            <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
+              <label className="block font-black text-slate-800 dark:text-slate-200">
+                عدد المعاونين الحاليين:
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={formConfig.vicePrincipalsCount ?? 2}
+                onChange={e => setFormConfig(p => ({ ...p, vicePrincipalsCount: Number(e.target.value) }))}
+                className="w-full p-2.5 rounded-lg border bg-white dark:bg-slate-900 font-black text-slate-900 dark:text-slate-100 text-center text-sm"
+              />
+              <span className="text-[10px] text-slate-400 block">حسب النظام الوزاري المعتمد</span>
+            </div>
+
+            {/* Clerks */}
+            <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
+              <label className="block font-black text-slate-800 dark:text-slate-200">
+                عدد الموظفين الإداريين (الكتّاب):
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={formConfig.clerksCount ?? 1}
+                onChange={e => setFormConfig(p => ({ ...p, clerksCount: Number(e.target.value) }))}
+                className="w-full p-2.5 rounded-lg border bg-white dark:bg-slate-900 font-black text-slate-900 dark:text-slate-100 text-center text-sm"
+              />
+              <span className="text-[10px] text-slate-400 block">وفق استحقاق كادر المدرسة</span>
+            </div>
+
+            {/* Service Workers */}
+            <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
+              <label className="block font-black text-slate-800 dark:text-slate-200">
+                عدد موظفي الخدمة والحراس:
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={formConfig.serviceWorkersCount ?? 2}
+                onChange={e => setFormConfig(p => ({ ...p, serviceWorkersCount: Number(e.target.value) }))}
+                className="w-full p-2.5 rounded-lg border bg-white dark:bg-slate-900 font-black text-slate-900 dark:text-slate-100 text-center text-sm"
+              />
+              <span className="text-[10px] text-slate-400 block">خدمة وحراسة المدرسة</span>
+            </div>
+
+            {/* Shift & Gender */}
+            <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
+              <label className="block font-black text-slate-800 dark:text-slate-200">
+                نوع الدوام وجنس المدرسة:
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                <select
+                  value={formConfig.schoolShift || 'morning'}
+                  onChange={e => setFormConfig(p => ({ ...p, schoolShift: e.target.value as any }))}
+                  className="p-2 rounded-lg border bg-white dark:bg-slate-900 font-bold text-xs"
+                >
+                  <option value="morning">دوام صباحي</option>
+                  <option value="evening">دوام مسائي</option>
+                </select>
+                <select
+                  value={formConfig.schoolGender || 'boys'}
+                  onChange={e => setFormConfig(p => ({ ...p, schoolGender: e.target.value as any }))}
+                  className="p-2 rounded-lg border bg-white dark:bg-slate-900 font-bold text-xs"
+                >
+                  <option value="boys">بنين</option>
+                  <option value="girls">بنات</option>
+                  <option value="mixed">مختلط</option>
+                </select>
+              </div>
+              <span className="text-[10px] text-slate-400 block">يحدد ضوابط حركة الملاك والتسوية</span>
             </div>
           </div>
         </div>
@@ -1232,6 +1368,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Principal Supervisor Message Modal */}
+      <PrincipalSupervisorModal
+        isOpen={isSupervisorMessageModalOpen}
+        onClose={() => setIsSupervisorMessageModalOpen(false)}
+        config={formConfig}
+      />
 
       {/* Microsoft Store Policy 11.16 Generative AI Content Reporting Modal */}
       <ReportAiContentModal

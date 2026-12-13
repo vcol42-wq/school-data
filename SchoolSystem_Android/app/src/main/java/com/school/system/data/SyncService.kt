@@ -66,10 +66,10 @@ class SyncService : Service() {
 
                         Log.d("SyncService", "SyncService background execution - syncing all classes")
                         val packages = packageDao.getAllPackagesList()
-                        for (pkg in packages) {
-                            // 1. تحديث أسماء الطلاب ومزامنة الحذف آلياً من السحابة أولاً
+                        for ((index, pkg) in packages.withIndex()) {
+                            // 1. تحديث أسماء الطلاب ومزامنة الحذف آلياً من السحابة أولاً (تحديث دفعة واحدة لكل دورة)
                             try {
-                                syncManager.downloadSimpleRosterForClass(pkg.grade, pkg.section, pkg.subject)
+                                syncManager.downloadSimpleRosterForClass(pkg.grade, pkg.section, pkg.subject, forceRefresh = (index == 0))
                             } catch (e: Exception) {
                                 Log.e("SyncService", "Error auto-updating roster for ${pkg.grade}-${pkg.section}: ${e.message}")
                             }

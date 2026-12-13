@@ -1,5 +1,5 @@
-import React from 'react';
-import { X, UserPlus } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { X, UserPlus, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Student } from '../../types';
 import { Portal } from '../common/Portal';
 
@@ -8,7 +8,9 @@ interface AddStudentModalProps {
   onClose: () => void;
   newStudent: Partial<Student>;
   setNewStudent: React.Dispatch<React.SetStateAction<Partial<Student>>>;
-  onSubmit: (e: React.FormEvent) => void;
+  onSubmit: (e: React.FormEvent, keepOpen?: boolean) => void;
+  feedback?: { type: 'success' | 'error'; text: string } | null;
+  focusTrigger?: number;
 }
 
 export const AddStudentModal: React.FC<AddStudentModalProps> = ({
@@ -16,15 +18,28 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
   onClose,
   newStudent,
   setNewStudent,
-  onSubmit
+  onSubmit,
+  feedback,
+  focusTrigger = 0
 }) => {
+  const firstNameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      const timer = window.setTimeout(() => {
+        firstNameRef.current?.focus();
+      }, 40);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isOpen, focusTrigger]);
+
   if (!isOpen) return null;
 
   return (
     <Portal>
       <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
       <form 
-        onSubmit={onSubmit} 
+        onSubmit={(e) => onSubmit(e, false)} 
         className="modal-surface bg-white border-2 border-emerald-500 rounded-3xl p-6 md:p-8 max-w-xl w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto text-slate-900"
       >
         <div className="flex items-center justify-between border-b-2 border-slate-100 pb-3">
@@ -39,10 +54,28 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
           </button>
         </div>
 
+        {feedback && (
+          <div
+            className={`p-3 rounded-xl border-2 text-xs font-black flex items-center gap-2 ${
+              feedback.type === 'success'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                : 'bg-rose-50 border-rose-300 text-rose-900'
+            }`}
+          >
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-3 text-xs">
           <div>
             <label className="block font-black text-slate-800 mb-1">الاسم الأول:</label>
             <input
+              ref={firstNameRef}
               type="text"
               required
               value={newStudent.firstName || ''}
@@ -205,19 +238,26 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border-2 border-slate-300 text-xs font-black transition-all cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border-2 border-slate-300 text-xs font-black transition-all cursor-pointer"
           >
-            إلغاء التراجع
+            إلغاء / إغلاق
+          </button>
+          <button
+            type="button"
+            onClick={(e) => onSubmit(e, true)}
+            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-lg transition-all cursor-pointer flex items-center gap-1.5"
+          >
+            <span>حفظ وإضافة طالب آخر ➕</span>
           </button>
           <button
             type="submit"
-            className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-lg transition-all cursor-pointer flex items-center gap-1.5"
+            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-lg transition-all cursor-pointer flex items-center gap-1.5"
           >
-            <span>إضافة الطالب للسجل ➕</span>
+            <span>حفظ وإغلاق ✓</span>
           </button>
         </div>
       </form>
