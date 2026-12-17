@@ -42,6 +42,19 @@ data class UpcomingLessonResult(
     val isFutureDay: Boolean = false
 )
 
+data class WidgetLessonState(
+    val activeLessonNumber: Int,      // 1..6 if currently inside a lesson, else 0
+    val upcomingLessonNumber: Int,    // 1..6 if before a lesson or during break, else 0
+    val highlightedLessonNumber: Int, // activeLessonNumber if ongoing, else upcomingLessonNumber during break / before school
+    val isOngoing: Boolean,
+    val isBreakNow: Boolean,
+    val isBeforeSchool: Boolean,
+    val isFinishedForDay: Boolean,
+    val remainingMinutes: Int,        // minutes left in current lesson OR minutes until next lesson
+    val activeWindow: LessonWindow?,
+    val nextWindow: LessonWindow?
+)
+
 object WidgetScheduleHelper {
 
     fun cleanSubjectName(raw: String): String {
@@ -51,6 +64,21 @@ object WidgetScheduleHelper {
         }
         if (text.contains("اجتماعيات") || text.contains("إجتماعيات") || text == "اجتماع") {
             return "اجتماعيات"
+        }
+        if (text.contains("النشاط البدني") || text.contains("نشاط بدني") || text.contains("التربية الرياضية") || text.contains("تربية رياضية") || text == "رياضية" || text == "الرياضية") {
+            return "رياضة"
+        }
+        if (text.contains("العلوم العامة") || text.contains("علوم عامة")) {
+            return "علوم"
+        }
+        if (text.contains("الفلسفة") || text.contains("فلسفة")) {
+            return "فلسفة"
+        }
+        if (text.contains("النشيد") || text.contains("نشيد") || text.contains("الموسيقى") || text.contains("موسيقى")) {
+            return "نشيد"
+        }
+        if (text.contains("القرآن") || text.contains("قرآن") || text.contains("القران")) {
+            return "قرآن"
         }
         text = text.replace("التربية ", "")
             .replace("تربية ", "")
@@ -417,6 +445,79 @@ object WidgetScheduleHelper {
     }
 
     val SCHOOL_DAYS = listOf("الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس")
+    private const val MANUAL_DAY_OVERRIDE_TIMEOUT_MS = 10 * 60 * 1000L // 10 دقائق ثم يعود آلياً لليوم الفعلي
+
+    private fun getTodayDateStamp(): String {
+        val cal = Calendar.getInstance()
+        return String.format(
+            Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
+    /**
+     * حفظ اختيار يدوي مؤقت لليوم (عند تصفح يوم آخر)، مع تسجيل التاريخ والوقت
+     * حتى يعود الودجت آلياً إلى اليوم الفعلي عند تغيّر اليوم أو انتهاء مهلة التصفح.
+     */
+    fun saveManualDaySelection(context: Context, dayIdx: Int) {
+        val clamped = dayIdx.coerceIn(0, 4)
+        val todayStamp = getTodayDateStamp()
+        val nowMs = System.currentTimeMillis()
+        val realTodayIdx = getDefaultDayIndex(context)
+
+        val prefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
+        val bossPrefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+
+        if (clamped == realTodayIdx) {
+            // إذا اختار اليوم الفعلي، نعود للوضع التلقائي الكامل
+            clearManualDaySelection(context)
+        } else {
+            prefs.edit()
+                .putInt("widget_selected_day_idx", clamped)
+                .putString("widget_manual_day_date", todayStamp)
+                .putLong("widget_manual_day_ts", nowMs)
+                .apply()
+            bossPrefs.edit()
+                .putInt("widget_selected_day_idx", clamped)
+                .putString("widget_manual_day_date", todayStamp)
+                .putLong("widget_manual_day_ts", nowMs)
+                .apply()
+        }
+    }
+
+    fun clearManualDaySelection(context: Context) {
+        context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE).edit()
+            .remove("widget_selected_day_idx")
+            .remove("widget_manual_day_date")
+            .remove("widget_manual_day_ts")
+            .apply()
+        context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE).edit()
+            .remove("widget_selected_day_idx")
+            .remove("widget_manual_day_date")
+            .remove("widget_manual_day_ts")
+            .apply()
+    }
+
+    fun isUsingManualDayOverride(context: Context): Boolean {
+        val prefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
+        val selectedIdx = prefs.getInt("widget_selected_day_idx", -1)
+        if (selectedIdx !in 0..4) return false
+
+        val savedDate = prefs.getString("widget_manual_day_date", "") ?: ""
+        val savedTs = prefs.getLong("widget_manual_day_ts", 0L)
+        val todayStamp = getTodayDateStamp()
+        val nowMs = System.currentTimeMillis()
+
+        // إذا تغيّر اليوم أو انتهت مهلة التصفح اليدوي (10 دقائق) أو كان اختياراً قديماً بلا طابع زمني -> نلغي التجاوز ونعود تلقائياً لليوم الفعلي
+        if (savedDate != todayStamp || savedTs <= 0L || (nowMs - savedTs) > MANUAL_DAY_OVERRIDE_TIMEOUT_MS) {
+            clearManualDaySelection(context)
+            return false
+        }
+        return true
+    }
 
     fun getRealCurrentDayArabic(): String {
         val calendar = Calendar.getInstance()
@@ -430,11 +531,10 @@ object WidgetScheduleHelper {
         }
     }
 
-    fun getDefaultDayIndex(): Int {
+    fun getDefaultDayIndex(context: Context? = null): Int {
         val calendar = Calendar.getInstance()
         val dayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
-        val hourOfDay = calendar.get(Calendar.HOUR_OF_DAY)
-        val minute = calendar.get(Calendar.MINUTE)
+        val nowMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
 
         return when (dayOfWeek) {
             Calendar.SUNDAY -> 0
@@ -442,19 +542,31 @@ object WidgetScheduleHelper {
             Calendar.TUESDAY -> 2
             Calendar.WEDNESDAY -> 3
             Calendar.THURSDAY -> {
-                // If past 12:45 PM on Thursday, show Sunday (0)
-                if (hourOfDay > 12 || (hourOfDay == 12 && minute >= 45)) 0 else 4
+                // نستخدم نهاية آخر حصة فعلية من توقيت المدرسة (يدعم الدوام الصباحي والمسائي)
+                val lastLessonEnd = if (context != null) {
+                    getLessonWindows(context).lastOrNull()?.endMinuteOfDay ?: (14 * 60)
+                } else {
+                    14 * 60
+                }
+                // بعد انتهاء دوام الخميس بساعة نعرض يوم الأحد القادم، وخلال الدوام نبقى على الخميس
+                if (nowMinutes > lastLessonEnd + 60) 0 else 4
             }
-            Calendar.FRIDAY, Calendar.SATURDAY -> 0 // Weekend -> show Sunday
+            Calendar.FRIDAY, Calendar.SATURDAY -> 0 // عطلة نهاية الأسبوع -> الأحد تلقائياً
             else -> 0
         }
     }
 
+    fun getEffectiveDayIndex(context: Context): Int {
+        if (isUsingManualDayOverride(context)) {
+            val prefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
+            val selectedIdx = prefs.getInt("widget_selected_day_idx", -1)
+            if (selectedIdx in 0..4) return selectedIdx
+        }
+        return getDefaultDayIndex(context)
+    }
+
     fun getEffectiveDayArabic(context: Context): String {
-        val prefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
-        val selectedIdx = prefs.getInt("widget_selected_day_idx", -1)
-        val dayIdx = if (selectedIdx in 0..4) selectedIdx else getDefaultDayIndex()
-        return SCHOOL_DAYS[dayIdx]
+        return SCHOOL_DAYS[getEffectiveDayIndex(context)]
     }
 
     data class ScheduleTimingInfo(
@@ -625,31 +737,93 @@ object WidgetScheduleHelper {
     }
 
     /**
-     * إرجاع رقم الحصة النشطة حالياً لتظليلها في الودجت:
-     * - عند بداية الدرس بالضبط ضلل الدرس في جدول الدروس.
-     * - ينتقل التظليل آلياً إلى الدرس التالي عند بداية وقت الدرس الذي يليه.
-     * - يستمر التظليل حتى نهاية وقت الدرس الأخير لنهاية الدوام المدرسي بالكامل.
+     * حساب الحالة الزمنية الموحّدة للدروس اليوم (للـ Full Widget والـ Compact Widget معاً):
+     * - أثناء وقت الدرس (start <= now < end): يبرز الدرس الجاري.
+     * - فور انتهاء الدرس (في الاستراحة): ينتقل تلقائياً إلى الدرس التالي (upcomingLessonNumber).
+     * - قبل بدء الدرس الأول: يبرز الدرس الأول كدرس قادم.
+     * - بعد نهاية آخر درس: يُعلن اكتمال الدوام.
      */
-    fun getCurrentActiveLessonNumber(context: Context): Int {
+    fun getCurrentLessonState(context: Context): WidgetLessonState {
         val calendar = Calendar.getInstance()
         val dayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
-        if (dayOfWeek == Calendar.FRIDAY || dayOfWeek == Calendar.SATURDAY) return 0
+        val windows = getLessonWindows(context)
+        if (dayOfWeek == Calendar.FRIDAY || dayOfWeek == Calendar.SATURDAY || windows.isEmpty()) {
+            return WidgetLessonState(
+                activeLessonNumber = 0,
+                upcomingLessonNumber = windows.firstOrNull()?.lessonNumber ?: 1,
+                highlightedLessonNumber = 0,
+                isOngoing = false,
+                isBreakNow = false,
+                isBeforeSchool = true,
+                isFinishedForDay = false,
+                remainingMinutes = 0,
+                activeWindow = null,
+                nextWindow = windows.firstOrNull()
+            )
+        }
 
         val nowMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
-        val windows = getLessonWindows(context)
 
-        for (w in windows) {
-            if (w.nextLessonStartMinuteOfDay != null) {
-                if (nowMinutes >= w.startMinuteOfDay && nowMinutes < w.nextLessonStartMinuteOfDay) {
-                    return w.lessonNumber
-                }
-            } else {
-                if (nowMinutes >= w.startMinuteOfDay && nowMinutes <= w.endMinuteOfDay) {
-                    return w.lessonNumber
-                }
-            }
+        // 1. هل نحن داخل وقت أحد الدروس حالياً؟ (start <= now < end)
+        val active = windows.firstOrNull { nowMinutes >= it.startMinuteOfDay && nowMinutes < it.endMinuteOfDay }
+        if (active != null) {
+            val next = windows.firstOrNull { it.lessonNumber == active.lessonNumber + 1 }
+            return WidgetLessonState(
+                activeLessonNumber = active.lessonNumber,
+                upcomingLessonNumber = next?.lessonNumber ?: 0,
+                highlightedLessonNumber = active.lessonNumber,
+                isOngoing = true,
+                isBreakNow = false,
+                isBeforeSchool = false,
+                isFinishedForDay = false,
+                remainingMinutes = (active.endMinuteOfDay - nowMinutes).coerceAtLeast(1),
+                activeWindow = active,
+                nextWindow = next
+            )
         }
-        return 0
+
+        // 2. هل هناك درس قادم اليوم (سواء قبل الدوام أو أثناء الاستراحة بين درسين)؟
+        val next = windows.firstOrNull { it.startMinuteOfDay > nowMinutes }
+        if (next != null) {
+            val prev = windows.lastOrNull { it.endMinuteOfDay <= nowMinutes }
+            val isBreak = prev != null
+            val remainingUntilStart = (next.startMinuteOfDay - nowMinutes).coerceAtLeast(1)
+            return WidgetLessonState(
+                activeLessonNumber = 0,
+                upcomingLessonNumber = next.lessonNumber,
+                highlightedLessonNumber = next.lessonNumber,
+                isOngoing = false,
+                isBreakNow = isBreak,
+                isBeforeSchool = !isBreak,
+                isFinishedForDay = false,
+                remainingMinutes = remainingUntilStart,
+                activeWindow = null,
+                nextWindow = next
+            )
+        }
+
+        // 3. انتهت كافة الدروس لهذا اليوم
+        return WidgetLessonState(
+            activeLessonNumber = 0,
+            upcomingLessonNumber = 0,
+            highlightedLessonNumber = 0,
+            isOngoing = false,
+            isBreakNow = false,
+            isBeforeSchool = false,
+            isFinishedForDay = true,
+            remainingMinutes = 0,
+            activeWindow = null,
+            nextWindow = null
+        )
+    }
+
+    /**
+     * إرجاع رقم الحصة النشطة حالياً لتظليلها في الودجت:
+     * - أثناء الدرس: يعيد رقم الدرس الجاري.
+     * - فور انتهاء الدرس (الاستراحة): ينتقل آلياً للدرس التالي.
+     */
+    fun getCurrentActiveLessonNumber(context: Context): Int {
+        return getCurrentLessonState(context).highlightedLessonNumber
     }
 
     fun getTodayTeacherLessons(context: Context): List<LessonTimeInfo> {
@@ -1032,70 +1206,46 @@ object WidgetScheduleHelper {
         )
     }
 
-    /**
-     * جدولة ذكية للتحديث التلقائي الدوري لجميع الودجات (الصغير والكبير)
-     * بفارق زمني متوسط ومستمر لمنع أي تعليق أو تجمد.
-     */
-    fun scheduleNextLessonWidgetUpdate(context: Context) {
+    private fun scheduleAlarmAt(
+        context: Context,
+        alarmManager: AlarmManager,
+        triggerTimeMs: Long,
+        requestCode: Int,
+        actionName: String
+    ) {
+        val intent = Intent(context, WidgetAutoUpdateReceiver::class.java).apply {
+            action = actionName
+            setPackage(context.packageName)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val canScheduleExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                alarmManager.canScheduleExactAlarms()
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            true
+        }
+
         try {
-            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            val windows = getLessonWindows(context)
-
-            val nowCalendar = Calendar.getInstance()
-            val dayOfWeek = nowCalendar.get(Calendar.DAY_OF_WEEK)
-            val nowMinutes = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
-
-            // حساب الفارق الزمني المتوسط المناسب (بالدقائق)
-            val intervalMinutes: Int = if (windows.isNotEmpty() && dayOfWeek in Calendar.SUNDAY..Calendar.THURSDAY) {
-                val firstLessonStart = windows.first().startMinuteOfDay
-                val lastLessonEnd = windows.last().endMinuteOfDay
-
-                val isDuringLesson = windows.any { nowMinutes in it.startMinuteOfDay until it.endMinuteOfDay }
-                val isBetweenLessons = nowMinutes in firstLessonStart..lastLessonEnd
-
-                when {
-                    isDuringLesson -> 1 // أثناء الدرس: تحديث كل دقيقة لانتظام العداد التنازلي
-                    isBetweenLessons -> 2 // بين الدروس والاستراحات: تحديث كل دقيقتين
-                    nowMinutes in (firstLessonStart - 60)..firstLessonStart -> 3 // قبل الدوام بساعة: كل 3 دقائق
-                    else -> 15 // بعد الدوام أو بالليل: كل 15 دقيقة (فارق زمني متوسط موفر للطاقة)
-                }
-            } else {
-                15 // أيام العطل وخارج الدوام: كل 15 دقيقة
-            }
-
-            val triggerTime = System.currentTimeMillis() + (intervalMinutes * 60 * 1000L)
-
-            val intent = Intent(context, WidgetAutoUpdateReceiver::class.java).apply {
-                action = WidgetAutoUpdateReceiver.ACTION_AUTO_UPDATE_WIDGETS
-            }
-            val pendingIntent = PendingIntent.getBroadcast(
-                context,
-                9999,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            val canScheduleExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                try {
-                    alarmManager.canScheduleExactAlarms()
-                } catch (_: Exception) {
-                    false
-                }
-            } else {
-                true
-            }
-
             if (canScheduleExact) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     alarmManager.setExactAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
-                        triggerTime,
+                        triggerTimeMs,
                         pendingIntent
                     )
                 } else {
                     alarmManager.setExact(
                         AlarmManager.RTC_WAKEUP,
-                        triggerTime,
+                        triggerTimeMs,
                         pendingIntent
                     )
                 }
@@ -1103,13 +1253,13 @@ object WidgetScheduleHelper {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     alarmManager.setAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
-                        triggerTime,
+                        triggerTimeMs,
                         pendingIntent
                     )
                 } else {
                     alarmManager.set(
                         AlarmManager.RTC_WAKEUP,
-                        triggerTime,
+                        triggerTimeMs,
                         pendingIntent
                     )
                 }
@@ -1120,10 +1270,127 @@ object WidgetScheduleHelper {
     }
 
     /**
-     * تحديث فوري مباشر لجميع الودجات على الشاشة الرئيسية (الودجت اليومي الصغير والودجت الكامل الكبير)
+     * جدولة ذكية ودقيقة للتحديث التلقائي لجميع الودجات (الكبير والمصغر):
+     * 1. منبه لحظي متوافق مع رأس الدقيقة أثناء الدوام لتحديث العداد التنازلي.
+     * 2. منبه مخصص عند أقرب نقطة انتقال دقيقة بين الحصص (بداية درس / نهاية درس / تحذير آخر 5 دقائق).
+     * 3. منبه منتصف الليل (00:00:05) لتغيير اليوم آلياً بمجرد دخول اليوم الجديد دون أي تدخل يدوي.
      */
-    fun updateAllWidgets(context: Context) {
+    fun scheduleNextLessonWidgetUpdate(context: Context) {
         try {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val windows = getLessonWindows(context)
+            val nowMs = System.currentTimeMillis()
+            val nowCal = Calendar.getInstance()
+            val dayOfWeek = nowCal.get(Calendar.DAY_OF_WEEK)
+            val nowMinutes = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+
+            fun todayTimeMillis(minuteOfDay: Int, secondOffset: Int = 2): Long {
+                return Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, minuteOfDay / 60)
+                    set(Calendar.MINUTE, minuteOfDay % 60)
+                    set(Calendar.SECOND, secondOffset)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+            }
+
+            // 1. منبه التحديث الدوري الدقيق (رأس الدقيقة أثناء الدوام، أو عند بداية الدوام / كل 15 دقيقة خارجه)
+            val nextTickTriggerMs: Long = if (windows.isNotEmpty() && dayOfWeek in Calendar.SUNDAY..Calendar.THURSDAY) {
+                val firstStart = windows.first().startMinuteOfDay
+                val lastEnd = windows.last().endMinuteOfDay
+
+                when {
+                    // أثناء الدوام (خلال الحصص والاستراحات): تحديث مضبوط على رأس كل دقيقة (+2 ثانية)
+                    nowMinutes in firstStart..lastEnd -> {
+                        val nextMinuteCal = Calendar.getInstance().apply {
+                            add(Calendar.MINUTE, 1)
+                            set(Calendar.SECOND, 2)
+                            set(Calendar.MILLISECOND, 0)
+                        }
+                        nextMinuteCal.timeInMillis
+                    }
+                    // قبل بدء الدوام بساعة: كل دقيقتين ومضبوط لعدم تجاوز بداية الدرس الأول
+                    nowMinutes in (firstStart - 60) until firstStart -> {
+                        val candidate = nowMs + 2 * 60 * 1000L
+                        val firstStartMs = todayTimeMillis(firstStart, 2)
+                        minOf(candidate, firstStartMs)
+                    }
+                    // قبل الدوام بأكثر من ساعة
+                    nowMinutes < firstStart - 60 -> {
+                        val wakeBeforeStart = todayTimeMillis((firstStart - 60).coerceAtLeast(0), 2)
+                        minOf(nowMs + 15 * 60 * 1000L, wakeBeforeStart)
+                    }
+                    // بعد انتهاء الدوام: كل 15 دقيقة
+                    else -> nowMs + 15 * 60 * 1000L
+                }
+            } else {
+                nowMs + 15 * 60 * 1000L
+            }
+
+            scheduleAlarmAt(
+                context = context,
+                alarmManager = alarmManager,
+                triggerTimeMs = maxOf(nextTickTriggerMs, nowMs + 15_000L),
+                requestCode = 9999,
+                actionName = WidgetAutoUpdateReceiver.ACTION_AUTO_UPDATE_WIDGETS
+            )
+
+            // 2. منبه مخصص لأقرب انتقال فعلي بين الحصص (بداية درس / نهاية درس / تحذير آخر 5 دقائق)
+            if (windows.isNotEmpty() && dayOfWeek in Calendar.SUNDAY..Calendar.THURSDAY) {
+                val boundaryMinutes = mutableListOf<Int>()
+                for (w in windows) {
+                    boundaryMinutes.add(w.startMinuteOfDay)
+                    if (w.endMinuteOfDay - 5 > w.startMinuteOfDay) {
+                        boundaryMinutes.add(w.endMinuteOfDay - 5)
+                    }
+                    boundaryMinutes.add(w.endMinuteOfDay)
+                }
+                val nextBoundaryMs = boundaryMinutes
+                    .distinct()
+                    .sorted()
+                    .map { todayTimeMillis(it, 1) }
+                    .firstOrNull { it > nowMs + 3_000L }
+
+                if (nextBoundaryMs != null) {
+                    scheduleAlarmAt(
+                        context = context,
+                        alarmManager = alarmManager,
+                        triggerTimeMs = nextBoundaryMs,
+                        requestCode = 9998,
+                        actionName = WidgetAutoUpdateReceiver.ACTION_LESSON_BOUNDARY
+                    )
+                }
+            }
+
+            // 3. منبه منتصف الليل (00:00:05) لتبديل اليوم آلياً عند دخول يوم جديد
+            val midnightCal = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 5)
+                set(Calendar.MILLISECOND, 0)
+            }
+            scheduleAlarmAt(
+                context = context,
+                alarmManager = alarmManager,
+                triggerTimeMs = midnightCal.timeInMillis,
+                requestCode = 9997,
+                actionName = WidgetAutoUpdateReceiver.ACTION_MIDNIGHT_DAY_ROLLOVER
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    /**
+     * تحديث فوري مباشر لجميع الودجات على الشاشة الرئيسية (الودجت اليومي الصغير والودجت الكامل الكبير)
+     * دون إرسال إذاعات متداخلة مكررة.
+     */
+    fun updateAllWidgets(context: Context, resetDayToToday: Boolean = false) {
+        try {
+            if (resetDayToToday) {
+                clearManualDaySelection(context)
+            }
+
             // مسح الكاش لإعادة قراءة شعب الأستاذ المحدثة فوراً
             context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
                 .edit().remove("cached_teacher_enrolled_classes").apply()
@@ -1147,24 +1414,13 @@ object WidgetScheduleHelper {
             val fullComponent = android.content.ComponentName(context, FullScheduleWidgetProvider::class.java)
             val fullIds = appWidgetManager.getAppWidgetIds(fullComponent)
             if (fullIds.isNotEmpty()) {
-                appWidgetManager.notifyAppWidgetViewDataChanged(fullIds, com.school.system.R.id.widget_list_view)
                 for (appWidgetId in fullIds) {
                     FullScheduleWidgetProvider.updateAppWidget(context, appWidgetManager, appWidgetId)
                 }
+                appWidgetManager.notifyAppWidgetViewDataChanged(fullIds, com.school.system.R.id.widget_list_view)
             }
 
-            // 3. إرسال إذاعات تنشيط إضافية للتأكيد
-            val intentDaily = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
-                action = DailyScheduleWidgetProvider.ACTION_REFRESH_WIDGET
-            }
-            context.sendBroadcast(intentDaily)
-
-            val intentFull = Intent(context, FullScheduleWidgetProvider::class.java).apply {
-                action = FullScheduleWidgetProvider.ACTION_REFRESH_WIDGET
-            }
-            context.sendBroadcast(intentFull)
-
-            // 4. تأمين جدولة التحديث القادم
+            // 3. تأمين جدولة التحديث القادم
             scheduleNextLessonWidgetUpdate(context)
         } catch (e: Exception) {
             e.printStackTrace()

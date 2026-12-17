@@ -47,6 +47,7 @@ class GradeViewModel @Inject constructor(
     private val secureKeyStorage: SecureKeyStorage,
     private val gradesRepository: GradesRepository,
     private val syncRepository: SyncRepository,
+    private val geminiService: GeminiAssistantService,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
 ) : ViewModel() {
 
@@ -224,7 +225,6 @@ class GradeViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 // 1. Try Gemini Vision AI for Arabic handwritten or printed paper
-                val geminiService = GeminiAssistantService(configDao)
                 val visionText = geminiService.extractArabicNamesFromImage(bitmap)
                 var names = ImageTextExtractor.parseStudentNamesFromRawText(visionText)
 

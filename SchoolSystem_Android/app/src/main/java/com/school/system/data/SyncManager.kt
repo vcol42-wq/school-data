@@ -137,20 +137,8 @@ class SyncManager @Inject constructor(
     }
 
     private fun getApi(baseUrl: String): DiyalaSchoolApi {
-        var formattedUrl = baseUrl.trim()
-        if (!formattedUrl.startsWith("http")) {
-            formattedUrl = "https://$formattedUrl"
-        }
-        val url = if (formattedUrl.endsWith("/")) formattedUrl else "$formattedUrl/"
-        
-        val client = OkHttpClient.Builder()
-            .build()
-
-        return Retrofit.Builder()
-            .baseUrl(url)
-            .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
+        return com.school.system.data.network.SharedHttpClient
+            .getRetrofit(baseUrl)
             .create(DiyalaSchoolApi::class.java)
     }
 

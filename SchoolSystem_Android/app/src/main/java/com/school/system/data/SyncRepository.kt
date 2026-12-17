@@ -547,6 +547,16 @@ class SyncRepository @Inject constructor(
     @Volatile
     private var cachedStudentsTimestampMs: Long = 0L
 
+    /**
+     * Releases transient in-memory student roster caches under memory pressure
+     * or when the UI moves to background (Google Play P90 memory compliance).
+     */
+    fun clearMemoryCache() {
+        cachedStudentsSchoolId = ""
+        cachedStudentsList = emptyList()
+        cachedStudentsTimestampMs = 0L
+    }
+
     fun resolveCloudStudentFullName(dto: SupabaseStudentDto): String {
         val storedFull = (dto.full_name ?: "").trim()
         val partsFull = listOfNotNull(
@@ -664,20 +674,8 @@ class SyncRepository @Inject constructor(
     }
 
     fun getApi(url: String): SupabaseApi {
-        var formattedUrl = url.trim()
-        if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
-            formattedUrl = "https://$formattedUrl"
-        }
-        val baseUrl = if (formattedUrl.endsWith("/")) formattedUrl else "$formattedUrl/"
-
-        val client = OkHttpClient.Builder()
-            .build()
-
-        return Retrofit.Builder()
-            .baseUrl(baseUrl)
-            .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
+        return com.school.system.data.network.SharedHttpClient
+            .getRetrofit(url)
             .create(SupabaseApi::class.java)
     }
 
@@ -3017,16 +3015,12 @@ class SyncRepository @Inject constructor(
 
             val isLocal = url.contains("localhost") || url.contains("192.168.") || !url.contains("supabase")
             val scheduleJson = if (isLocal) {
-                val retrofitLocal = retrofit2.Retrofit.Builder()
-                    .baseUrl(if (url.endsWith("/")) url else "$url/")
-                    .client(okhttp3.OkHttpClient())
-                    .addConverterFactory(retrofit2.converter.gson.GsonConverterFactory.create())
-                    .build()
-                val apiLocal = retrofitLocal.create(DiyalaSchoolApi::class.java)
+                val apiLocal = com.school.system.data.network.SharedHttpClient
+                    .getRetrofit(url)
+                    .create(DiyalaSchoolApi::class.java)
                 val resp = apiLocal.downloadSchedule(cleanSchoolId)
                 if (resp.isSuccessful && resp.body() != null) {
-                    val gson = com.google.gson.Gson()
-                    gson.toJson(resp.body()!!.schedule)
+                    com.school.system.data.network.SharedHttpClient.gson.toJson(resp.body()!!.schedule)
                 } else {
                     null
                 }
@@ -3035,7 +3029,7 @@ class SyncRepository @Inject constructor(
                 val resp = api.getSchedules(apiKey, authHeader, cleanSchoolId, idFilter = "eq.$cleanSchoolId")
                 if (resp.isSuccessful && !resp.body().isNullOrEmpty()) {
                     val matched = resp.body()!!.first()
-                    val gson = com.google.gson.Gson()
+                    val gson = com.school.system.data.network.SharedHttpClient.gson
                     gson.toJson(matched.schedule_map)
                 } else {
                     null
@@ -3581,7 +3575,7 @@ class SyncRepository @Inject constructor(
 
             val bitmap = com.school.system.utils.QrCodeGenerator.generateQrBitmap(
                 content = payloadJson,
-                size = 512,
+                size = 384,
                 darkColor = android.graphics.Color.parseColor("#1E1B4B")
             )
 

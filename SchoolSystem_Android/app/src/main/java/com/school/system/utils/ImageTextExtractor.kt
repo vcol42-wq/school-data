@@ -10,8 +10,23 @@ import kotlin.coroutines.resume
 object ImageTextExtractor {
 
     suspend fun extractTextFromBitmap(bitmap: Bitmap): String = suspendCancellableCoroutine { continuation ->
+        val recognizer = try {
+            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            if (continuation.isActive) {
+                continuation.resume("")
+            }
+            return@suspendCancellableCoroutine
+        }
+
+        continuation.invokeOnCancellation {
+            try {
+                recognizer.close()
+            } catch (_: Exception) {}
+        }
+
         try {
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             val image = InputImage.fromBitmap(bitmap, 0)
 
             recognizer.process(image)
@@ -26,8 +41,16 @@ object ImageTextExtractor {
                         continuation.resume("")
                     }
                 }
+                .addOnCompleteListener {
+                    try {
+                        recognizer.close()
+                    } catch (_: Exception) {}
+                }
         } catch (e: Exception) {
             e.printStackTrace()
+            try {
+                recognizer.close()
+            } catch (_: Exception) {}
             if (continuation.isActive) {
                 continuation.resume("")
             }

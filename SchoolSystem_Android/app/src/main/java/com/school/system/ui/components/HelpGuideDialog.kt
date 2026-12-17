@@ -162,7 +162,7 @@ fun HelpGuideDialog(
                         icon = Icons.Default.Category,
                         iconTint = Color(0xFF059669),
                         title = "3. أنواع المواد والتقييمات",
-                        badge = "معايير وزارية",
+                        badge = "معايير تنظيمية",
                         badgeColor = Color(0xFFECFDF5),
                         badgeTextColor = Color(0xFF047857)
                     ) {
@@ -180,13 +180,13 @@ fun HelpGuideDialog(
                     HelpGuideCard(
                         icon = Icons.Default.Print,
                         iconTint = Color(0xFF7C3AED),
-                        title = "4. الطباعة والمشاركة الرسمية (A4 & PDF)",
-                        badge = "تقارير معتمدة",
+                        title = "4. الطباعة والمشاركة (A4 & PDF)",
+                        badge = "تقارير منظمة",
                         badgeColor = Color(0xFFF5F3FF),
                         badgeTextColor = Color(0xFF6D28D9)
                     ) {
                         Text(
-                            text = "• يمكنك طباعة أي سجل (سجل اليومي، سجل المدرس، سجل الإدارة، سجل الغيابات) مباشرة عبر الطابعات المتصلة بتنسيق ورقي A4 رسمي.\n" +
+                            text = "• يمكنك طباعة أي سجل (سجل اليومي، سجل المدرس، سجل الإدارة، سجل الغيابات) مباشرة عبر الطابعات المتصلة بتنسيق ورقي A4.\n" +
                                     "• كما يمكنك تصدير ومشاركة السجل كملف PDF عالي الجودة أو ملف رقمي لمشاركته مع إدارة المدرسة أو اللجنة الامتحانية عبر تطبيقات التواصل.",
                             fontSize = 12.sp,
                             color = Color(0xFF334155),
@@ -224,7 +224,7 @@ fun HelpGuideDialog(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "يسعدنا دائماً استقبال استفساراتكم ومقترحاتكم أو طلب تفعيل النسخة المكتبية للحاسوب عبر قنواتنا الرسمية المعتمدة:",
+                                text = "يسعدنا دائماً استقبال استفساراتكم ومقترحاتكم عبر قنوات الدعم والتواصل الخاصة بالتطبيق:",
                                 fontSize = 12.sp,
                                 color = Color(0xFF334155),
                                 lineHeight = 18.sp

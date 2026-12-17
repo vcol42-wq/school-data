@@ -871,6 +871,11 @@ fun StudentSettingsScreen(
                         color = currentTheme.textSecondaryColor.copy(alpha = 0.7f),
                         fontSize = 10.sp
                     )
+                    Text(
+                        text = "تطبيق تعليمي مستقل — غير تابع لأي جهة حكومية أو رسمية",
+                        color = currentTheme.textSecondaryColor.copy(alpha = 0.6f),
+                        fontSize = 9.5.sp
+                    )
                 }
             }
         }

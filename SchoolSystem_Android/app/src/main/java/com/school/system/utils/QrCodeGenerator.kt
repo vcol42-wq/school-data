@@ -20,7 +20,7 @@ object QrCodeGenerator {
      */
     fun generateQrBitmap(
         content: String,
-        size: Int = 512,
+        size: Int = 384,
         darkColor: Int = Color.BLACK,
         lightColor: Int = Color.WHITE
     ): Bitmap? {
@@ -51,7 +51,8 @@ object QrCodeGenerator {
                 }
             }
 
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            // Use RGB_565 (2 bytes/pixel) instead of ARGB_8888 (4 bytes/pixel) to halve QR bitmap RAM
+            Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565).apply {
                 setPixels(pixels, 0, width, 0, 0, width, height)
             }
         } catch (e: Exception) {

@@ -22,19 +22,8 @@ class AuthRepository @Inject constructor(
     
     private fun getApiService(providedUrl: String? = null): JoinApiService {
         val currentUrl = providedUrl?.ifEmpty { null } ?: SyncRepository.DEFAULT_SUPABASE_URL
-        var formattedUrl = currentUrl.trim()
-        if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
-            formattedUrl = "https://$formattedUrl"
-        }
-        val baseUrl = if (formattedUrl.endsWith("/")) formattedUrl else "$formattedUrl/"
-
-        val client = OkHttpClient.Builder().build()
-
-        return Retrofit.Builder()
-            .baseUrl(baseUrl)
-            .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
+        return com.school.system.data.network.SharedHttpClient
+            .getRetrofit(currentUrl)
             .create(JoinApiService::class.java)
     }
 

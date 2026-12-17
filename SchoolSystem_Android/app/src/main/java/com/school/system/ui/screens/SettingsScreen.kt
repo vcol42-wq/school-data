@@ -114,10 +114,6 @@ class SettingsViewModel @Inject constructor(
             if (!formattedUrl.startsWith("http")) formattedUrl = "https://$formattedUrl"
             val testUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}rest/v1/schools?id=eq.$schoolId" else "$formattedUrl/rest/v1/schools?id=eq.$schoolId"
             
-            val client = okhttp3.OkHttpClient.Builder()
-                .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
-                .build()
-            
             val request = okhttp3.Request.Builder()
                 .url(testUrl)
                 .addHeader("apikey", key)
@@ -125,15 +121,18 @@ class SettingsViewModel @Inject constructor(
                 .addHeader("x-school-id", schoolId)
                 .build()
             
-            val response = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val isReachable = withContext(kotlinx.coroutines.Dispatchers.IO) {
                 try {
-                    client.newCall(request).execute()
+                    com.school.system.data.network.SharedHttpClient.client
+                        .newCall(request)
+                        .execute()
+                        .use { true }
                 } catch (e: Exception) {
-                    null
+                    false
                 }
             }
             
-            if (response == null) {
+            if (!isReachable) {
                 _connectionStatus.value = "غير متصل"
                 return
             }
@@ -1886,13 +1885,13 @@ fun SettingsScreen(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "قنوات التواصل والدعم الفني الرسمي 💬",
+                                text = "قنوات التواصل والدعم الفني 💬",
                                 fontWeight = FontWeight.Black,
                                 fontSize = 14.sp,
                                 color = currentTheme.textPrimaryColor
                             )
                             Text(
-                                text = "الدعم المباشر ومتابعة تحديثات المنظومة المعتمدة",
+                                text = "الدعم المباشر ومتابعة تحديثات التطبيق",
                                 fontSize = 11.sp,
                                 color = currentTheme.textSecondaryColor
                             )
@@ -1975,8 +1974,8 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "نظام متوافق مع لوائح وضوابط وزارة التربية العراقية 🇮🇶",
-                        color = Color(0xFFCBD5E1),
+                        text = "تطبيق تعليمي مستقل (The Principal) — غير تابع لأي جهة حكومية أو رسمية",
+                        color = Color(0xFF94A3B8),
                         fontSize = 10.sp
                     )
                 }

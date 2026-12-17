@@ -76,7 +76,7 @@ fun PrincipalOnboardingScreen(
         try {
             val sendIntent = Intent().apply {
                 action = Intent.ACTION_SEND
-                putExtra(Intent.EXTRA_TEXT, "رابط تنزيل برنامج الإدارة المدرسية The Principal من متجر مايكروسوفت الرسمي (Microsoft Store):\n$desktopDownloadUrl\n\nتطبيق معتمد وموثق رسمياً لويندوز 10 و 11.")
+                putExtra(Intent.EXTRA_TEXT, "رابط تنزيل تطبيق الإدارة المدرسية The Principal من متجر مايكروسوفت (Microsoft Store):\n$desktopDownloadUrl\n\nتطبيق سطح مكتب لويندوز 10 و 11.")
                 type = "text/plain"
             }
             val shareIntent = Intent.createChooser(sendIntent, "مشاركة رابط منظومة مايكروسوفت")
@@ -308,7 +308,7 @@ fun PrincipalOnboardingScreen(
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "منظومة الحاسوب الرسمية (PC) 💻",
+                                text = "تطبيق سطح المكتب (PC) 💻",
                                 color = Color.White,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Black
@@ -326,7 +326,7 @@ fun PrincipalOnboardingScreen(
                                 shape = RoundedCornerShape(4.dp)
                             ) {
                                 Text(
-                                    text = "معتمد رسمياً ✓",
+                                    text = "متوفر على Microsoft Store ✓",
                                     color = Color(0xFF34D399),
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
@@ -339,7 +339,7 @@ fun PrincipalOnboardingScreen(
                     Spacer(Modifier.height(8.dp))
 
                     Text(
-                        text = "برنامج إدارة المدرسة المعتمد على ويندوز 10 و 11: استيراد وتصدير إكسل الوزاري، طباعة الشيت الإلكتروني، والتوليد الذكي للجدول المدرسي بمزامنة سحابية فورية.",
+                        text = "تطبيق سطح المكتب لإدارة المدرسة على ويندوز 10 و 11: استيراد وتصدير ملفات إكسل، طباعة السجلات الإلكترونية، والتوليد الذكي للجدول المدرسي بمزامنة سحابية فورية.",
                         color = Color(0xFFCBD5E1),
                         fontSize = 11.sp,
                         lineHeight = 16.sp

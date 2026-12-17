@@ -7,9 +7,9 @@ object AppVersionHelper {
     fun getVersionName(context: Context): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "8.4.6"
+            pInfo.versionName ?: "8.4.7"
         } catch (_: Exception) {
-            "8.4.6"
+            "8.4.7"
         }
     }
 
@@ -18,7 +18,7 @@ object AppVersionHelper {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             PackageInfoCompat.getLongVersionCode(pInfo)
         } catch (_: Exception) {
-            35L
+            36L
         }
     }
 

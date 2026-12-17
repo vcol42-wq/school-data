@@ -16,13 +16,8 @@ class GeminiAssistantService @Inject constructor(
     private val configDao: ConfigDao
 ) {
     private val geminiApi: GeminiApi by lazy {
-        val client = OkHttpClient.Builder().build()
-
-        Retrofit.Builder()
-            .baseUrl("https://generativelanguage.googleapis.com/")
-            .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
+        SharedHttpClient
+            .getRetrofit("https://generativelanguage.googleapis.com/")
             .create(GeminiApi::class.java)
     }
 
@@ -35,9 +30,21 @@ class GeminiAssistantService @Inject constructor(
     suspend fun extractArabicNamesFromImage(bitmap: Bitmap): String {
         val apiKey = getEffectiveApiKey()
         if (apiKey.isBlank()) return ""
+        var scaledBitmap: Bitmap? = null
         return try {
+            val maxDim = 1600
+            val uploadBitmap = if (bitmap.width > maxDim || bitmap.height > maxDim) {
+                val ratio = minOf(maxDim.toFloat() / bitmap.width, maxDim.toFloat() / bitmap.height)
+                val targetW = (bitmap.width * ratio).toInt().coerceAtLeast(1)
+                val targetH = (bitmap.height * ratio).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(bitmap, targetW, targetH, true).also {
+                    if (it !== bitmap) scaledBitmap = it
+                }
+            } else {
+                bitmap
+            }
             val byteArrayOutputStream = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, byteArrayOutputStream)
+            uploadBitmap.compress(Bitmap.CompressFormat.JPEG, 82, byteArrayOutputStream)
             val base64Image = Base64.encodeToString(byteArrayOutputStream.toByteArray(), Base64.NO_WRAP)
 
             val prompt = "اقرأ أسماء الطلاب المكتوبة باللغة العربية بوضوح في هذه الصورة المرفقة (سواء كانت ورقة مطبوعة أو بخط اليد). اكتب كل اسم طالب رباعي أو ثلاثي في سطر مستقل فقط بدون أرقام تسلسلية وبدون كلمات إضافية."
@@ -62,6 +69,10 @@ class GeminiAssistantService @Inject constructor(
         } catch (e: Exception) {
             e.printStackTrace()
             ""
+        } finally {
+            try {
+                scaledBitmap?.let { if (!it.isRecycled) it.recycle() }
+            } catch (_: Exception) {}
         }
     }
 

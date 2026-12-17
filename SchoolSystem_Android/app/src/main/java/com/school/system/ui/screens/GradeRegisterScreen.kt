@@ -632,7 +632,7 @@ fun GradeRegisterScreen(
                                 ) {
                                     Icon(
                                         Icons.Default.Print,
-                                        contentDescription = "طباعة السجل الرسمي A4",
+                                        contentDescription = "طباعة السجل A4",
                                         tint = Color(0xFF2563EB),
                                         modifier = Modifier.size(19.dp)
                                     )
@@ -1070,7 +1070,7 @@ fun GradeRegisterScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = "مشاركة السجل كملف PDF رسمي (مع صفحة الغلاف) 📄",
+                                        text = "مشاركة السجل كملف PDF (مع صفحة الغلاف) 📄",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
                                         color = Color(0xFF065F46)
@@ -1193,7 +1193,7 @@ fun GradeRegisterScreen(
                                         color = Color(0xFF0369A1)
                                     )
                                     Text(
-                                        text = "تغيير اسم المدرسة التي تظهر في ترويسة السجلات والـ PDF رسمياً",
+                                        text = "تغيير اسم المدرسة والترويسة الظاهرة في السجلات وملفات PDF",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1230,7 +1230,7 @@ fun GradeRegisterScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            "اسم المدرسة والمديرية والمدير المدخلين هنا سيظهران في الترويسة والتواقيع الرسمية للطباعة والمشاركة PDF:",
+                            "اسم المدرسة والترويسة والمدير المدخلين هنا سيظهران في ترويسة وتواقيع الطباعة ومشاركة PDF:",
                             fontSize = 11.5.sp,
                             color = currentTheme.textSecondaryColor,
                             lineHeight = 16.sp
@@ -1262,7 +1262,7 @@ fun GradeRegisterScreen(
                         OutlinedTextField(
                             value = editSchoolNameInput,
                             onValueChange = { editSchoolNameInput = it },
-                            label = { Text("اسم المدرسة الرسمي 🏫") },
+                            label = { Text("اسم المدرسة 🏫") },
                             placeholder = { Text("اتركه فارغاً إذا لم ترغب بظهوره") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -1271,8 +1271,8 @@ fun GradeRegisterScreen(
                         OutlinedTextField(
                             value = editDirectorateInput,
                             onValueChange = { editDirectorateInput = it },
-                            label = { Text("المديرية العامة للتربية 🏛️") },
-                            placeholder = { Text("مثال: المديرية العامة لتربية ديالى") },
+                            label = { Text("الجهة التعليمية / القسم (اختياري) 🏛️") },
+                            placeholder = { Text("اتركه فارغاً إذا لم ترغب بظهوره") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp)
@@ -1281,7 +1281,7 @@ fun GradeRegisterScreen(
                             value = editManagerNameInput,
                             onValueChange = { editManagerNameInput = it },
                             label = { Text("اسم مدير المدرسة 👨‍🏫") },
-                            placeholder = { Text("اسم المدير للتوقيع الرسمي") },
+                            placeholder = { Text("اسم مدير المدرسة للتوقيع") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp)
@@ -2500,11 +2500,21 @@ fun printRegister(
 
             val webView = WebView(activity)
             webView.settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
+                javaScriptEnabled = false
+                domStorageEnabled = false
                 loadWithOverviewMode = true
                 useWideViewPort = true
                 builtInZoomControls = false
+            }
+
+            fun cleanupWebView() {
+                try {
+                    webView.stopLoading()
+                    webView.loadUrl("about:blank")
+                    webView.clearHistory()
+                    webView.removeAllViews()
+                    webView.destroy()
+                } catch (_: Exception) {}
             }
 
             val tabName = when (tabIndex) {
@@ -2524,19 +2534,48 @@ fun printRegister(
                     if (printed) return
                     printed = true
                     try {
-                        val printAdapter = webView.createPrintDocumentAdapter(jobName)
+                        val delegate = webView.createPrintDocumentAdapter(jobName)
+                        val lifecycleAwareAdapter = object : android.print.PrintDocumentAdapter() {
+                            override fun onStart() = delegate.onStart()
+                            override fun onLayout(
+                                oldAttributes: PrintAttributes?,
+                                newAttributes: PrintAttributes?,
+                                cancellationSignal: android.os.CancellationSignal?,
+                                callback: LayoutResultCallback?,
+                                extras: android.os.Bundle?
+                            ) = delegate.onLayout(oldAttributes, newAttributes, cancellationSignal, callback, extras)
+
+                            override fun onWrite(
+                                pages: Array<out android.print.PageRange>?,
+                                destination: android.os.ParcelFileDescriptor?,
+                                cancellationSignal: android.os.CancellationSignal?,
+                                callback: WriteResultCallback?
+                            ) = delegate.onWrite(pages, destination, cancellationSignal, callback)
+
+                            override fun onFinish() {
+                                try {
+                                    delegate.onFinish()
+                                } finally {
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                        cleanupWebView()
+                                    }
+                                }
+                            }
+                        }
                         val printAttributes = PrintAttributes.Builder()
                             .setMediaSize(if (tabIndex == 0 || tabIndex == 1) PrintAttributes.MediaSize.ISO_A4.asLandscape() else PrintAttributes.MediaSize.ISO_A4.asPortrait())
                             .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                             .build()
-                        printManager.print(jobName, printAdapter, printAttributes)
+                        printManager.print(jobName, lifecycleAwareAdapter, printAttributes)
                     } catch (e: Exception) {
                         e.printStackTrace()
+                        cleanupWebView()
                         Toast.makeText(activity, "خطأ أثناء إرسال أمر الطباعة: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
                     }
                 }
 
                 override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
+                    cleanupWebView()
                     Toast.makeText(activity, "خطأ في تهيئة صفحة الطباعة", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -2607,11 +2646,28 @@ fun exportAndSharePdfWithNativePdf(
 
             val webView = WebView(activity)
             webView.settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
+                javaScriptEnabled = false
+                domStorageEnabled = false
                 loadWithOverviewMode = true
                 useWideViewPort = true
                 builtInZoomControls = false
+            }
+
+            // Clean up old temporary PDF files (>10 min) so cache does not grow unbounded
+            try {
+                val cutoff = System.currentTimeMillis() - 10 * 60 * 1000L
+                activity.cacheDir.listFiles { f -> f.isFile && f.name.endsWith(".pdf") && f.lastModified() < cutoff }
+                    ?.forEach { it.delete() }
+            } catch (_: Exception) {}
+
+            fun cleanupPdfWebView() {
+                try {
+                    webView.stopLoading()
+                    webView.loadUrl("about:blank")
+                    webView.clearHistory()
+                    webView.removeAllViews()
+                    webView.destroy()
+                } catch (_: Exception) {}
             }
 
             val html = generateGradesHtml(
@@ -2625,6 +2681,7 @@ fun exportAndSharePdfWithNativePdf(
             fun finishProcess(pdfFile: File?) {
                 if (isHandled) return
                 isHandled = true
+                cleanupPdfWebView()
                 if (pdfFile != null && pdfFile.exists() && pdfFile.length() > 0L) {
                     shareFile(activity, pdfFile, subject, grade, section)
                 } else {
@@ -2639,7 +2696,7 @@ fun exportAndSharePdfWithNativePdf(
                         val printAdapter = webView.createPrintDocumentAdapter(jobName)
                         val printAttributes = PrintAttributes.Builder()
                             .setMediaSize(if (tabIndex == 0 || tabIndex == 1) PrintAttributes.MediaSize.ISO_A4.asLandscape() else PrintAttributes.MediaSize.ISO_A4.asPortrait())
-                            .setResolution(PrintAttributes.Resolution("pdf", "pdf", 600, 600))
+                            .setResolution(PrintAttributes.Resolution("pdf", "pdf", 300, 300))
                             .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                             .build()
 
@@ -2653,6 +2710,7 @@ fun exportAndSharePdfWithNativePdf(
                             override fun onFailure(error: String?) {
                                 if (!isHandled) {
                                     isHandled = true
+                                    cleanupPdfWebView()
                                     Toast.makeText(activity, "فشل حفظ ملف PDF: $error", Toast.LENGTH_SHORT).show()
                                 }
                             }
@@ -2661,6 +2719,7 @@ fun exportAndSharePdfWithNativePdf(
                         e.printStackTrace()
                         if (!isHandled) {
                             isHandled = true
+                            cleanupPdfWebView()
                             val msg = e.localizedMessage ?: e.javaClass.simpleName
                             Toast.makeText(activity, "خطأ أثناء إنشاء ملف PDF: $msg", Toast.LENGTH_SHORT).show()
                         }
@@ -2670,6 +2729,7 @@ fun exportAndSharePdfWithNativePdf(
                 override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
                     if (!isHandled) {
                         isHandled = true
+                        cleanupPdfWebView()
                         Toast.makeText(activity, "خطأ في تهيئة صفحة PDF للمشاركة", Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -2677,10 +2737,11 @@ fun exportAndSharePdfWithNativePdf(
 
             webView.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null)
 
-            // مهلة أمان قصوى لحماية العملية
+            // مهلة أمان قصوى لحماية العملية وتحرير الـ WebView
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 if (!isHandled) {
                     isHandled = true
+                    cleanupPdfWebView()
                     Toast.makeText(activity, "استغرقت عملية إعداد PDF وقتاً أطول من المتوقع", Toast.LENGTH_SHORT).show()
                 }
             }, 10000)
@@ -2705,8 +2766,8 @@ fun shareFile(context: Context, pdfFile: File, subject: String, grade: String, s
         val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "application/pdf"
             putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            putExtra(android.content.Intent.EXTRA_SUBJECT, "سجل الدرجات الرسمي - $subject - $grade ($section)")
-            putExtra(android.content.Intent.EXTRA_TEXT, "سجل درجات وأسماء شعبة $grade ($section) - مادة $subject بصيغة PDF الرسمية.")
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "سجل الدرجات - $subject - $grade ($section)")
+            putExtra(android.content.Intent.EXTRA_TEXT, "سجل درجات وأسماء شعبة $grade ($section) - مادة $subject بصيغة PDF.")
             addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = android.content.Intent.createChooser(shareIntent, "مشاركة سجل الدرجات (PDF) عبر:").apply {
@@ -3523,9 +3584,8 @@ fun generateGradesHtml(
                         <div class="corner c-bl">❖</div>
 
                         <div class="header-box">
-                            <h1 class="country-title">جمهورية العراق</h1>
-                            <h2 class="ministry-title">وزارة التربية • ${directorate}</h2>
-                            ${if (schoolName.isNotBlank()) """<h3 class="school-title">${schoolName}</h3>""" else """<h3 class="school-title" style="visibility: hidden;">&nbsp;</h3>"""}
+                            <h1 class="country-title">${if (schoolName.isNotBlank()) schoolName else "سجل المتابعة المدرسية"}</h1>
+                            ${if (directorate.isNotBlank() && directorate != "المديرية العامة للتربية") """<h2 class="ministry-title">${directorate}</h2>""" else ""}
                         </div>
 
                         <div class="ornate-line">
@@ -3639,7 +3699,7 @@ fun generateGradesHtml(
                     </div>
                     <div>
                         <span>إدارة المدرسة${if (cleanManagerName.isNotBlank()) ": $cleanManagerName" else ""}</span><br><br>
-                        <span>الختم والتوقيع الرسمي: .......................................</span>
+                        <span>توقيع إدارة المدرسة: .......................................</span>
                     </div>
                 </div>
             </div>

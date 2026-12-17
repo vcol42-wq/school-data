@@ -5,18 +5,20 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/widget_outline_bg"
-    android:padding="10dp">
+    android:padding="7dp">
 
     <!-- Header Bar with 5 Weekday Selector Boxes (الأحد -> الخميس) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="34dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginBottom="6dp"
-        android:background="@drawable/widget_header_bg"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/widget_full_header_glass_bg"
         android:paddingStart="4dp"
-        android:paddingEnd="4dp">
+        android:paddingEnd="4dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp">
 
         <!-- 5 Weekday Selector Buttons -->
         <LinearLayout
@@ -30,12 +32,20 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:layout_marginEnd="2dp"
-                android:background="@drawable/widget_item_bg"
+                android:layout_marginEnd="3dp"
+                android:background="@drawable/widget_day_unselected_bg"
                 android:gravity="center"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
+                android:maxLines="1"
+                android:includeFontPadding="false"
+                android:hyphenationFrequency="none"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="7sp"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeStepGranularity="0.5sp"
                 android:text="الأحد"
-                android:textColor="#FFFFFF"
-                android:textSize="10.5sp"
+                android:textColor="#F8FAFC"
                 android:textStyle="bold" />
 
             <TextView
@@ -43,12 +53,20 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:layout_marginEnd="2dp"
-                android:background="@drawable/widget_item_bg"
+                android:layout_marginEnd="3dp"
+                android:background="@drawable/widget_day_unselected_bg"
                 android:gravity="center"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
+                android:maxLines="1"
+                android:includeFontPadding="false"
+                android:hyphenationFrequency="none"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="7sp"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeStepGranularity="0.5sp"
                 android:text="الإثنين"
-                android:textColor="#FFFFFF"
-                android:textSize="10.5sp"
+                android:textColor="#F8FAFC"
                 android:textStyle="bold" />
 
             <TextView
@@ -56,12 +74,20 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:layout_marginEnd="2dp"
-                android:background="@drawable/widget_item_bg"
+                android:layout_marginEnd="3dp"
+                android:background="@drawable/widget_day_unselected_bg"
                 android:gravity="center"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
+                android:maxLines="1"
+                android:includeFontPadding="false"
+                android:hyphenationFrequency="none"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="7sp"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeStepGranularity="0.5sp"
                 android:text="الثلاثاء"
-                android:textColor="#FFFFFF"
-                android:textSize="10.5sp"
+                android:textColor="#F8FAFC"
                 android:textStyle="bold" />
 
             <TextView
@@ -69,12 +95,20 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:layout_marginEnd="2dp"
-                android:background="@drawable/widget_item_bg"
+                android:layout_marginEnd="3dp"
+                android:background="@drawable/widget_day_unselected_bg"
                 android:gravity="center"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
+                android:maxLines="1"
+                android:includeFontPadding="false"
+                android:hyphenationFrequency="none"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="7sp"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeStepGranularity="0.5sp"
                 android:text="الأربعاء"
-                android:textColor="#FFFFFF"
-                android:textSize="10.5sp"
+                android:textColor="#F8FAFC"
                 android:textStyle="bold" />
 
             <TextView
@@ -82,42 +116,84 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:background="@drawable/widget_item_bg"
+                android:background="@drawable/widget_day_unselected_bg"
                 android:gravity="center"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
+                android:maxLines="1"
+                android:includeFontPadding="false"
+                android:hyphenationFrequency="none"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="7sp"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeStepGranularity="0.5sp"
                 android:text="الخميس"
-                android:textColor="#FFFFFF"
-                android:textSize="10.5sp"
+                android:textColor="#F8FAFC"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <ImageView
             android:id="@+id/widget_btn_refresh"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="27dp"
+            android:layout_height="27dp"
             android:layout_marginStart="4dp"
             android:src="@drawable/ic_widget_refresh"
             android:padding="4dp"
             android:background="@drawable/widget_nav_btn_bg"
-            android:contentDescription="تحديث" />
+            android:contentDescription="تحديث والعودة لليوم" />
     </LinearLayout>
+
+    <!-- Live Auto-Status Banner (Lesson Progress / Break / Next Lesson / Auto Day) -->
+    <TextView
+        android:id="@+id/widget_live_status_text"
+        android:layout_width="match_parent"
+        android:layout_height="23dp"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/widget_full_status_glass_bg"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:gravity="center"
+        android:maxLines="1"
+        android:includeFontPadding="false"
+        android:hyphenationFrequency="none"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="7sp"
+        android:autoSizeMaxTextSize="10.5sp"
+        android:autoSizeStepGranularity="0.5sp"
+        android:text="● تحديث تلقائي نشط"
+        android:textColor="#FEF08A"
+        android:textStyle="bold" />
 
     <!-- 6 Columns Table Header Row -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="38dp"
+        android:layout_height="34dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:background="@drawable/widget_header_bg"
-        android:layout_marginTop="2dp"
-        android:layout_marginBottom="2dp">
+        android:background="@drawable/widget_full_header_glass_bg"
+        android:paddingStart="3dp"
+        android:paddingEnd="3dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:layout_marginBottom="3dp">
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1.35"
+            android:layout_weight="1.45"
+            android:background="@drawable/widget_header_cell_bg"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:maxLines="1"
+            android:includeFontPadding="false"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="7sp"
+            android:autoSizeMaxTextSize="10.5sp"
+            android:autoSizeStepGranularity="0.5sp"
             android:text="الصف / الشعبة"
-            android:textColor="#7DD3FC"
-            android:textSize="11.5sp"
+            android:textColor="#BAE6FD"
             android:textStyle="bold"
             android:gravity="center" />
 
@@ -126,10 +202,19 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:background="@drawable/widget_header_cell_bg"
+            android:paddingStart="1dp"
+            android:paddingEnd="1dp"
+            android:maxLines="2"
+            android:includeFontPadding="false"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="6.5sp"
+            android:autoSizeMaxTextSize="10sp"
+            android:autoSizeStepGranularity="0.5sp"
             android:text="1\n08:00"
-            android:textColor="#FFFFFF"
+            android:textColor="#F8FAFC"
             android:textStyle="bold"
-            android:textSize="10.5sp"
             android:gravity="center" />
 
         <TextView
@@ -137,10 +222,19 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:background="@drawable/widget_header_cell_bg"
+            android:paddingStart="1dp"
+            android:paddingEnd="1dp"
+            android:maxLines="2"
+            android:includeFontPadding="false"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="6.5sp"
+            android:autoSizeMaxTextSize="10sp"
+            android:autoSizeStepGranularity="0.5sp"
             android:text="2\n08:55"
-            android:textColor="#FFFFFF"
+            android:textColor="#F8FAFC"
             android:textStyle="bold"
-            android:textSize="10.5sp"
             android:gravity="center" />
 
         <TextView
@@ -148,10 +242,19 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:background="@drawable/widget_header_cell_bg"
+            android:paddingStart="1dp"
+            android:paddingEnd="1dp"
+            android:maxLines="2"
+            android:includeFontPadding="false"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="6.5sp"
+            android:autoSizeMaxTextSize="10sp"
+            android:autoSizeStepGranularity="0.5sp"
             android:text="3\n09:50"
-            android:textColor="#FFFFFF"
+            android:textColor="#F8FAFC"
             android:textStyle="bold"
-            android:textSize="10.5sp"
             android:gravity="center" />
 
         <TextView
@@ -159,10 +262,19 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:background="@drawable/widget_header_cell_bg"
+            android:paddingStart="1dp"
+            android:paddingEnd="1dp"
+            android:maxLines="2"
+            android:includeFontPadding="false"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="6.5sp"
+            android:autoSizeMaxTextSize="10sp"
+            android:autoSizeStepGranularity="0.5sp"
             android:text="4\n10:45"
-            android:textColor="#FFFFFF"
+            android:textColor="#F8FAFC"
             android:textStyle="bold"
-            android:textSize="10.5sp"
             android:gravity="center" />
 
         <TextView
@@ -170,10 +282,19 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:background="@drawable/widget_header_cell_bg"
+            android:paddingStart="1dp"
+            android:paddingEnd="1dp"
+            android:maxLines="2"
+            android:includeFontPadding="false"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="6.5sp"
+            android:autoSizeMaxTextSize="10sp"
+            android:autoSizeStepGranularity="0.5sp"
             android:text="5\n11:40"
-            android:textColor="#FFFFFF"
+            android:textColor="#F8FAFC"
             android:textStyle="bold"
-            android:textSize="10.5sp"
             android:gravity="center" />
 
         <TextView
@@ -181,21 +302,30 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:background="@drawable/widget_header_cell_bg"
+            android:paddingStart="1dp"
+            android:paddingEnd="1dp"
+            android:maxLines="2"
+            android:includeFontPadding="false"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="6.5sp"
+            android:autoSizeMaxTextSize="10sp"
+            android:autoSizeStepGranularity="0.5sp"
             android:text="6\n12:35"
-            android:textColor="#FFFFFF"
+            android:textColor="#F8FAFC"
             android:textStyle="bold"
-            android:textSize="10.5sp"
             android:gravity="center" />
     </LinearLayout>
 
-    <!-- Schedule Grid List View -->
+    <!-- Schedule Grid List View (Transparent divider so wallpaper shines through) -->
     <ListView
         android:id="@+id/widget_list_view"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:divider="#0F172A"
-        android:dividerHeight="2dp"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="3dp"
         android:scrollbars="none" />
 
     <!-- Empty View when no lessons or weekend -->
@@ -206,8 +336,9 @@
         android:layout_weight="1"
         android:gravity="center"
         android:text="لا توجد دروس مسجلة اليوم ☕"
-        android:textColor="#94A3B8"
-        android:textSize="12sp"
+        android:textColor="#E2E8F0"
+        android:textSize="12.5sp"
+        android:textStyle="bold"
         android:visibility="gone" />
 
 </LinearLayout>

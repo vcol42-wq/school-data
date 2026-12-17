@@ -5,8 +5,8 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/widget_compact_normal_bg"
-    android:paddingStart="8dp"
-    android:paddingEnd="8dp"
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp"
     android:paddingTop="6dp"
     android:paddingBottom="6dp"
     android:gravity="center">
@@ -17,16 +17,16 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginBottom="2dp">
+        android:layout_marginBottom="3dp">
 
         <!-- Prev Day Button -->
         <TextView
             android:id="@+id/compact_btn_prev_day"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:text="◀"
-            android:textColor="#38BDF8"
-            android:textSize="9.5sp"
+            android:textColor="#7DD3FC"
+            android:textSize="10sp"
             android:textStyle="bold"
             android:gravity="center"
             android:background="@drawable/widget_nav_btn_bg" />
@@ -34,23 +34,23 @@
         <!-- Day Name Pill -->
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="22dp"
+            android:layout_height="24dp"
             android:layout_weight="1"
             android:layout_marginStart="6dp"
             android:layout_marginEnd="6dp"
             android:orientation="horizontal"
             android:gravity="center"
             android:background="@drawable/widget_day_pill_bg"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp">
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp">
 
             <TextView
                 android:id="@+id/compact_day_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="الأحد"
-                android:textColor="#F1F5F9"
-                android:textSize="10.5sp"
+                android:text="اليوم • الأحد"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
                 android:textStyle="bold"
                 android:singleLine="true"
                 android:ellipsize="end"
@@ -60,24 +60,25 @@
         <!-- Next Day Button -->
         <TextView
             android:id="@+id/compact_btn_next_day"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:text="▶"
-            android:textColor="#38BDF8"
-            android:textSize="9.5sp"
+            android:textColor="#7DD3FC"
+            android:textSize="10sp"
             android:textStyle="bold"
             android:gravity="center"
             android:background="@drawable/widget_nav_btn_bg" />
 
-        <!-- Refresh Button -->
+        <!-- Refresh / Reset Today Button -->
         <ImageView
             android:id="@+id/compact_btn_refresh"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:layout_marginStart="6dp"
             android:src="@drawable/ic_widget_refresh"
-            android:padding="3dp"
-            android:contentDescription="تحديث" />
+            android:background="@drawable/widget_nav_btn_bg"
+            android:padding="4dp"
+            android:contentDescription="تحديث والعودة لليوم" />
     </LinearLayout>
 
     <!-- Main Center Hero Section: Lesson Title + Timer Badge -->
@@ -96,29 +97,33 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="start|center_vertical">
+            android:gravity="start|center_vertical"
+            android:paddingEnd="6dp">
 
-            <!-- Primary Title (الدرس 1) -->
+            <!-- Primary Title (الدرس 1 • رياضيات) -->
             <TextView
                 android:id="@+id/compact_lesson_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="الدرس 1"
                 android:textColor="#FFFFFF"
-                android:textSize="16.5sp"
+                android:textSize="15.5sp"
                 android:textStyle="bold"
                 android:singleLine="true"
+                android:ellipsize="end"
                 android:gravity="start|center_vertical" />
 
-            <!-- Subtitle Info: (حتى 2:15 م / 1:30 - 2:15) -->
+            <!-- Subtitle Info: Class & Time Window -->
             <TextView
                 android:id="@+id/compact_sub_time_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="1:30 - 2:15"
-                android:textColor="#94A3B8"
-                android:textSize="9.5sp"
+                android:text="08:00 - 08:45"
+                android:textColor="#E2E8F0"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
                 android:singleLine="true"
+                android:ellipsize="end"
                 android:gravity="start|center_vertical" />
         </LinearLayout>
 
@@ -128,18 +133,18 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:background="@drawable/widget_capsule_badge_bg"
-            android:paddingStart="7dp"
-            android:paddingEnd="7dp"
-            android:paddingTop="3dp"
-            android:paddingBottom="3dp">
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp">
 
             <TextView
                 android:id="@+id/compact_timer_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="يبدأ 1:30"
-                android:textColor="#38BDF8"
-                android:textSize="13.5sp"
+                android:text="يبدأ 8:00"
+                android:textColor="#7DD3FC"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:singleLine="true"
                 android:gravity="center" />
@@ -152,7 +157,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginTop="1dp"
+        android:layout_marginTop="2dp"
         android:paddingStart="2dp"
         android:paddingEnd="2dp">
 
@@ -163,8 +168,9 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="⦿ ○ ○ ○ ○ ○"
-            android:textColor="#38BDF8"
-            android:textSize="11sp"
+            android:textColor="#7DD3FC"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
             android:gravity="start|center_vertical" />
 
         <!-- Contextual Status Badge (حصة الآن 🟢 / شاغر ☕ / قادم ⏳) -->
@@ -173,8 +179,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="قادم ⏳"
-            android:textColor="#CBD5E1"
-            android:textSize="10sp"
+            android:textColor="#F8FAFC"
+            android:textSize="10.5sp"
             android:textStyle="bold"
             android:gravity="end|center_vertical" />
     </LinearLayout>

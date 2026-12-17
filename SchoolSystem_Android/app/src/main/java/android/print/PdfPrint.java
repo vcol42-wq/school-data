@@ -29,7 +29,7 @@ public class PdfPrint {
         if (printAttributes != null && printAttributes.getResolution() != null) {
             builder.setResolution(printAttributes.getResolution());
         } else {
-            builder.setResolution(new PrintAttributes.Resolution("pdf_res", "PDF Resolution", 600, 600));
+            builder.setResolution(new PrintAttributes.Resolution("pdf_res", "PDF Resolution", 300, 300));
         }
         if (printAttributes != null && printAttributes.getMinMargins() != null) {
             builder.setMinMargins(printAttributes.getMinMargins());

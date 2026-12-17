@@ -125,6 +125,11 @@ fun CameraPreviewWithAnalysis(onCodeScanned: (String) -> Unit) {
     DisposableEffect(Unit) {
         onDispose {
             try {
+                if (cameraProviderFuture.isDone) {
+                    cameraProviderFuture.get().unbindAll()
+                }
+            } catch (_: Exception) {}
+            try {
                 executor.shutdown()
                 scanner.close()
             } catch (_: Exception) {}

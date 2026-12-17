@@ -75,6 +75,22 @@ fun DashboardScreen(
     var schoolPairingData by remember { mutableStateOf<com.school.system.data.SchoolPairingQrData?>(null) }
     var isGeneratingPairingQr by remember { mutableStateOf(false) }
 
+    fun releasePairingQrBitmap(data: com.school.system.data.SchoolPairingQrData?) {
+        try {
+            val bmp = data?.qrBitmap
+            if (bmp != null && !bmp.isRecycled) {
+                bmp.recycle()
+            }
+        } catch (_: Exception) {}
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            releasePairingQrBitmap(schoolPairingData)
+            schoolPairingData = null
+        }
+    }
+
     val prefs = remember { context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE) }
     var teacherNameState by remember { mutableStateOf(prefs.getString("teacher_name", "") ?: "") }
     var isDirectivesDismissed by remember { mutableStateOf(false) }
@@ -366,7 +382,9 @@ fun DashboardScreen(
                         viewModel.fetchSchoolPairingQr(forceNew = false) { success, msg, data ->
                             isGeneratingPairingQr = false
                             if (success && data != null) {
+                                val previous = schoolPairingData
                                 schoolPairingData = data
+                                if (previous !== data) releasePairingQrBitmap(previous)
                             } else {
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             }
@@ -725,13 +743,20 @@ fun DashboardScreen(
             SchoolPairingQrDialog(
                 data = schoolPairingData,
                 isLoading = isGeneratingPairingQr,
-                onDismiss = { showSchoolPairingQrDialog = false },
+                onDismiss = {
+                    showSchoolPairingQrDialog = false
+                    val previous = schoolPairingData
+                    schoolPairingData = null
+                    releasePairingQrBitmap(previous)
+                },
                 onGenerateNewCode = {
                     isGeneratingPairingQr = true
                     viewModel.fetchSchoolPairingQr(forceNew = true) { success, msg, data ->
                         isGeneratingPairingQr = false
                         if (success && data != null) {
+                            val previous = schoolPairingData
                             schoolPairingData = data
+                            if (previous !== data) releasePairingQrBitmap(previous)
                             Toast.makeText(context, "تم توليد رمز اقتران جديد للمدرسة 🔄", Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -1424,7 +1449,7 @@ fun SetupClassSubjectDialog(
                                 Spacer(Modifier.width(6.dp))
                                 Column {
                                     Text(
-                                        text = "مادة معتمدة وزارياً (يعاد للإملاء الرسمي)",
+                                        text = "مادة منهجية موحدة (يُضبط الإملاء تلقائياً)",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 11.sp,
                                         color = Color(0xFF15803D)
@@ -1630,7 +1655,7 @@ fun EditClassSubjectDialog(
                                 Spacer(Modifier.width(6.dp))
                                 Column {
                                     Text(
-                                        text = "مادة معتمدة وزارياً (تم الضبط للإملاء الرسمي)",
+                                        text = "مادة منهجية موحدة (تم ضبط الإملاء تلقائياً)",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 11.sp,
                                         color = Color(0xFF15803D)
@@ -2648,7 +2673,8 @@ fun SchoolPairingQrDialog(
                     Spacer(Modifier.height(14.dp))
 
                     // QR Code Image
-                    if (data.qrBitmap != null) {
+                    val qrBmp = data.qrBitmap
+                    if (qrBmp != null && !qrBmp.isRecycled) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(2.dp, Color(0xFFE2E8F0)),
@@ -2656,7 +2682,7 @@ fun SchoolPairingQrDialog(
                             color = Color.White
                         ) {
                             Image(
-                                bitmap = data.qrBitmap.asImageBitmap(),
+                                bitmap = qrBmp.asImageBitmap(),
                                 contentDescription = "باركود اقتران المدرسة",
                                 modifier = Modifier
                                     .size(190.dp)

@@ -87,14 +87,6 @@ class MainActivity : FragmentActivity() {
             )
         }
         
-        // Start periodic sync background service
-        try {
-            val syncServiceIntent = Intent(this, SyncService::class.java)
-            startService(syncServiceIntent)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-
         // Initialize and schedule exact lesson widgets updates
         try {
             WidgetScheduleHelper.updateAllWidgets(this)
@@ -131,6 +123,16 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Run active polling SyncService only while UI is visible; WorkManager handles background sync
+        try {
+            startService(Intent(this, SyncService::class.java))
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         try {
@@ -148,6 +150,11 @@ class MainActivity : FragmentActivity() {
             WidgetScheduleHelper.updateAllWidgets(this)
             WidgetScheduleHelper.scheduleNextLessonWidgetUpdate(this)
         } catch (_: Exception) {}
+        if (!isChangingConfigurations) {
+            try {
+                stopService(Intent(this, SyncService::class.java))
+            } catch (_: Exception) {}
+        }
         if (isAppLockEnabled && !isAppLockAuthenticationInFlight && !isChangingConfigurations) {
             appLockHandler.postDelayed(lockAfterBackground, lockAfterBackgroundDelayMs)
         }
