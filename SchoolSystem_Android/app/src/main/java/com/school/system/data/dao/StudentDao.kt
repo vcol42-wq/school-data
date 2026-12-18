@@ -39,6 +39,16 @@ interface StudentDao {
     @Query("UPDATE students SET fullName = :newName WHERE grade = :grade AND section = :section AND recordNumber = :recordNumber")
     suspend fun updateStudentNameForAllSubjects(grade: String, section: String, recordNumber: String, newName: String)
 
+    @Query("UPDATE students SET fullName = :newName, grade = :newGrade, section = :newSection WHERE grade = :oldGrade AND section = :oldSection AND recordNumber = :recordNumber")
+    suspend fun updateStudentIdentityForAllSubjects(
+        oldGrade: String,
+        oldSection: String,
+        recordNumber: String,
+        newName: String,
+        newGrade: String,
+        newSection: String
+    )
+
     @Query("UPDATE students SET subject = :newSubject WHERE grade = :grade AND section = :section AND subject = :oldSubject")
     suspend fun updateSubjectForClass(grade: String, section: String, oldSubject: String, newSubject: String)
 

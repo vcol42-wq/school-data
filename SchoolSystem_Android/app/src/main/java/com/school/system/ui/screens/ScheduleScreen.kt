@@ -269,7 +269,13 @@ fun ScheduleScreen(
 
     var selectedLessonForInspection by remember { mutableStateOf<TeacherLessonInfo?>(null) }
 
-
+    val isPrincipalAdmin = remember {
+        com.school.system.utils.RoleManager.getSelectedRole(context) == com.school.system.utils.AppRole.PRINCIPAL
+    }
+    var isPrincipalEditMode by remember(isPrincipalAdmin) { mutableStateOf(isPrincipalAdmin) }
+    var cellToEdit by remember { mutableStateOf<PrincipalCellEditTarget?>(null) }
+    var showAddScheduleClassDialog by remember { mutableStateOf(false) }
+    var isUploadingSchedule by remember { mutableStateOf(false) }
 
     // Read synced schedule from SharedPreferences
 
@@ -281,7 +287,7 @@ fun ScheduleScreen(
 
     // 0: جدولي الخاص (Personal Table & Cards), 1: الجدول العام لجميع الصفوف (School General Grid)
 
-    var selectedModeTab by remember { mutableIntStateOf(0) }
+    var selectedModeTab by remember { mutableIntStateOf(if (isPrincipalAdmin) 1 else 0) }
 
 
 
@@ -535,16 +541,35 @@ fun ScheduleScreen(
 
     // Available classes for general schedule selector
 
-    val availableClasses = remember(parsedScheduleByDay) {
-
-        parsedScheduleByDay.values.flatten()
-
-            .map { it.className }
-
-            .distinct()
-
-            .sortedWith { c1, c2 -> WidgetScheduleHelper.compareClassNames(c1, c2) }
-
+    val availableClasses = remember(parsedScheduleByDay, rawScheduleJson) {
+        val classSet = linkedSetOf<String>()
+        parsedScheduleByDay.values.flatten().forEach {
+            if (it.className.isNotBlank()) classSet.add(it.className)
+        }
+        try {
+            @Suppress("UNCHECKED_CAST")
+            val rootObj = gson.fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>
+            @Suppress("UNCHECKED_CAST")
+            val actualMap = (rootObj?.get("schedule_map") as? Map<String, Any>) ?: rootObj
+            if (actualMap != null) {
+                for (day in daysList) {
+                    val dayData = actualMap[day]
+                    if (dayData is List<*>) {
+                        for (row in dayData) {
+                            if (row is Map<*, *>) {
+                                val g = row["grade"]?.toString()?.trim().orEmpty()
+                                val s = row["section"]?.toString()?.trim().orEmpty()
+                                val cls = row["className"]?.toString()?.trim()
+                                    ?.takeIf { it.isNotEmpty() }
+                                    ?: if (g.isNotEmpty() && s.isNotEmpty()) "$g ($s)" else g.ifEmpty { s }
+                                if (cls.isNotBlank()) classSet.add(cls)
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        classSet.sortedWith { c1, c2 -> WidgetScheduleHelper.compareClassNames(c1, c2) }
     }
 
 
@@ -1034,6 +1059,94 @@ fun ScheduleScreen(
 
 
 
+                // Principal Admin Quick Edit Bar (تعديل الجدول السحابي من بوابة الإدارة)
+                if (isPrincipalAdmin) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (currentTheme.isDark) Color(0xFF1E293B) else Color(0xFFFFFBEB),
+                        border = BorderStroke(1.dp, if (isPrincipalEditMode) Color(0xFFF59E0B) else currentTheme.tableBorderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (isPrincipalEditMode) "👑 وضع التعديل مفعّل: اضغط أي خلية للتعديل" else "👑 وضع الاستعراض",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (currentTheme.isDark) Color(0xFFFDE047) else Color(0xFF92400E)
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(
+                                    onClick = { isPrincipalEditMode = !isPrincipalEditMode },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(26.dp)
+                                ) {
+                                    Text(
+                                        text = if (isPrincipalEditMode) "معاينة" else "تعديل ✏️",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color(0xFF0284C7)
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { showAddScheduleClassDialog = true },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(26.dp)
+                                ) {
+                                    Text(
+                                        text = "+ شعبة",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color(0xFF059669)
+                                    )
+                                }
+                                TextButton(
+                                    enabled = !isUploadingSchedule,
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            isUploadingSchedule = true
+                                            @Suppress("UNCHECKED_CAST")
+                                            val currentMap = try {
+                                                (gson.fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>) ?: emptyMap()
+                                            } catch (_: Exception) {
+                                                emptyMap()
+                                            }
+                                            val res = syncManager.uploadScheduleToCloud(context, currentMap)
+                                            isUploadingSchedule = false
+                                            Toast.makeText(
+                                                context,
+                                                res.getOrNull() ?: res.exceptionOrNull()?.message ?: "تمت المحاولة",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(26.dp)
+                                ) {
+                                    Text(
+                                        text = if (isUploadingSchedule) "جاري الرفع..." else "رفع للسحابة ☁️",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color(0xFF7C3AED)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Full-Screen Main Schedule Table directly
                 Box(modifier = Modifier.weight(1f)) {
                     GeneralDayScheduleGrid(
@@ -1059,6 +1172,18 @@ fun ScheduleScreen(
                         customLessons = customLessonDurations,
 
                         customBreaks = customBreakDurations,
+
+                        isEditMode = isPrincipalAdmin && isPrincipalEditMode,
+
+                        onCellEdit = { clsName, periodNum, existing ->
+                            cellToEdit = PrincipalCellEditTarget(
+                                day = selectedGeneralDay,
+                                className = clsName,
+                                lessonNumber = periodNum,
+                                existingSubject = existing?.subject ?: "",
+                                existingTeacher = existing?.teacherName ?: ""
+                            )
+                        },
 
                         onLessonSelect = { lesson ->
 
@@ -1841,9 +1966,27 @@ fun ScheduleScreen(
 
                         timingRefreshTrigger++
 
-                        rawScheduleJson = prefs.getString("synced_schedule", "{}") ?: "{}"
+                        val updatedRaw = prefs.getString("synced_schedule", "{}") ?: "{}"
+                        rawScheduleJson = updatedRaw
 
-                        Toast.makeText(context, "تم حفظ وتطبيق التوقيتات وتحديث الودجت بنجاح! ⏱️", Toast.LENGTH_SHORT).show()
+                        if (isPrincipalAdmin) {
+                            coroutineScope.launch {
+                                @Suppress("UNCHECKED_CAST")
+                                val mapToPush = try {
+                                    (gson.fromJson(updatedRaw, Map::class.java) as? Map<String, Any>) ?: emptyMap()
+                                } catch (_: Exception) {
+                                    emptyMap()
+                                }
+                                val res = syncManager.uploadScheduleToCloud(context, mapToPush)
+                                Toast.makeText(
+                                    context,
+                                    res.getOrNull() ?: "تم حفظ التوقيتات محلياً وتحديث الودجت ⏱️",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        } else {
+                            Toast.makeText(context, "تم حفظ وتطبيق التوقيتات وتحديث الودجت بنجاح! ⏱️", Toast.LENGTH_SHORT).show()
+                        }
 
                     }
 
@@ -1851,6 +1994,76 @@ fun ScheduleScreen(
 
             )
 
+        }
+
+        // Principal Schedule Cell Editor Dialog
+        cellToEdit?.let { target ->
+            val knownTeachers = remember(parsedScheduleByDay) {
+                parsedScheduleByDay.values
+                    .flatten()
+                    .map { it.teacherName.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .sorted()
+            }
+            PrincipalLessonEditDialog(
+                target = target,
+                knownTeachers = knownTeachers,
+                sameSlotLessons = parsedScheduleByDay[target.day] ?: emptyList(),
+                isSaving = isUploadingSchedule,
+                onDismiss = { cellToEdit = null },
+                onSave = { newSubject, newTeacher, isOff ->
+                    coroutineScope.launch {
+                        isUploadingSchedule = true
+                        val updatedMap = updateScheduleMapCell(
+                            rawScheduleJson = rawScheduleJson,
+                            day = target.day,
+                            className = target.className,
+                            lessonNumber = target.lessonNumber,
+                            newSubject = newSubject,
+                            newTeacher = newTeacher,
+                            isOff = isOff
+                        )
+                        val res = syncManager.uploadScheduleToCloud(context, updatedMap)
+                        rawScheduleJson = prefs.getString("synced_schedule", "{}") ?: rawScheduleJson
+                        timingRefreshTrigger++
+                        isUploadingSchedule = false
+                        cellToEdit = null
+                        Toast.makeText(
+                            context,
+                            res.getOrNull() ?: res.exceptionOrNull()?.message ?: "تم تحديث الحصة",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            )
+        }
+
+        // Principal Add Class Row Dialog
+        if (showAddScheduleClassDialog) {
+            PrincipalAddScheduleClassDialog(
+                onDismiss = { showAddScheduleClassDialog = false },
+                onAddClass = { newGrade, newSection ->
+                    showAddScheduleClassDialog = false
+                    coroutineScope.launch {
+                        isUploadingSchedule = true
+                        val updatedMap = addClassRowToScheduleMap(
+                            rawScheduleJson = rawScheduleJson,
+                            grade = newGrade,
+                            section = newSection
+                        )
+                        val res = syncManager.uploadScheduleToCloud(context, updatedMap)
+                        rawScheduleJson = prefs.getString("synced_schedule", "{}") ?: rawScheduleJson
+                        timingRefreshTrigger++
+                        isUploadingSchedule = false
+                        Toast.makeText(
+                            context,
+                            res.getOrNull() ?: res.exceptionOrNull()?.message ?: "تمت إضافة الشعبة للجدول",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            )
         }
 
     }
@@ -2332,6 +2545,10 @@ fun GeneralDayScheduleGrid(
 
     customBreaks: List<Int> = emptyList(),
 
+    isEditMode: Boolean = false,
+
+    onCellEdit: ((className: String, lessonNumber: Int, existing: TeacherLessonInfo?) -> Unit)? = null,
+
     onLessonSelect: ((TeacherLessonInfo) -> Unit)? = null
 
 ) {
@@ -2679,9 +2896,11 @@ fun GeneralDayScheduleGrid(
 
                                             .padding(1.5.dp)
 
-                                            .clickable(enabled = (item != null && onLessonSelect != null)) {
+                                            .clickable(enabled = (isEditMode && onCellEdit != null) || (item != null && onLessonSelect != null)) {
 
-                                                if (item != null && onLessonSelect != null) {
+                                                if (isEditMode && onCellEdit != null) {
+                                                    onCellEdit(clsName, i, item)
+                                                } else if (item != null && onLessonSelect != null) {
 
                                                     onLessonSelect(item)
 
@@ -2750,13 +2969,13 @@ fun GeneralDayScheduleGrid(
 
                                                 Text(
 
-                                                    text = "شاغر",
+                                                    text = if (isEditMode) "+ شاغر" else "شاغر",
 
                                                     fontWeight = FontWeight.Medium,
 
                                                     fontSize = if (isLandscape) 9.sp else 10.sp,
 
-                                                    color = Color(0xFF94A3B8),
+                                                    color = if (isEditMode) Color(0xFF0284C7) else Color(0xFF94A3B8),
 
                                                     textAlign = TextAlign.Center
 

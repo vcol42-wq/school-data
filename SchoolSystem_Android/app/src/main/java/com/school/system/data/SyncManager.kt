@@ -900,6 +900,15 @@ class SyncManager @Inject constructor(
         }
         ok
     }
+
+    suspend fun uploadScheduleToCloud(context: android.content.Context, scheduleMap: Map<String, Any>): Result<String> {
+        return syncRepository.uploadScheduleToCloud(context, scheduleMap)
+    }
+
+    suspend fun isPrincipalRole(): Boolean {
+        val currentConfig = configDao.getConfig().first()
+        return currentConfig?.role == "supervisor"
+    }
 }
 
 data class PairingResult(

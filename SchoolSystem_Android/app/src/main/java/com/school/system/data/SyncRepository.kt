@@ -306,7 +306,18 @@ interface SupabaseApi {
         @Header("apikey") apiKey: String,
         @Header("Authorization") auth: String,
         @Header("x-school-id") schoolId: String,
-        @Body students: List<SupabaseStudentDto>
+        @Body students: List<SupabaseStudentDto>,
+        @Query("on_conflict") onConflict: String = "school_id,record_number"
+    ): Response<Void>
+
+    @PATCH("rest/v1/students")
+    suspend fun patchStudentInCloud(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("x-school-id") schoolId: String,
+        @Query("school_id") schoolFilter: String,
+        @Query("record_number") recordFilter: String,
+        @Body body: Map<String, @JvmSuppressWildcards Any>
     ): Response<Void>
 
     @DELETE("rest/v1/students")
@@ -452,6 +463,16 @@ interface SupabaseApi {
         @Query("or") orFilter: String? = null,
         @Query("id") idFilter: String? = null
     ): Response<List<SupabaseScheduleDto>>
+
+    @POST("rest/v1/schedules")
+    @Headers("Prefer: resolution=merge-duplicates")
+    suspend fun upsertSchedule(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("x-school-id") schoolId: String,
+        @Body schedule: Map<String, @JvmSuppressWildcards Any>,
+        @Query("on_conflict") onConflict: String = "id"
+    ): Response<Void>
 
     @POST("rest/v1/join_requests")
     @Headers("Prefer: return=representation")
@@ -3659,6 +3680,425 @@ class SyncRepository @Inject constructor(
         } catch (e: Exception) {
             Log.e("SyncRepository", "deleteStudentPermanently error: ${e.message}", e)
             false
+        }
+    }
+
+    /**
+     * تقسيم الاسم العربي الكامل إلى أجزائه (الاسم الأول، الثاني، الثالث، الرابع، اللقب)
+     * للتطابق التام مع أعمدة جدول students في Supabase وتطبيق سطح المكتب.
+     */
+    private fun splitArabicNameParts(fullName: String): List<String> {
+        val clean = fullName.trim()
+            .replace("^[0-9١-٩]+[\\.\\-\\s\\)\\/]+\\s*".toRegex(), "")
+            .replace("\\s+".toRegex(), " ")
+            .trim()
+        if (clean.isBlank()) return listOf("", "", "", "", "", "")
+        val tokens = clean.split(" ")
+        val first = tokens.getOrNull(0) ?: ""
+        val second = tokens.getOrNull(1) ?: ""
+        val third = tokens.getOrNull(2) ?: ""
+        val fourth = tokens.getOrNull(3) ?: ""
+        val title = if (tokens.size > 4) tokens.drop(4).joinToString(" ") else ""
+        return listOf(first, second, third, fourth, title, clean)
+    }
+
+    /**
+     * جلب قائمة جميع طلاب المدرسة مباشرة من السحابة لبوابة الإدارة.
+     */
+    suspend fun fetchAllSchoolStudentsForPrincipal(): Result<List<SupabaseStudentDto>> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val conf = configDao.getConfig().first() ?: return@withContext Result.failure(Exception("لم يتم العثور على إعدادات المدرسة"))
+            val schoolId = conf.schoolId.trim()
+            if (schoolId.isBlank() || schoolId == "school_01") {
+                return@withContext Result.failure(Exception("المدرسة غير مرتبطة بالسحابة بعد"))
+            }
+            val (url, apiKey) = resolveCredentials(conf.cloudUrl, conf.cloudKey)
+            val api = getApi(url)
+            val result = fetchAllSchoolStudentsPaginated(api, apiKey, "Bearer $apiKey", schoolId, forceRefresh = true)
+            if (!result.isComplete && result.students.isEmpty()) {
+                return@withContext Result.failure(Exception("تعذر الاتصال بالسحابة لجلب قائمة الطلبة"))
+            }
+            Result.success(result.students)
+        } catch (e: Exception) {
+            Log.e("SyncRepository", "fetchAllSchoolStudentsForPrincipal error: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * إضافة طالب أو مجموعة طلاب من بوابة الإدارة وحفظهم فوراً في Supabase وفي السجلات المحلية.
+     */
+    suspend fun addStudentsAsPrincipal(
+        grade: String,
+        section: String,
+        rawNames: List<String>,
+        activeSubject: String? = null
+    ): Result<Int> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val cleanGrade = standardizeGradeName(grade.trim())
+            val cleanSection = standardizeSectionName(section.trim())
+            if (cleanGrade.isBlank() || cleanSection.isBlank()) {
+                return@withContext Result.failure(Exception("يرجى تحديد الصف والشعبة بشكل صحيح"))
+            }
+            val cleanedNames = rawNames
+                .map { it.trim().replace("^[0-9١-٩]+[\\.\\-\\s\\)\\/]+\\s*".toRegex(), "").replace("\\s+".toRegex(), " ").trim() }
+                .filter { it.isNotBlank() && !it.contains("الاسم") && !it.contains("التسلسل") && !it.contains("اسم الطالب") }
+                .distinctBy { normalizeArabic(it) }
+
+            if (cleanedNames.isEmpty()) {
+                return@withContext Result.failure(Exception("لا توجد أسماء صالحة للإضافة"))
+            }
+
+            val conf = configDao.getConfig().first()
+            val schoolId = conf?.schoolId?.trim().orEmpty()
+            val isCloudConnected = schoolId.isNotBlank() && schoolId != "school_01"
+
+            val existingCloudStudents = if (isCloudConnected) {
+                val (url, apiKey) = resolveCredentials(conf?.cloudUrl, conf?.cloudKey)
+                val api = getApi(url)
+                fetchAllSchoolStudentsPaginated(api, apiKey, "Bearer $apiKey", schoolId, forceRefresh = true).students
+            } else {
+                emptyList()
+            }
+
+            // Determine next safe sequential numeric record_number so it never collides with Desktop or existing students
+            val existingRecords = mutableSetOf<String>()
+            var maxNumericRecord = 1000L
+            for (row in existingCloudStudents) {
+                val rec = row.record_number?.trim().orEmpty()
+                if (rec.isNotBlank()) {
+                    existingRecords.add(rec)
+                    rec.toLongOrNull()?.let { num -> if (num > maxNumericRecord) maxNumericRecord = num }
+                }
+            }
+            for (localSt in studentDao.getAllStudentsList()) {
+                val rec = localSt.recordNumber.trim()
+                if (rec.isNotBlank()) {
+                    existingRecords.add(rec)
+                    rec.toLongOrNull()?.let { num -> if (num > maxNumericRecord) maxNumericRecord = num }
+                }
+            }
+
+            val existingNamesInClass = existingCloudStudents
+                .filter {
+                    standardizeGradeName(it.current_grade ?: "") == cleanGrade &&
+                        standardizeSectionName(it.section ?: "") == cleanSection
+                }
+                .map { normalizeArabic(resolveCloudStudentFullName(it)) }
+                .toMutableSet()
+
+            studentDao.getStudentsForGradeAndSection(cleanGrade, cleanSection).forEach {
+                existingNamesInClass.add(normalizeArabic(it.fullName))
+            }
+
+            val newCloudDtos = mutableListOf<SupabaseStudentDto>()
+            val createdPairs = mutableListOf<Pair<String, String>>() // recordNumber -> fullName
+
+            for (name in cleanedNames) {
+                val normName = normalizeArabic(name)
+                if (normName in existingNamesInClass) continue
+                existingNamesInClass.add(normName)
+
+                do {
+                    maxNumericRecord++
+                } while (maxNumericRecord.toString() in existingRecords)
+                val newRecordNumber = maxNumericRecord.toString()
+                existingRecords.add(newRecordNumber)
+
+                val parts = splitArabicNameParts(name)
+                createdPairs.add(newRecordNumber to parts[5])
+                if (isCloudConnected) {
+                    newCloudDtos.add(
+                        SupabaseStudentDto(
+                            school_id = schoolId,
+                            record_number = newRecordNumber,
+                            first_name = parts[0],
+                            second_name = parts[1],
+                            third_name = parts[2],
+                            fourth_name = parts[3],
+                            title_name = parts[4],
+                            full_name = parts[5],
+                            current_grade = cleanGrade,
+                            section = cleanSection,
+                            absences_count = 0,
+                            status = "مستمر"
+                        )
+                    )
+                }
+            }
+
+            if (createdPairs.isEmpty()) {
+                return@withContext Result.failure(Exception("جميع الأسماء المدخلة موجودة مسبقاً في هذه الشعبة"))
+            }
+
+            if (isCloudConnected && newCloudDtos.isNotEmpty()) {
+                val (url, apiKey) = resolveCredentials(conf?.cloudUrl, conf?.cloudKey)
+                val api = getApi(url)
+                val authHeader = "Bearer $apiKey"
+
+                try {
+                    api.upsertClasses(
+                        apiKey = apiKey,
+                        auth = authHeader,
+                        schoolId = schoolId,
+                        classes = listOf(
+                            mapOf(
+                                "school_id" to schoolId,
+                                "name" to cleanGrade,
+                                "section" to cleanSection
+                            )
+                        )
+                    )
+                } catch (e: Exception) {
+                    Log.w("SyncRepository", "addStudentsAsPrincipal upsertClasses notice: ${e.message}")
+                }
+
+                for (chunk in newCloudDtos.chunked(50)) {
+                    val resp = api.upsertStudents(
+                        apiKey = apiKey,
+                        auth = authHeader,
+                        schoolId = schoolId,
+                        students = chunk
+                    )
+                    if (!resp.isSuccessful) {
+                        val err = resp.errorBody()?.string().orEmpty()
+                        return@withContext Result.failure(Exception("فشل رفع الأسماء إلى السحابة (HTTP ${resp.code()}): $err"))
+                    }
+                }
+                clearMemoryCache()
+            }
+
+            // Insert locally into every matching ClassPackage (plus activeSubject if provided)
+            val targetSubjects = packageDao.getAllPackagesList()
+                .filter {
+                    standardizeGradeName(it.grade) == cleanGrade &&
+                        standardizeSectionName(it.section) == cleanSection
+                }
+                .map { it.subject }
+                .toMutableSet()
+
+            if (!activeSubject.isNullOrBlank()) {
+                targetSubjects.add(activeSubject)
+            }
+
+            for (subj in targetSubjects) {
+                for ((recNum, fullName) in createdPairs) {
+                    studentDao.insertStudent(
+                        Student(
+                            recordNumber = recNum,
+                            fullName = fullName,
+                            grade = cleanGrade,
+                            section = cleanSection,
+                            subject = subj
+                        )
+                    )
+                }
+            }
+
+            Result.success(createdPairs.size)
+        } catch (e: Exception) {
+            Log.e("SyncRepository", "addStudentsAsPrincipal error: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * تعديل اسم الطالب (أو نقله لصف/شعبة أخرى) من بوابة الإدارة مع التحديث الفوري في Supabase ومحلياً.
+     */
+    suspend fun updateStudentAsPrincipal(
+        recordNumber: String,
+        oldGrade: String,
+        oldSection: String,
+        newFullName: String,
+        newGrade: String = oldGrade,
+        newSection: String = oldSection
+    ): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val parts = splitArabicNameParts(newFullName)
+            val cleanFullName = parts[5]
+            if (cleanFullName.isBlank()) {
+                return@withContext Result.failure(Exception("اسم الطالب لا يمكن أن يكون فارغاً"))
+            }
+            val stdOldGrade = standardizeGradeName(oldGrade)
+            val stdOldSection = standardizeSectionName(oldSection)
+            val stdNewGrade = standardizeGradeName(newGrade)
+            val stdNewSection = standardizeSectionName(newSection)
+            val cleanRec = recordNumber.trim()
+
+            val conf = configDao.getConfig().first()
+            val schoolId = conf?.schoolId?.trim().orEmpty()
+            val isCloudConnected = schoolId.isNotBlank() && schoolId != "school_01"
+
+            if (isCloudConnected && cleanRec.isNotBlank()) {
+                val (url, apiKey) = resolveCredentials(conf?.cloudUrl, conf?.cloudKey)
+                val api = getApi(url)
+                val authHeader = "Bearer $apiKey"
+
+                if (stdNewGrade != stdOldGrade || stdNewSection != stdOldSection) {
+                    try {
+                        api.upsertClasses(
+                            apiKey = apiKey,
+                            auth = authHeader,
+                            schoolId = schoolId,
+                            classes = listOf(
+                                mapOf(
+                                    "school_id" to schoolId,
+                                    "name" to stdNewGrade,
+                                    "section" to stdNewSection
+                                )
+                            )
+                        )
+                    } catch (_: Exception) {}
+                }
+
+                val patchBody = mapOf<String, Any>(
+                    "first_name" to parts[0],
+                    "second_name" to parts[1],
+                    "third_name" to parts[2],
+                    "fourth_name" to parts[3],
+                    "title_name" to parts[4],
+                    "full_name" to cleanFullName,
+                    "current_grade" to stdNewGrade,
+                    "section" to stdNewSection
+                )
+                val patchResp = api.patchStudentInCloud(
+                    apiKey = apiKey,
+                    auth = authHeader,
+                    schoolId = schoolId,
+                    schoolFilter = "eq.$schoolId",
+                    recordFilter = "eq.$cleanRec",
+                    body = patchBody
+                )
+                if (!patchResp.isSuccessful) {
+                    // Fallback to upsert if PATCH was rejected
+                    val upsertResp = api.upsertStudents(
+                        apiKey = apiKey,
+                        auth = authHeader,
+                        schoolId = schoolId,
+                        students = listOf(
+                            SupabaseStudentDto(
+                                school_id = schoolId,
+                                record_number = cleanRec,
+                                first_name = parts[0],
+                                second_name = parts[1],
+                                third_name = parts[2],
+                                fourth_name = parts[3],
+                                title_name = parts[4],
+                                full_name = cleanFullName,
+                                current_grade = stdNewGrade,
+                                section = stdNewSection,
+                                status = "مستمر"
+                            )
+                        )
+                    )
+                    if (!upsertResp.isSuccessful) {
+                        return@withContext Result.failure(Exception("فشل تحديث بيانات الطالب في السحابة (HTTP ${upsertResp.code()})"))
+                    }
+                }
+                clearMemoryCache()
+            }
+
+            if (cleanRec.isNotBlank()) {
+                studentDao.updateStudentIdentityForAllSubjects(
+                    oldGrade = stdOldGrade,
+                    oldSection = stdOldSection,
+                    recordNumber = cleanRec,
+                    newName = cleanFullName,
+                    newGrade = stdNewGrade,
+                    newSection = stdNewSection
+                )
+            }
+
+            Result.success("تم تحديث بيانات الطالب وحفظها في السحابة بنجاح ☁️✓")
+        } catch (e: Exception) {
+            Log.e("SyncRepository", "updateStudentAsPrincipal error: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * حذف طالب مباشرة بواسطة رقم قيده من السحابة ومن جميع السجلات المحلية (لبوابة الإدارة).
+     */
+    suspend fun deleteStudentByRecordAsPrincipal(
+        recordNumber: String,
+        fullName: String,
+        grade: String,
+        section: String
+    ): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val dummy = Student(
+            id = 0L,
+            recordNumber = recordNumber.trim(),
+            fullName = fullName.trim(),
+            grade = standardizeGradeName(grade),
+            section = standardizeSectionName(section),
+            subject = ""
+        )
+        val ok = deleteStudentPermanently(dummy)
+        if (ok) {
+            clearMemoryCache()
+            Result.success("تم حذف الطالب من المدرسة والسحابة نهائياً 🗑️✓")
+        } else {
+            Result.failure(Exception("تعذر حذف الطالب، تأكد من اتصال الإنترنت"))
+        }
+    }
+
+    /**
+     * حفظ ورفع جدول الحصص الأسبوعي (schedule_map + _timing) من بوابة الإدارة إلى Supabase
+     * وتحديث النسخة المحلية والودجت فوراً.
+     */
+    suspend fun uploadScheduleToCloud(
+        appContext: Context,
+        scheduleMap: Map<String, Any>
+    ): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val updatedJson = com.school.system.data.network.SharedHttpClient.gson.toJson(scheduleMap)
+
+            // 1. Save immediately in both local preference stores so UI and Widgets reflect changes instantly
+            val prefs = appContext.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
+            val bossPrefs = appContext.getSharedPreferences("com.example.theboss_preferences", Context.MODE_PRIVATE)
+            val theBossPrefs = appContext.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+            listOf(prefs, bossPrefs, theBossPrefs).forEach { p ->
+                p.edit().putString("synced_schedule", updatedJson).apply()
+            }
+
+            // 2. Refresh all home screen widgets immediately
+            try {
+                com.school.system.widget.WidgetScheduleHelper.updateAllWidgets(appContext)
+                com.school.system.widget.WidgetScheduleHelper.scheduleNextLessonWidgetUpdate(appContext)
+            } catch (_: Exception) {}
+
+            // 3. Push schedule_map to Supabase `schedules` table (matching Desktop schema: id + school_id + schedule_map)
+            val conf = configDao.getConfig().first()
+            val schoolId = conf?.schoolId?.trim().orEmpty()
+            if (schoolId.isBlank() || schoolId == "school_01") {
+                return@withContext Result.success("تم حفظ الجدول محلياً وتحديث الودجت ✓ (اربط المدرسة بالسحابة للرفع)")
+            }
+
+            val (url, apiKey) = resolveCredentials(conf?.cloudUrl, conf?.cloudKey)
+            val api = getApi(url)
+            val authHeader = "Bearer $apiKey"
+
+            val payload = mapOf<String, Any>(
+                "id" to schoolId,
+                "school_id" to schoolId,
+                "schedule_map" to scheduleMap
+            )
+            val resp = api.upsertSchedule(
+                apiKey = apiKey,
+                auth = authHeader,
+                schoolId = schoolId,
+                schedule = payload
+            )
+            if (resp.isSuccessful) {
+                Result.success("تم حفظ الجدول ورفعه إلى السحابة وتحديث الودجت بنجاح ☁️✓")
+            } else {
+                val errBody = resp.errorBody()?.string().orEmpty()
+                Log.e("SyncRepository", "uploadScheduleToCloud HTTP ${resp.code()}: $errBody")
+                Result.failure(Exception("تم الحفظ محلياً لكن فشل الرفع للسحابة (HTTP ${resp.code()})"))
+            }
+        } catch (e: Exception) {
+            Log.e("SyncRepository", "uploadScheduleToCloud error: ${e.message}", e)
+            Result.failure(e)
         }
     }
 }

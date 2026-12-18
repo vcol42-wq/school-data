@@ -499,22 +499,44 @@ class GradeViewModel @Inject constructor(
                s.contains("لغة") || s.contains("لغات")
     }
 
-    fun addMockStudent(grade: String, section: String, subject: String, name: String) {
-        // حماية سجلات الطلاب: يمنع إضافة طلاب عشوائيين إذا كان التطبيق مقترناً بمدرسة
-        if (config.value?.schoolId?.isNotBlank() == true) {
+    fun isPrincipalAdmin(): Boolean {
+        return com.school.system.utils.RoleManager.getSelectedRole(context) == com.school.system.utils.AppRole.PRINCIPAL ||
+            config.value?.role == "supervisor"
+    }
+
+    fun addMockStudent(
+        grade: String,
+        section: String,
+        subject: String,
+        name: String,
+        onDone: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isCloudSchool = config.value?.schoolId?.isNotBlank() == true && config.value?.schoolId != "school_01"
+        if (isCloudSchool && !isPrincipalAdmin()) {
+            onDone(false, "إضافة الطلبة مقتصرة على بوابة الإدارة")
             return
         }
         viewModelScope.launch {
-            studentDao.insertStudent(
-                Student(
-                    recordNumber = (1000..9999).random().toString(),
-                    fullName = name,
-                    grade = grade,
-                    section = section,
-                    subject = subject
+            if (isCloudSchool && isPrincipalAdmin()) {
+                val res = syncRepository.addStudentsAsPrincipal(grade, section, listOf(name), activeSubject = subject)
+                if (res.isSuccess) {
+                    onDone(true, "تمت إضافة الطالب وحفظه في السحابة بنجاح ☁️✓")
+                } else {
+                    onDone(false, res.exceptionOrNull()?.message ?: "تعذر إضافة الطالب للسحابة")
+                }
+            } else {
+                studentDao.insertStudent(
+                    Student(
+                        recordNumber = (1000..9999).random().toString(),
+                        fullName = name,
+                        grade = grade,
+                        section = section,
+                        subject = subject
+                    )
                 )
-            )
-            syncManager.propagateStudents()
+                syncManager.propagateStudents()
+                onDone(true, "تمت إضافة الطالب بنجاح")
+            }
         }
     }
 
@@ -526,12 +548,20 @@ class GradeViewModel @Inject constructor(
         onlyMatchExisting: Boolean = false,
         onDone: (Int) -> Unit = {}
     ) {
-        // حماية سجلات الطلاب: يمنع استيراد أو استبدال قوائم الطلاب عند الاتصال بالمدرسة
-        if (config.value?.schoolId?.isNotBlank() == true) {
+        val isCloudSchool = config.value?.schoolId?.isNotBlank() == true && config.value?.schoolId != "school_01"
+        if (isCloudSchool && !isPrincipalAdmin()) {
             onDone(0)
             return
         }
         viewModelScope.launch {
+            if (isCloudSchool && isPrincipalAdmin()) {
+                val lines = rawNamesText.split(Regex("[\r\n;,|]+"))
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && !it.contains("الاسم") && !it.contains("تسلسل") && !it.contains("اسم الطالب") }
+                val res = syncRepository.addStudentsAsPrincipal(grade, section, lines, activeSubject = subject)
+                onDone(res.getOrNull() ?: 0)
+                return@launch
+            }
             val existingStudents = studentDao.getStudentsForGradeAndSection(grade, section)
             val existingByName = existingStudents
                 .groupBy { normalizeStudentName(it.fullName) }
@@ -592,16 +622,56 @@ class GradeViewModel @Inject constructor(
             .lowercase()
     }
 
-    fun updateStudentName(student: Student, newName: String) {
-        // حماية سجلات الطلاب: يمنع تعديل أسماء الطلاب من جوال المعلم عند الاقتران بالمدرسة
-        if (config.value?.schoolId?.isNotBlank() == true) {
+    fun updateStudentName(
+        student: Student,
+        newName: String,
+        newGrade: String = student.grade,
+        newSection: String = student.section,
+        onDone: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isCloudSchool = config.value?.schoolId?.isNotBlank() == true && config.value?.schoolId != "school_01"
+        if (isCloudSchool && !isPrincipalAdmin()) {
+            onDone(false, "تعديل أسماء الطلاب مقتصر على بوابة الإدارة")
             return
         }
         viewModelScope.launch {
             val trimmedName = newName.trim()
-            studentDao.updateStudent(student.copy(fullName = trimmedName))
-            if (student.recordNumber.isNotEmpty()) {
-                studentDao.updateStudentNameForAllSubjects(student.grade, student.section, student.recordNumber, trimmedName)
+            if (isCloudSchool && isPrincipalAdmin()) {
+                val res = syncRepository.updateStudentAsPrincipal(
+                    recordNumber = student.recordNumber,
+                    oldGrade = student.grade,
+                    oldSection = student.section,
+                    newFullName = trimmedName,
+                    newGrade = newGrade.trim().ifBlank { student.grade },
+                    newSection = newSection.trim().ifBlank { student.section }
+                )
+                if (res.isSuccess) {
+                    onDone(true, res.getOrNull() ?: "تم تحديث الاسم في السحابة بنجاح ☁️✓")
+                } else {
+                    onDone(false, res.exceptionOrNull()?.message ?: "تعذر تحديث الاسم في السحابة")
+                }
+            } else {
+                studentDao.updateStudent(student.copy(fullName = trimmedName))
+                if (student.recordNumber.isNotEmpty()) {
+                    studentDao.updateStudentNameForAllSubjects(student.grade, student.section, student.recordNumber, trimmedName)
+                }
+                onDone(true, "تم تحديث اسم الطالب بنجاح ✓")
+            }
+        }
+    }
+
+    fun deleteStudentAsPrincipal(student: Student, onDone: (Boolean, String) -> Unit) {
+        if (!isPrincipalAdmin()) {
+            onDone(false, "حذف الطلبة مقتصر على بوابة الإدارة")
+            return
+        }
+        viewModelScope.launch {
+            val ok = syncRepository.deleteStudentPermanently(student)
+            if (ok) {
+                syncRepository.clearMemoryCache()
+                onDone(true, "تم حذف الطالب نهائياً من المدرسة والسحابة 🗑️✓")
+            } else {
+                onDone(false, "تعذر حذف الطالب، تأكد من اتصال الإنترنت")
             }
         }
     }

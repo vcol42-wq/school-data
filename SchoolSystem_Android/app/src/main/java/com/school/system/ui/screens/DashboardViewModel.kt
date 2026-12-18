@@ -237,5 +237,78 @@ class DashboardViewModel @Inject constructor(
             }
         }
     }
+
+    fun fetchCloudStudentsForPrincipal(
+        onResult: (Boolean, List<com.school.system.data.SupabaseStudentDto>, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = syncRepository.fetchAllSchoolStudentsForPrincipal()
+            if (result.isSuccess) {
+                onResult(true, result.getOrNull().orEmpty(), null)
+            } else {
+                onResult(false, emptyList(), result.exceptionOrNull()?.message)
+            }
+        }
+    }
+
+    fun addStudentsAsPrincipal(
+        grade: String,
+        section: String,
+        names: List<String>,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = syncRepository.addStudentsAsPrincipal(grade, section, names)
+            if (result.isSuccess) {
+                val count = result.getOrNull() ?: 0
+                onResult(true, "تمت إضافة ورفع ($count) طالب إلى السحابة بنجاح ☁️✓")
+            } else {
+                onResult(false, result.exceptionOrNull()?.message ?: "تعذر إضافة الطلبة")
+            }
+        }
+    }
+
+    fun updateStudentAsPrincipal(
+        recordNumber: String,
+        oldGrade: String,
+        oldSection: String,
+        newFullName: String,
+        newGrade: String,
+        newSection: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = syncRepository.updateStudentAsPrincipal(
+                recordNumber = recordNumber,
+                oldGrade = oldGrade,
+                oldSection = oldSection,
+                newFullName = newFullName,
+                newGrade = newGrade,
+                newSection = newSection
+            )
+            if (result.isSuccess) {
+                onResult(true, result.getOrNull() ?: "تم تحديث بيانات الطالب في السحابة ☁️✓")
+            } else {
+                onResult(false, result.exceptionOrNull()?.message ?: "فشل تحديث بيانات الطالب")
+            }
+        }
+    }
+
+    fun deleteStudentAsPrincipal(
+        recordNumber: String,
+        fullName: String,
+        grade: String,
+        section: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = syncRepository.deleteStudentByRecordAsPrincipal(recordNumber, fullName, grade, section)
+            if (result.isSuccess) {
+                onResult(true, result.getOrNull() ?: "تم حذف الطالب نهائياً 🗑️")
+            } else {
+                onResult(false, result.exceptionOrNull()?.message ?: "تعذر حذف الطالب")
+            }
+        }
+    }
 }
 

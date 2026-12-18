@@ -239,7 +239,14 @@ fun GradeRegisterScreen(
     val gradeLocks by viewModel.gradeLocks.collectAsState()
     val isAutoUploading by viewModel.isAutoUploading.collectAsState()
     val autoUploadStatus by viewModel.autoUploadStatus.collectAsState()
-    val isRosterProtected = remember(config) { config?.schoolId.orEmpty().isNotBlank() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val isPrincipalAdmin = remember(config) {
+        com.school.system.utils.RoleManager.getSelectedRole(context) == com.school.system.utils.AppRole.PRINCIPAL ||
+            config?.role == "supervisor"
+    }
+    val isRosterProtected = remember(config, isPrincipalAdmin) {
+        config?.schoolId.orEmpty().isNotBlank() && config?.schoolId != "school_01" && !isPrincipalAdmin
+    }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddStudentDialog by remember { mutableStateOf(false) }
@@ -253,7 +260,6 @@ fun GradeRegisterScreen(
     var headerToEdit by remember { mutableStateOf<Int?>(null) }
     val listState = rememberLazyListState()
 
-    val context = androidx.compose.ui.platform.LocalContext.current
     val currentTheme = com.school.system.ui.theme.LocalAppTheme.current
     val coroutineScope = rememberCoroutineScope()
     var isUploadingGrades by remember { mutableStateOf(false) }
@@ -1447,13 +1453,19 @@ fun GradeRegisterScreen(
                         onClick = {
                             if (selectedTab == 0) {
                                 if (singleName.isNotBlank()) {
-                                    viewModel.addMockStudent(grade, section, subject, singleName.trim())
-                                    Toast.makeText(context, "تمت إضافة الطالب بنجاح", Toast.LENGTH_SHORT).show()
+                                    viewModel.addMockStudent(grade, section, subject, singleName.trim()) { _, msg ->
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             } else {
                                 if (multiNamesText.isNotBlank()) {
                                     viewModel.importMultipleStudents(grade, section, subject, multiNamesText) { count ->
-                                        Toast.makeText(context, "تم استيراد $count طالب بنجاح! 🚀", Toast.LENGTH_LONG).show()
+                                        val msg = if (isPrincipalAdmin) {
+                                            "تمت إضافة ورفع $count طالب إلى السحابة بنجاح! ☁️🚀"
+                                        } else {
+                                            "تم استيراد $count طالب بنجاح! 🚀"
+                                        }
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                     }
                                 }
                             }
@@ -2087,6 +2099,9 @@ fun GradeRegisterScreen(
         if (studentToEdit != null) {
             val targetStudent = studentToEdit!!
             var editedName by remember(targetStudent) { mutableStateOf(targetStudent.fullName) }
+            var editedGrade by remember(targetStudent) { mutableStateOf(targetStudent.grade) }
+            var editedSection by remember(targetStudent) { mutableStateOf(targetStudent.section) }
+            var confirmDeleteStudent by remember(targetStudent) { mutableStateOf(false) }
 
             AlertDialog(
                 onDismissRequest = { studentToEdit = null },
@@ -2100,7 +2115,10 @@ fun GradeRegisterScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            "يمكنك تعديل وتصحيح اسم الطالب وسيتم تحديثه فورياً في جميع السجلات:",
+                            if (isPrincipalAdmin)
+                                "يمكنك تعديل اسم الطالب أو نقله لصف/شعبة أخرى أو حذفه، وسيتم تحديث السحابة وجميع السجلات فوراً:"
+                            else
+                                "يمكنك تعديل وتصحيح اسم الطالب وسيتم تحديثه فورياً في جميع السجلات:",
                             fontSize = 12.sp,
                             color = currentTheme.textSecondaryColor
                         )
@@ -2112,20 +2130,74 @@ fun GradeRegisterScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp)
                         )
+                        if (isPrincipalAdmin) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = editedGrade,
+                                    onValueChange = { editedGrade = it },
+                                    label = { Text("الصف", fontSize = 11.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1.4f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                OutlinedTextField(
+                                    value = editedSection,
+                                    onValueChange = { editedSection = it },
+                                    label = { Text("الشعبة", fontSize = 11.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(0.7f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                            if (!confirmDeleteStudent) {
+                                OutlinedButton(
+                                    onClick = { confirmDeleteStudent = true },
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDC2626).copy(alpha = 0.5f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("حذف الطالب نهائياً من السحابة 🗑️", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Button(
+                                    onClick = {
+                                        viewModel.deleteStudentAsPrincipal(targetStudent) { _, msg ->
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        }
+                                        studentToEdit = null
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("تأكيد الحذف النهائي للطالب ⚠️", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                        }
                     }
                 },
                 confirmButton = {
                     Button(
                         onClick = {
                             if (editedName.isNotBlank()) {
-                                viewModel.updateStudentName(targetStudent, editedName.trim())
+                                viewModel.updateStudentName(
+                                    student = targetStudent,
+                                    newName = editedName.trim(),
+                                    newGrade = editedGrade.trim(),
+                                    newSection = editedSection.trim()
+                                ) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
                                 studentToEdit = null
                             }
                         },
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = currentTheme.primaryColor)
                     ) {
-                        Text("حفظ التعديل ✓", fontWeight = FontWeight.Bold)
+                        Text(if (isPrincipalAdmin) "حفظ ورفع للسحابة ☁️✓" else "حفظ التعديل ✓", fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {

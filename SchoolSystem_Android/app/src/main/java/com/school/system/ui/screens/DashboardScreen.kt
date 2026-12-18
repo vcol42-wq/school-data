@@ -71,6 +71,7 @@ fun DashboardScreen(
     var packageToEdit by remember { mutableStateOf<ClassPackage?>(null) }
 
     var showExcelImportDialog by remember { mutableStateOf(false) }
+    var showPrincipalStudentManagerDialog by remember { mutableStateOf(false) }
     var showSchoolPairingQrDialog by remember { mutableStateOf(false) }
     var schoolPairingData by remember { mutableStateOf<com.school.system.data.SchoolPairingQrData?>(null) }
     var isGeneratingPairingQr by remember { mutableStateOf(false) }
@@ -389,7 +390,9 @@ fun DashboardScreen(
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             }
                         }
-                    }
+                    },
+                    onOpenStudentManager = { showPrincipalStudentManagerDialog = true },
+                    onOpenScheduleEditor = { onNavigateToSchedule() }
                 )
                 Spacer(Modifier.height(6.dp))
             }
@@ -735,6 +738,14 @@ fun DashboardScreen(
                 onUploadClasses = { classes, onProgress, onResult ->
                     viewModel.uploadImportedExcelClasses(classes, onProgress, onResult)
                 }
+            )
+        }
+
+        // Dialog 8.5: إدارة أسماء الطلبة السحابية (إضافة / تعديل / حذف من بوابة الإدارة)
+        if (showPrincipalStudentManagerDialog) {
+            PrincipalStudentManagerDialog(
+                viewModel = viewModel,
+                onDismiss = { showPrincipalStudentManagerDialog = false }
             )
         }
 
@@ -2427,6 +2438,8 @@ fun SupervisorHubCard(
     onSyncAllClasses: () -> Unit,
     onClearAllClasses: () -> Unit,
     onOpenPairingQr: () -> Unit,
+    onOpenStudentManager: () -> Unit,
+    onOpenScheduleEditor: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val currentTheme = com.school.system.ui.theme.LocalAppTheme.current
@@ -2502,6 +2515,37 @@ fun SupervisorHubCard(
             AnimatedVisibility(visible = !isMinimized) {
                 Column {
                     Spacer(Modifier.height(8.dp))
+                    // Row 0: إدارة أسماء الطلبة السحابية + تعديل الجدول السحابي (الإدارة)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onOpenStudentManager,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.ManageAccounts, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("إدارة الأسماء 👥✏️", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = onOpenScheduleEditor,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.EditCalendar, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("تعديل الجدول 📅✏️", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
                     // Row 1: مسح كل الشعب + رمز اقتران المدرسة
                     Row(
                         modifier = Modifier.fillMaxWidth(),
