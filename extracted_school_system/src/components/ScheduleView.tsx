@@ -120,10 +120,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         }
       };
 
-      // 2. Direct upsert to Supabase
+      // 2. Direct upsert to Supabase (schedules schema uses id = schoolId, schedule_map, updated_at)
       const { error } = await client.from('schedules').upsert({
         id: schoolId,
-        schedule_map: enrichedScheduleMap
+        schedule_map: enrichedScheduleMap,
+        updated_at: new Date().toISOString()
       }, { onConflict: 'id', ignoreDuplicates: false });
 
       if (error) {
@@ -351,7 +352,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         };
         await client.from('schedules').upsert({
           id: activeSchoolId,
-          schedule_map: enrichedDirectMap
+          schedule_map: enrichedDirectMap,
+          updated_at: new Date().toISOString()
         }, { onConflict: 'id', ignoreDuplicates: false });
       } catch (err) {
         console.warn('Could not sync to cloud in background:', err);
@@ -582,7 +584,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       };
       await client.from('schedules').upsert({
         id: schoolId,
-        schedule_map: enrichedUpdateMap
+        schedule_map: enrichedUpdateMap,
+        updated_at: new Date().toISOString()
       }, { onConflict: 'id', ignoreDuplicates: false });
     } catch (err) {
       console.warn('Could not sync cell edit to cloud:', err);

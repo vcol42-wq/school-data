@@ -408,6 +408,14 @@ class SyncManager @Inject constructor(
                 val diyalaPrefs = context.getSharedPreferences("diyala_school_prefs", android.content.Context.MODE_PRIVATE)
                 val diyalaSid = (diyalaPrefs.getString("school_id", "") ?: diyalaPrefs.getString("diyala_school_id", ""))?.trim().orEmpty()
                 if (diyalaSid.isNotEmpty() && diyalaSid != "school_01") return diyalaSid
+
+                val systemPrefs = context.getSharedPreferences("school_system_prefs", android.content.Context.MODE_PRIVATE)
+                val systemSid = systemPrefs.getString("school_id", "")?.trim().orEmpty()
+                if (systemSid.isNotEmpty() && systemSid != "school_01") return systemSid
+
+                val legacyPrefs = context.getSharedPreferences("com.example.theboss_preferences", android.content.Context.MODE_PRIVATE)
+                val legacySid = legacyPrefs.getString("school_id", "")?.trim().orEmpty()
+                if (legacySid.isNotEmpty() && legacySid != "school_01") return legacySid
             } catch (_: Exception) {}
         }
         return sid
@@ -856,9 +864,9 @@ class SyncManager @Inject constructor(
         )
     }
 
-    suspend fun downloadSchedule(context: android.content.Context): Boolean {
+    suspend fun downloadSchedule(context: android.content.Context, force: Boolean = false): Boolean {
         val currentConfig = configDao.getConfig().first() ?: SchoolConfig()
-        if (!currentConfig.isCloudSyncEnabled) {
+        if (!force && !currentConfig.isCloudSyncEnabled) {
             android.util.Log.d("SyncManager", "downloadSchedule aborted: isCloudSyncEnabled is false")
             return false
         }
@@ -867,8 +875,8 @@ class SyncManager @Inject constructor(
             android.util.Log.w("SyncManager", "downloadSchedule aborted: invalid schoolId ($schoolId)")
             return false
         }
-        if (!currentConfig.isVerified) {
-            configDao.saveConfig(currentConfig.copy(isVerified = true, isActivated = true))
+        if (!currentConfig.isVerified || currentConfig.schoolId != schoolId) {
+            configDao.saveConfig(currentConfig.copy(schoolId = schoolId, isVerified = true, isActivated = true))
         }
         return syncRepository.downloadSchedule(context, schoolId)
     }

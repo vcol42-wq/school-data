@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Student, AppConfig, StudentMark } from '../types';
 import { parseStudentsFromRawInput, parseExcelFileForStudents } from '../utils/parser';
-import { quickSyncStudentsToSupabase, deleteStudentFromCloud } from '../utils/syncService';
+import { quickSyncStudentsToSupabase, deleteStudentFromCloud, recordDesktopDeletedRecords } from '../utils/syncService';
 import { sortGradesList, sortSectionsAlphabetically, sortSectionsList, generateUniqueStudentId, sanitizeStudents } from '../utils/syncEngine';
 import {
   GraduationCap, 
@@ -527,15 +527,18 @@ function normalizeForSearch(str: string): string {
     }
 
     let updatedList: Student[];
+    let replacedStudents: Student[] = [];
 
     if (replaceExisting) {
       if (targetGrade && targetSection) {
         // Replace only students in this specific grade & section
+        replacedStudents = students.filter(s => s.currentGrade === targetGrade && s.section === targetSection);
         const others = students.filter(s => !(s.currentGrade === targetGrade && s.section === targetSection));
         updatedList = [...others, ...uniqueImported];
       } else {
         // Multi-section replace: group imported by (grade, section) pairs and replace existing for those pairs
         const importedPairs = new Set(uniqueImported.map(s => `${s.currentGrade || ''}:::${s.section || ''}`));
+        replacedStudents = students.filter(s => importedPairs.has(`${s.currentGrade || ''}:::${s.section || ''}`));
         const others = students.filter(s => !importedPairs.has(`${s.currentGrade || ''}:::${s.section || ''}`));
         updatedList = [...others, ...uniqueImported];
       }
@@ -614,6 +617,15 @@ function normalizeForSearch(str: string): string {
 
     // Auto Sync to Cloud immediately (Supabase)
     const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
+    if (replaceExisting && replacedStudents.length > 0) {
+      const nextRecs = new Set(updatedList.map(s => String(s.recordNumber || '').trim()).filter(Boolean));
+      const obsoleteRecs = replacedStudents
+        .map(s => String(s.recordNumber || '').trim())
+        .filter(rec => rec && !nextRecs.has(rec));
+      if (obsoleteRecs.length > 0) {
+        recordDesktopDeletedRecords(schoolId, obsoleteRecs);
+      }
+    }
     await quickSyncStudentsToSupabase(schoolId, updatedList);
 
     const duplicatesRemoved = imported.length - uniqueImported.length;

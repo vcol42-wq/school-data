@@ -61,6 +61,13 @@ interface SupabaseApi {
         @Query("select") select: String = "*"
     ): Response<List<ScheduleDto>>
 
+    // جلب خريطة الجدول بمطابقة id أو school_id لضمان عدم اختفاء الجدول
+    @GET("schedules")
+    suspend fun getSchoolScheduleByOr(
+        @Query("or") orFilter: String,
+        @Query("select") select: String = "*"
+    ): Response<List<ScheduleDto>>
+
     // جلب تعليمات الأساتذة والواجبات
     @GET("assignments")
     suspend fun getTeacherInstructions(

@@ -83,7 +83,10 @@ fun updateScheduleMapCell(
     val canonicalClassLabel = if (cleanSection.isNotBlank()) "$cleanGrade ($cleanSection)" else cleanGrade
     val targetNorm = normalizeArabicSchedule(canonicalClassLabel)
 
-    val existingDayList = (targetMap[day] as? List<*>)
+    val normDay = normalizeArabicSchedule(day)
+    val actualDayKey = targetMap.keys.firstOrNull { normalizeArabicSchedule(it) == normDay } ?: day
+
+    val existingDayList = (targetMap[actualDayKey] as? List<*>)
         ?.mapNotNull { (it as? Map<String, Any>)?.toMutableMap() }
         ?.toMutableList()
         ?: mutableListOf()
@@ -108,6 +111,7 @@ fun updateScheduleMapCell(
             )
         }
         matchedRow = mutableMapOf(
+            "id" to "sec-${cleanGrade}-${cleanSection}",
             "grade" to cleanGrade,
             "section" to cleanSection,
             "className" to canonicalClassLabel,
@@ -123,11 +127,12 @@ fun updateScheduleMapCell(
         "isOff" to (isOff || newSubject.trim().isEmpty())
     )
     matchedRow["lessons"] = lessonsMap
-    targetMap[day] = existingDayList
+    targetMap[actualDayKey] = existingDayList
 
-    // Ensure all 5 weekdays exist in map
+    // Ensure all 5 weekdays exist in map without duplicating Hamza variants
     PRINCIPAL_SCHEDULE_DAYS.forEach { d ->
-        if (!targetMap.containsKey(d)) {
+        val dNorm = normalizeArabicSchedule(d)
+        if (targetMap.keys.none { normalizeArabicSchedule(it) == dNorm }) {
             targetMap[d] = mutableListOf<Map<String, Any>>()
         }
     }
@@ -164,7 +169,9 @@ fun addClassRowToScheduleMap(
     val targetNorm = normalizeArabicSchedule(canonicalClassLabel)
 
     PRINCIPAL_SCHEDULE_DAYS.forEach { day ->
-        val dayList = (targetMap[day] as? List<*>)
+        val normDay = normalizeArabicSchedule(day)
+        val actualDayKey = targetMap.keys.firstOrNull { normalizeArabicSchedule(it) == normDay } ?: day
+        val dayList = (targetMap[actualDayKey] as? List<*>)
             ?.mapNotNull { (it as? Map<String, Any>)?.toMutableMap() }
             ?.toMutableList()
             ?: mutableListOf()
@@ -187,6 +194,7 @@ fun addClassRowToScheduleMap(
             }
             dayList.add(
                 mutableMapOf(
+                    "id" to "sec-${cleanGrade}-${cleanSection}",
                     "grade" to cleanGrade,
                     "section" to cleanSection,
                     "className" to canonicalClassLabel,
@@ -194,7 +202,7 @@ fun addClassRowToScheduleMap(
                 )
             )
         }
-        targetMap[day] = dayList
+        targetMap[actualDayKey] = dayList
     }
     return targetMap
 }

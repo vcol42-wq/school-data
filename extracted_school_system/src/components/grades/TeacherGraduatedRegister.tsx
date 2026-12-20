@@ -86,38 +86,13 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
     };
   };
 
+  // 🔒 رصد الدرجات محصور بتطبيق الأستاذ حصراً (شاشة سطح المكتب للعرض والطباعة فقط)
   const handleFieldChange = (
-    studentId: string,
-    field: keyof StudentMark,
-    val: number | null
+    _studentId: string,
+    _field: keyof StudentMark,
+    _val: number | null
   ) => {
-    onUpdateStudentMark(studentId, selectedSubject, prev => {
-      const next: StudentMark = { ...prev, [field]: val };
-
-      // 1. إعادة حساب معدل الفصل الأول
-      const m1 = next.m1MonthAvg || 0;
-      const m2 = next.m2MonthAvg || 0;
-      const m1_3 = showThirdMonthTerm1 ? (next.m1Month3 || 0) : 0;
-      next.term1Avg = calculateTermAverage(m1, m2, m1_3 > 0 ? m1_3 : undefined);
-
-      // 2. إعادة حساب معدل الفصل الثاني
-      const m3 = next.m3MonthAvg || 0;
-      const m4 = next.m4MonthAvg || 0;
-      const m2_3 = showThirdMonthTerm2 ? (next.m2Month3 || 0) : 0;
-      next.term2Avg = calculateTermAverage(m3, m4, m2_3 > 0 ? m2_3 : undefined);
-
-      // 3. إعادة حساب السعي السنوي بالمعادلة الوزارية (ف1 + نصف سنة + ف2) / 3
-      const t1 = next.term1Avg || 0;
-      const mid = next.midtermFinalGrade || 0;
-      const t2 = next.term2Avg || 0;
-      next.annualAverage = calculateYearlyEffort(t1, mid, t2);
-
-      // 4. إعادة حساب الدرجة النهائية
-      const exam = (next.finalWrittenD2 && next.finalWrittenD2 > 0) ? next.finalWrittenD2 : (next.finalWrittenD1 || 0);
-      next.finalGrade = calculateFinalGradeScore(next.annualAverage || 0, exam);
-
-      return next;
-    });
+    return;
   };
 
   return (
@@ -297,15 +272,13 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                       <td className="py-1 px-1 border-r border-slate-200">
                         <input
                           type="number"
+                          readOnly
                           min="0"
                           max="100"
                           value={mark.m1MonthAvg && mark.m1MonthAvg > 0 ? mark.m1MonthAvg : ''}
-                          onChange={e => {
-                            const val = parseInt(e.target.value, 10);
-                            handleFieldChange(std.id, 'm1MonthAvg', isNaN(val) ? 0 : val);
-                          }}
+                          title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                           placeholder="—"
-                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-slate-200 focus:border-indigo-500 outline-none"
+                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-slate-200 bg-slate-50/70 text-slate-700 cursor-default outline-none"
                         />
                       </td>
 
@@ -313,15 +286,13 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                       <td className="py-1 px-1 border-r border-slate-200">
                         <input
                           type="number"
+                          readOnly
                           min="0"
                           max="100"
                           value={mark.m2MonthAvg && mark.m2MonthAvg > 0 ? mark.m2MonthAvg : ''}
-                          onChange={e => {
-                            const val = parseInt(e.target.value, 10);
-                            handleFieldChange(std.id, 'm2MonthAvg', isNaN(val) ? 0 : val);
-                          }}
+                          title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                           placeholder="—"
-                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-slate-200 focus:border-indigo-500 outline-none"
+                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-slate-200 bg-slate-50/70 text-slate-700 cursor-default outline-none"
                         />
                       </td>
 
@@ -330,15 +301,13 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                         <td className="py-1 px-1 border-r border-slate-200 bg-indigo-50/50">
                           <input
                             type="number"
+                            readOnly
                             min="0"
                             max="100"
                             value={mark.m1Month3 && mark.m1Month3 > 0 ? mark.m1Month3 : ''}
-                            onChange={e => {
-                              const val = parseInt(e.target.value, 10);
-                              handleFieldChange(std.id, 'm1Month3', isNaN(val) ? 0 : val);
-                            }}
+                            title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                             placeholder="—"
-                            className="w-13 text-center py-1 rounded-md font-mono text-xs border border-indigo-200 focus:border-indigo-500 bg-white outline-none"
+                            className="w-13 text-center py-1 rounded-md font-mono text-xs border border-indigo-200 bg-indigo-50/40 text-slate-700 cursor-default outline-none"
                           />
                         </td>
                       )}
@@ -352,15 +321,13 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                       <td className="py-1 px-1 border-r border-slate-200">
                         <input
                           type="number"
+                          readOnly
                           min="0"
                           max="100"
                           value={mark.midtermFinalGrade && mark.midtermFinalGrade > 0 ? mark.midtermFinalGrade : ''}
-                          onChange={e => {
-                            const val = parseInt(e.target.value, 10);
-                            handleFieldChange(std.id, 'midtermFinalGrade', isNaN(val) ? 0 : val);
-                          }}
+                          title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                           placeholder="—"
-                          className="w-14 text-center py-1 rounded-md font-mono font-bold text-xs border border-emerald-300 focus:border-emerald-500 bg-emerald-50/30 outline-none"
+                          className="w-14 text-center py-1 rounded-md font-mono font-bold text-xs border border-emerald-300 bg-emerald-50/40 text-slate-700 cursor-default outline-none"
                         />
                       </td>
 
@@ -368,15 +335,13 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                       <td className="py-1 px-1 border-r border-slate-200">
                         <input
                           type="number"
+                          readOnly
                           min="0"
                           max="100"
                           value={mark.m3MonthAvg && mark.m3MonthAvg > 0 ? mark.m3MonthAvg : ''}
-                          onChange={e => {
-                            const val = parseInt(e.target.value, 10);
-                            handleFieldChange(std.id, 'm3MonthAvg', isNaN(val) ? 0 : val);
-                          }}
+                          title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                           placeholder="—"
-                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-slate-200 focus:border-indigo-500 outline-none"
+                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-slate-200 bg-slate-50/70 text-slate-700 cursor-default outline-none"
                         />
                       </td>
 
@@ -384,15 +349,13 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                       <td className="py-1 px-1 border-r border-slate-200">
                         <input
                           type="number"
+                          readOnly
                           min="0"
                           max="100"
                           value={mark.m4MonthAvg && mark.m4MonthAvg > 0 ? mark.m4MonthAvg : ''}
-                          onChange={e => {
-                            const val = parseInt(e.target.value, 10);
-                            handleFieldChange(std.id, 'm4MonthAvg', isNaN(val) ? 0 : val);
-                          }}
+                          title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                           placeholder="—"
-                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-slate-200 focus:border-indigo-500 outline-none"
+                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-slate-200 bg-slate-50/70 text-slate-700 cursor-default outline-none"
                         />
                       </td>
 
@@ -401,15 +364,13 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                         <td className="py-1 px-1 border-r border-slate-200 bg-purple-50/50">
                           <input
                             type="number"
+                            readOnly
                             min="0"
                             max="100"
                             value={mark.m2Month3 && mark.m2Month3 > 0 ? mark.m2Month3 : ''}
-                            onChange={e => {
-                              const val = parseInt(e.target.value, 10);
-                              handleFieldChange(std.id, 'm2Month3', isNaN(val) ? 0 : val);
-                            }}
+                            title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                             placeholder="—"
-                            className="w-13 text-center py-1 rounded-md font-mono text-xs border border-purple-200 focus:border-purple-500 bg-white outline-none"
+                            className="w-13 text-center py-1 rounded-md font-mono text-xs border border-purple-200 bg-purple-50/40 text-slate-700 cursor-default outline-none"
                           />
                         </td>
                       )}
@@ -428,15 +389,13 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                       <td className="py-1 px-1 border-r border-slate-200">
                         <input
                           type="number"
+                          readOnly
                           min="0"
                           max="100"
                           value={mark.finalWrittenD1 && mark.finalWrittenD1 > 0 ? mark.finalWrittenD1 : ''}
-                          onChange={e => {
-                            const val = parseInt(e.target.value, 10);
-                            handleFieldChange(std.id, 'finalWrittenD1', isNaN(val) ? 0 : val);
-                          }}
+                          title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                           placeholder="—"
-                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-rose-200 focus:border-rose-500 outline-none"
+                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-rose-200 bg-rose-50/40 text-slate-700 cursor-default outline-none"
                         />
                       </td>
 
@@ -444,15 +403,13 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                       <td className="py-1 px-1 border-r border-slate-200">
                         <input
                           type="number"
+                          readOnly
                           min="0"
                           max="100"
                           value={mark.finalWrittenD2 && mark.finalWrittenD2 > 0 ? mark.finalWrittenD2 : ''}
-                          onChange={e => {
-                            const val = parseInt(e.target.value, 10);
-                            handleFieldChange(std.id, 'finalWrittenD2', isNaN(val) ? null : val);
-                          }}
+                          title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                           placeholder="—"
-                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-purple-200 focus:border-purple-500 outline-none"
+                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-purple-200 bg-purple-50/40 text-slate-700 cursor-default outline-none"
                         />
                       </td>
 

@@ -873,50 +873,11 @@ ${gradesDataText}
     }
   };
 
-  // Handle Final Review & Send to Cloud
+  // 🔒 سياسة حماية الدرجات: تعديل ورصد الدرجات محصور حصراً بتطبيق الأستاذ على الأندرويد
   const handleExecuteSendToCloud = () => {
-    if (!isVerifiedByPrincipal) {
-      setShowReviewModal(false);
-      setShowOtpModal(true);
-      return;
-    }
-
-    setIsSyncingCloud(true);
-    setTimeout(() => {
-      setStudents(prev => {
-        const updated = prev.map(s => {
-          const updatedMark = sessionMarks[s.id];
-          if (updatedMark && s.currentGrade === currentGrade && s.section === currentSection) {
-            const marks = [...(s.marksHistory || [])];
-            const currentYear = s.registrationYear || '2024-2025';
-            const markIdx = marks.findIndex(m => m.subject === currentSubject && m.year === currentYear);
-
-            if (markIdx !== -1) {
-              marks[markIdx] = updatedMark;
-            } else {
-              marks.push(updatedMark);
-            }
-
-            return {
-              ...s,
-              marksHistory: marks,
-              finalYearScore: updatedMark.finalGrade,
-              previousYearResult: (updatedMark.finalGrade || 0) >= 50 ? `ناجح (${updatedMark.finalGrade})` : `راسب (${updatedMark.finalGrade})`
-            };
-          }
-          return s;
-        });
-        localStorage.setItem('diyala_school_students', JSON.stringify(updated));
-        window.dispatchEvent(new Event('school_data_updated'));
-        return updated;
-      });
-
-      setIsSyncingCloud(false);
-      setShowReviewModal(false);
-      setSyncSuccessToast(`تمت المزامنة بنجاح مع سحابة المدرسة (${config.schoolName}) وتم اعتماد الدرجات رسمياً!`);
-      speakArabic('تمت المزامنة وحفظ الدرجات بنجاح في سحابة المدرسة');
-      setTimeout(() => setSyncSuccessToast(null), 5000);
-    }, 1500);
+    setShowReviewModal(false);
+    setSyncSuccessToast('🔒 رصد وتعديل الدرجات محصور بتطبيق الأستاذ على الأندرويد حصراً — شاشة سطح المكتب للعرض والطباعة فقط.');
+    setTimeout(() => setSyncSuccessToast(null), 5000);
   };
 
   return (

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   ActiveView, 
   AppTheme, 
@@ -54,7 +54,7 @@ import { MobilePrincipalDashboard } from './components/MobilePrincipalDashboard'
 import { TeacherAuthorityHub } from './components/TeacherAuthorityHub';
 import { LicenseModal } from './components/LicenseModal';
 import { Sparkles } from 'lucide-react';
-import { exportSchoolData, importGradesAndAttendance, purgeSchoolDataFromCloud } from './utils/syncService';
+import { exportSchoolData, importGradesAndAttendance, purgeSchoolDataFromCloud, syncAndMergeAndroidPrincipalChanges } from './utils/syncService';
 import { getSupabase } from './utils/supabaseClient';
 import { sanitizeStudents } from './utils/syncEngine';
 import { isDesktopActivated } from './utils/licenseService';
@@ -207,6 +207,12 @@ export default function App() {
     if (config.adminEmail) localStorage.setItem('diyala_admin_email', config.adminEmail);
   }, [config.schoolName, config.schoolId, config.pairingCode, config.studentPairingCode, config.principalPairingCode, config.adminEmail]);
 
+  // Silent Android Principal Merge coordination refs & subtle toast
+  const hasInitialAndroidMergeCompletedRef = useRef<boolean>(false);
+  const suppressNextAutoExportRef = useRef<boolean>(false);
+  const isAndroidMergeInFlightRef = useRef<boolean>(false);
+  const [principalMergeNotice, setPrincipalMergeNotice] = useState<string | null>(null);
+
   // Automatic Background Cloud Sync for School, Students, Staff, and Classes
   useEffect(() => {
     if (!isAutoSyncEnabled) return;
@@ -217,43 +223,123 @@ export default function App() {
       return;
     }
 
+    // Do not push Desktop data until initial Android Principal silent merge finishes
+    if (!hasInitialAndroidMergeCompletedRef.current) return;
+
+    // Skip echo export caused directly by applying a silent Android Principal merge
+    if (suppressNextAutoExportRef.current) {
+      suppressNextAutoExportRef.current = false;
+      return;
+    }
+
     const activeSchoolId = config.schoolId;
     const activeSchoolName = config.schoolName;
     const activePairingCode = config.pairingCode || '112233';
     const activeEmail = config.adminEmail || '';
 
-    const timer = setTimeout(() => {
-      exportSchoolData(
-        activeSchoolId,
-        activeSchoolName,
-        activePairingCode,
-        activeEmail,
-        students,
-        staffList,
-        scheduleMap
-      ).then(res => {
+    const timer = setTimeout(async () => {
+      try {
+        // Always check & silently merge any pending Android Principal edits BEFORE pushing Desktop data
+        let studentsToExport = students;
+        let scheduleToExport = scheduleMap;
+
+        const preMerge = await syncAndMergeAndroidPrincipalChanges(activeSchoolId, students, scheduleMap);
+        if (preMerge.hasChanges) {
+          studentsToExport = preMerge.mergedStudents;
+          if (preMerge.mergedSchedule) {
+            scheduleToExport = preMerge.mergedSchedule;
+          }
+          suppressNextAutoExportRef.current = true;
+          setStudents(studentsToExport);
+          try {
+            localStorage.setItem('diyala_school_students', JSON.stringify(studentsToExport));
+          } catch (_) {}
+          if (preMerge.mergedSchedule) {
+            setScheduleMap(preMerge.mergedSchedule);
+            try {
+              localStorage.setItem('diyala_school_schedule', JSON.stringify(preMerge.mergedSchedule));
+            } catch (_) {}
+          }
+          if (preMerge.summary) {
+            setPrincipalMergeNotice(preMerge.summary);
+            setTimeout(() => setPrincipalMergeNotice(null), 6500);
+          }
+        }
+
+        const res = await exportSchoolData(
+          activeSchoolId,
+          activeSchoolName,
+          activePairingCode,
+          activeEmail,
+          studentsToExport,
+          staffList,
+          scheduleToExport
+        );
         if (res.success) {
           console.log('✓ Auto Cloud Sync Completed:', res.message);
         }
-      }).catch(e => console.warn('Auto Cloud Sync warning:', e));
+      } catch (e) {
+        console.warn('Auto Cloud Sync warning:', e);
+      }
     }, 1500);
 
     return () => clearTimeout(timer);
   }, [config.schoolId, config.schoolName, config.pairingCode, config.adminEmail, students, staffList, scheduleMap]);
 
-  // Automatic Background Grade Sync: listens to Supabase Realtime for uploaded grades from teacher devices
+  // Automatic Background Sync: Silent Android Principal Merge + Teacher Grades Pull (Realtime + Polling)
   useEffect(() => {
     if (!isAutoSyncEnabled) return;
     const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'SCH-KAB2-5055';
     if (!schoolId) return;
 
+    const resolveTargetSchoolId = () => (
+      (config.schoolId && config.schoolId !== 'school_01')
+        ? config.schoolId
+        : (localStorage.getItem('diyala_school_id') && localStorage.getItem('diyala_school_id') !== 'school_01')
+          ? localStorage.getItem('diyala_school_id')!
+          : 'SCH-KAB2-5055'
+    );
+
+    const pullAndroidPrincipalChanges = async () => {
+      if (isAndroidMergeInFlightRef.current) return;
+      isAndroidMergeInFlightRef.current = true;
+      try {
+        const targetSchoolId = resolveTargetSchoolId();
+        const storedStudents = localStorage.getItem('diyala_school_students');
+        const currentList: Student[] = storedStudents ? JSON.parse(storedStudents) : students;
+        const storedSched = localStorage.getItem('diyala_school_schedule');
+        const currentSched: DayScheduleMap = storedSched ? JSON.parse(storedSched) : scheduleMap;
+
+        const mergeRes = await syncAndMergeAndroidPrincipalChanges(targetSchoolId, currentList, currentSched);
+        if (mergeRes.hasChanges) {
+          suppressNextAutoExportRef.current = true;
+          setStudents(mergeRes.mergedStudents);
+          try {
+            localStorage.setItem('diyala_school_students', JSON.stringify(mergeRes.mergedStudents));
+          } catch (_) {}
+          if (mergeRes.mergedSchedule) {
+            setScheduleMap(mergeRes.mergedSchedule);
+            try {
+              localStorage.setItem('diyala_school_schedule', JSON.stringify(mergeRes.mergedSchedule));
+            } catch (_) {}
+          }
+          window.dispatchEvent(new Event('school_data_updated'));
+          if (mergeRes.summary) {
+            setPrincipalMergeNotice(mergeRes.summary);
+            setTimeout(() => setPrincipalMergeNotice(null), 6500);
+          }
+        }
+      } catch (e) {
+        console.warn('Background Android Principal merge notice:', e);
+      } finally {
+        hasInitialAndroidMergeCompletedRef.current = true;
+        isAndroidMergeInFlightRef.current = false;
+      }
+    };
+
     const pullLatestGrades = async () => {
       try {
-        const targetSchoolId = (config.schoolId && config.schoolId !== 'school_01')
-          ? config.schoolId
-          : (localStorage.getItem('diyala_school_id') && localStorage.getItem('diyala_school_id') !== 'school_01')
-            ? localStorage.getItem('diyala_school_id')!
-            : 'SCH-KAB2-5055';
+        const targetSchoolId = resolveTargetSchoolId();
         const stored = localStorage.getItem('diyala_school_students');
         const currentList = stored ? JSON.parse(stored) : students;
         if (!currentList || currentList.length === 0) {
@@ -262,6 +348,7 @@ export default function App() {
         }
         const res = await importGradesAndAttendance(targetSchoolId, currentList);
         if (res.success && res.updatedStudents) {
+          suppressNextAutoExportRef.current = true;
           setStudents(res.updatedStudents);
         }
       } catch (e) {
@@ -269,21 +356,32 @@ export default function App() {
       }
     };
 
-    // 1. Initial silent check on app launch
-    pullLatestGrades();
+    // 1. Initial silent check on app launch: merge Android Principal edits FIRST, then pull teacher grades
+    pullAndroidPrincipalChanges().then(() => pullLatestGrades());
 
-    // 2. Realtime listener for teacher grade uploads
+    // 2. Realtime listener for teacher grade uploads AND Android Principal changes
     const client = getSupabase(schoolId);
-    const channelName = `global_grades_sync_${Date.now()}`;
+    const channelName = `global_school_sync_${Date.now()}`;
     const channel = client.channel(channelName)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'grades' }, (payload) => {
         console.log('[Global Realtime] Teacher uploaded grades to Supabase:', payload);
         pullLatestGrades();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'schools' }, () => {
+        pullAndroidPrincipalChanges();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'students' }, () => {
+        pullAndroidPrincipalChanges();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'schedules' }, () => {
+        pullAndroidPrincipalChanges();
+      })
       .subscribe();
 
-    // 3. Periodic fallback check every 10 seconds for seamless automatic pulling
-    const interval = setInterval(pullLatestGrades, 10000);
+    // 3. Periodic fallback check every 15 seconds for seamless automatic pulling
+    const interval = setInterval(() => {
+      pullAndroidPrincipalChanges().then(() => pullLatestGrades());
+    }, 15000);
 
     return () => {
       try {
@@ -662,6 +760,14 @@ export default function App() {
         />
       )}
 
+
+      {/* Subtle Non-Blocking Toast for Silent Android Principal Auto-Merge */}
+      {principalMergeNotice && (
+        <div className="fixed bottom-6 left-6 z-50 max-w-md bg-emerald-950/95 text-emerald-50 border border-emerald-400/50 px-4 py-3 rounded-2xl shadow-2xl text-xs font-bold flex items-center gap-3 dir-rtl backdrop-blur-md">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+          <span className="leading-relaxed">{principalMergeNotice}</span>
+        </div>
+      )}
 
       {/* Floating AI Assistant Button */}
       <button

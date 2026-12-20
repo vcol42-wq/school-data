@@ -696,6 +696,19 @@ export async function exportSchoolDataWithProgress(
     const studentPairingCode = (typeof window !== 'undefined' ? localStorage.getItem('diyala_student_pairing_code') : null) || '';
     const principalPairingCode = (typeof window !== 'undefined' ? localStorage.getItem('diyala_principal_pairing_code') : null) || '';
 
+    // Preserve pending Android Principal change tickets in schools.config
+    let existingCloudConfig: Record<string, any> = {};
+    try {
+      const { data: schoolRow } = await client.from('schools').select('config').eq('id', schoolId).maybeSingle();
+      if (schoolRow?.config && typeof schoolRow.config === 'object') {
+        existingCloudConfig = { ...schoolRow.config };
+      }
+    } catch (_) {}
+    const pendingPrincipalTickets = Array.isArray(existingCloudConfig.android_principal_changes)
+      ? existingCloudConfig.android_principal_changes
+      : [];
+    const hasPendingAndroidScheduleUpdate = pendingPrincipalTickets.some((t: any) => t?.type === 'UPDATE_SCHEDULE');
+
     const schoolPayload = [
       {
         id: schoolId,
@@ -703,9 +716,11 @@ export async function exportSchoolDataWithProgress(
         pairing_code: pairingCode,
         admin_email: adminEmail,
         config: {
+          ...existingCloudConfig,
           ...timingConfig,
           student_pairing_code: studentPairingCode,
-          principal_pairing_code: principalPairingCode
+          principal_pairing_code: principalPairingCode,
+          ...(pendingPrincipalTickets.length > 0 ? { android_principal_changes: pendingPrincipalTickets } : {})
         }
       }
     ];
@@ -1094,33 +1109,46 @@ export async function exportSchoolDataWithProgress(
         if (studentError) throw new Error(`خطأ في رفع سجل الطلاب: ${studentError.message}`);
       }
 
-      // Sync deletions: compare cloud records strictly against the EXACT record_numbers just uploaded
+      // Tombstone-only deletion: ONLY delete cloud students explicitly deleted on Desktop.
+      // Never blindly delete cloud students added from Android Principal Portal!
       const localRecordNumbers = new Set<string>(
         safeStudentsPayload.map(s => String(s.record_number || '').trim()).filter(Boolean)
       );
+      const tombstoneKey = `diyala_desktop_deleted_records_${schoolId.trim()}`;
+      let tombstoneSet = new Set<string>();
+      try {
+        const rawT = typeof window !== 'undefined' ? localStorage.getItem(tombstoneKey) : null;
+        if (rawT) {
+          const parsedT = JSON.parse(rawT);
+          if (Array.isArray(parsedT)) {
+            parsedT.forEach((r: any) => {
+              const c = String(r || '').trim();
+              if (c) tombstoneSet.add(c);
+            });
+          }
+        }
+      } catch (_) {}
 
-      // Fetch ALL cloud students (paginated, bypassing Supabase 1,000-row cap) to find those deleted locally
-      const { data: cloudStudents, isComplete } = await fetchAllCloudStudentsPaginated(
-        client,
-        schoolId,
-        'record_number'
-      );
-
-      if (isComplete && cloudStudents.length > 0) {
-        const toDeleteRecs = cloudStudents
-          .map(cs => String(cs.record_number || '').trim())
-          .filter(recNum => recNum && !localRecordNumbers.has(recNum));
-
+      const toDeleteRecs = Array.from(tombstoneSet).filter(recNum => recNum && !localRecordNumbers.has(recNum));
+      if (toDeleteRecs.length > 0) {
         let deletedCount = 0;
         for (let i = 0; i < toDeleteRecs.length; i += 100) {
           const batch = toDeleteRecs.slice(i, i + 100);
-          await client.from('students').delete().eq('school_id', schoolId).in('record_number', batch);
+          const { error: delStdErr } = await client.from('students').delete().eq('school_id', schoolId).in('record_number', batch);
           await client.from('grades').delete().eq('school_id', schoolId).in('student_record_number', batch);
           await client.from('attendance').delete().eq('school_id', schoolId).in('student_record_number', batch);
-          deletedCount += batch.length;
+          if (!delStdErr) {
+            batch.forEach(r => tombstoneSet.delete(r));
+            deletedCount += batch.length;
+          }
         }
+        try {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem(tombstoneKey, JSON.stringify(Array.from(tombstoneSet)));
+          }
+        } catch (_) {}
         if (deletedCount > 0) {
-          emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, `تم تصدير ${safeStudentsPayload.length} طالب وحذف ${deletedCount} طالب محذوف محلياُ من السحابة ✓`, 'success', safeStudentsPayload.length);
+          emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, `تم تصدير ${safeStudentsPayload.length} طالب وحذف ${deletedCount} طالب محذوف محلياً من السحابة ✓`, 'success', safeStudentsPayload.length);
         } else {
           emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, `تم تصدير ${safeStudentsPayload.length} طالب بنجاح مع أسمائهم الكاملة ✓`, 'success', safeStudentsPayload.length);
         }
@@ -1128,31 +1156,28 @@ export async function exportSchoolDataWithProgress(
         emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, `تم تصدير ${safeStudentsPayload.length} طالب بنجاح مع أسمائهم الكاملة ✓`, 'success', safeStudentsPayload.length);
       }
     } else {
-      // When local students are empty (e.g. cleared/reset), wipe cloud students, grades, and attendance
-      try {
-        await client.from('students').delete().eq('school_id', schoolId);
-        await client.from('grades').delete().eq('school_id', schoolId);
-        await client.from('attendance').delete().eq('school_id', schoolId);
-      } catch (_) {}
-      emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, 'تم تفريغ سجل الطلاب في السحابة لعدم وجود طلاب محلياً', 'success', 0);
+      emit('step_students', 8, 'تصدير سجل الطلاب الموحد والأسماء الكاملة', 96, 'لا توجد سجلات محلية لرفعها (تم الحفاظ على بيانات السحابة لحماية تعديلات بوابة المدير)', 'success', 0);
     }
 
     // ----------------------------------------------------
-    // Step 9: Export Schedule Map
+    // Step 9: Export Schedule Map (only when Desktop has actual class rows AND no pending Android Principal update)
     // ----------------------------------------------------
     emit('step_schedule', 9, 'تصدير الجدول الأسبوعي للمدرسة', 98, 'جاري رفع خريطة جدول الحصص والتوقيتات...', 'active');
-    const finalScheduleMap = (scheduleMap && Object.keys(scheduleMap).length > 0)
-      ? { ...scheduleMap, _timing: timingConfig }
-      : { 'الأحد': [], 'الإثنين': [], 'الثلاثاء': [], 'الأربعاء': [], 'الخميس': [], _timing: timingConfig };
+    const hasScheduleRows = !!scheduleMap && Object.entries(scheduleMap).some(
+      ([k, v]) => !k.startsWith('_') && Array.isArray(v) && v.length > 0
+    );
 
-    const { error: scheduleError } = await client.from('schedules').upsert({
-      id: schoolId,
-      school_id: schoolId,
-      schedule_map: finalScheduleMap
-    }, { onConflict: 'id', ignoreDuplicates: false });
+    if (hasScheduleRows && !hasPendingAndroidScheduleUpdate) {
+      const finalScheduleMap = { ...scheduleMap, _timing: timingConfig };
+      const { error: scheduleError } = await client.from('schedules').upsert({
+        id: schoolId,
+        schedule_map: finalScheduleMap,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'id', ignoreDuplicates: false });
 
-    if (scheduleError) {
-      console.warn('Schedule Sync Warning:', scheduleError.message);
+      if (scheduleError) {
+        console.warn('Schedule Sync Warning:', scheduleError.message);
+      }
     }
     emit('step_schedule', 9, 'تصدير الجدول الأسبوعي للمدرسة', 100, 'اكتمل رفع وتحديث جميع الجداول والرموز السحابية بنجاح 100% 🚀', 'success', 1);
 

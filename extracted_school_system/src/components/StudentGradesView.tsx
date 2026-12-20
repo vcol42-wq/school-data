@@ -22,7 +22,8 @@ import {
   Trash2,
   Calendar,
   Building2,
-  BookOpen
+  BookOpen,
+  Lock
 } from 'lucide-react';
 import { importGradesAndAttendance, normalizeArabic } from '../utils/syncService';
 import { getSupabase } from '../utils/supabaseClient';
@@ -168,54 +169,13 @@ export const StudentGradesView: React.FC<StudentGradesViewProps> = ({
     saveSubjects(updated);
   };
 
-  // دالة تحديث درجة طالب موحدة وشاملة
+  // 🔒 قفل تعديل الدرجات في سطح المكتب: الرصد والتعديل محصور حصراً بتطبيق الأستاذ
   const handleUpdateStudentMark = (
-    studentId: string,
-    subject: string,
-    updater: (prevMark: StudentMark) => StudentMark
+    _studentId: string,
+    _subject: string,
+    _updater: (prevMark: StudentMark) => StudentMark
   ) => {
-    const currentYear = '2025-2026';
-    setStudents(prev => {
-      const targetIndex = prev.findIndex(s => s.id === studentId);
-      if (targetIndex === -1) return prev;
-
-      const updated = [...prev];
-      const targetStudent = { ...updated[targetIndex] };
-      const history = [...(targetStudent.marksHistory || [])];
-      const normSubj = normalizeArabic(subject);
-      let markIndex = history.findIndex(m => normalizeArabic(m.subject) === normSubj);
-
-      let currentMark: StudentMark = markIndex > -1 ? history[markIndex] : {
-        year: targetStudent.registrationYear || currentYear,
-        subject,
-        term1Avg: 0,
-        midtermFinalGrade: 0,
-        term2Avg: 0,
-        annualAverage: 0,
-        finalWrittenD1: 0,
-        finalGrade: 0
-      };
-
-      const nextMark = updater(currentMark);
-
-      if (markIndex > -1) {
-        history[markIndex] = nextMark;
-      } else {
-        history.push(nextMark);
-      }
-
-      targetStudent.marksHistory = history;
-      updated[targetIndex] = targetStudent;
-
-      if (selectedStudentForProfile && selectedStudentForProfile.id === studentId) {
-        setSelectedStudentForProfile(targetStudent);
-      }
-
-      try {
-        localStorage.setItem('diyala_school_students', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    setPullMsg('🔒 رصد وتعديل الدرجات محصور بتطبيق الأستاذ حصراً — شاشة سطح المكتب للعرض والطباعة والإحصاء فقط.');
   };
 
   // سحب الدرجات المرفوعة من تطبيق الأستاذ مع دعم الوضع الصامت للعمل التلقائي
@@ -398,6 +358,20 @@ export const StudentGradesView: React.FC<StudentGradesViewProps> = ({
             <span>إضافة مادة</span>
           </button>
         </div>
+      </div>
+
+      {/* Grade Ownership Lock Banner */}
+      <div className="bg-slate-900 text-amber-100 border border-amber-500/40 px-4 py-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs shadow-sm">
+        <div className="flex items-center gap-2.5">
+          <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+          <span className="font-black text-amber-300">سياسة حماية الدرجات (للقراءة والطباعة فقط):</span>
+          <span className="font-bold text-slate-200">
+            رصد وتعديل درجات الطلاب محصور حصراً بتطبيق الأستاذ على الأندرويد، وتُستقبل هنا تلقائياً بدون أي تعارض.
+          </span>
+        </div>
+        <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 font-black text-[11px]">
+          🔒 محمي ضد التعديل اليدوي
+        </span>
       </div>
 
       {/* Cloud Pull Status Notice */}

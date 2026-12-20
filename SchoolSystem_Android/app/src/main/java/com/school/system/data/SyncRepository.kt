@@ -537,6 +537,23 @@ interface SupabaseApi {
         @Query("id") idFilter: String,
         @Body body: Map<String, String>
     ): Response<Void>
+
+    @GET("rest/v1/schools")
+    suspend fun getSchoolsById(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("x-school-id") schoolId: String,
+        @Query("id") idFilter: String
+    ): Response<List<SupabaseSchoolDto>>
+
+    @PATCH("rest/v1/schools")
+    suspend fun updateSchoolConfig(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("x-school-id") schoolId: String,
+        @Query("id") idFilter: String,
+        @Body body: Map<String, @JvmSuppressWildcards Any>
+    ): Response<Void>
 }
 
 @Singleton
@@ -3024,6 +3041,63 @@ class SyncRepository @Inject constructor(
         return downloadSimpleRosterResult(schoolId, grade, section, forceRefresh).students
     }
 
+    private fun countLessonsInScheduleMap(scheduleMap: Map<*, *>?): Int {
+        if (scheduleMap == null || scheduleMap.isEmpty()) return 0
+        val actual = (scheduleMap["schedule_map"] as? Map<*, *>) ?: scheduleMap
+        var count = 0
+        for ((key, value) in actual) {
+            if (key.toString().startsWith("_")) continue
+            when (value) {
+                is List<*> -> {
+                    for (row in value) {
+                        val rowMap = row as? Map<*, *> ?: continue
+                        val lessons = rowMap["lessons"]
+                        when (lessons) {
+                            is Map<*, *> -> {
+                                for (lVal in lessons.values) {
+                                    val lMap = lVal as? Map<*, *> ?: continue
+                                    val subj = (lMap["subject"] ?: lMap["subjectName"] ?: lMap["name"])?.toString()?.trim().orEmpty()
+                                    val teacher = (lMap["teacherName"] ?: lMap["teacher"] ?: lMap["teacher_name"])?.toString()?.trim().orEmpty()
+                                    val isOff = lMap["isOff"] == true || lMap["isOff"]?.toString().equals("true", ignoreCase = true)
+                                    if (!isOff && (subj.isNotEmpty() || teacher.isNotEmpty())) count++
+                                }
+                            }
+                            is List<*> -> {
+                                for (lVal in lessons) {
+                                    val lMap = lVal as? Map<*, *> ?: continue
+                                    val subj = (lMap["subject"] ?: lMap["subjectName"] ?: lMap["name"])?.toString()?.trim().orEmpty()
+                                    val teacher = (lMap["teacherName"] ?: lMap["teacher"] ?: lMap["teacher_name"])?.toString()?.trim().orEmpty()
+                                    val isOff = lMap["isOff"] == true || lMap["isOff"]?.toString().equals("true", ignoreCase = true)
+                                    if (!isOff && (subj.isNotEmpty() || teacher.isNotEmpty())) count++
+                                }
+                            }
+                        }
+                    }
+                }
+                is Map<*, *> -> {
+                    for (lList in value.values) {
+                        if (lList is List<*>) {
+                            count += lList.count { it != null && it.toString().isNotBlank() && it.toString() != "-" }
+                        }
+                    }
+                }
+            }
+        }
+        return count
+    }
+
+    private fun countScheduleRowsInMap(scheduleMap: Map<*, *>?): Int {
+        if (scheduleMap == null || scheduleMap.isEmpty()) return 0
+        val actual = (scheduleMap["schedule_map"] as? Map<*, *>) ?: scheduleMap
+        var rows = 0
+        for ((key, value) in actual) {
+            if (key.toString().startsWith("_")) continue
+            if (value is List<*>) rows += value.size
+            else if (value is Map<*, *>) rows += value.size
+        }
+        return rows
+    }
+
     suspend fun downloadSchedule(context: android.content.Context, schoolId: String): Boolean {
         return try {
             val cleanSchoolId = schoolId.trim()
@@ -3033,105 +3107,159 @@ class SyncRepository @Inject constructor(
             }
             val (url, apiKey) = resolveCredentials(null, null)
             val authHeader = "Bearer $apiKey"
+            val gson = com.school.system.data.network.SharedHttpClient.gson
 
             val isLocal = url.contains("localhost") || url.contains("192.168.") || !url.contains("supabase")
-            val scheduleJson = if (isLocal) {
+            val rawMap: Map<String, Any>? = if (isLocal) {
                 val apiLocal = com.school.system.data.network.SharedHttpClient
                     .getRetrofit(url)
                     .create(DiyalaSchoolApi::class.java)
                 val resp = apiLocal.downloadSchedule(cleanSchoolId)
-                if (resp.isSuccessful && resp.body() != null) {
-                    com.school.system.data.network.SharedHttpClient.gson.toJson(resp.body()!!.schedule)
-                } else {
-                    null
-                }
+                if (resp.isSuccessful) resp.body()?.schedule else null
             } else {
                 val api = getApi(url)
-                val resp = api.getSchedules(apiKey, authHeader, cleanSchoolId, idFilter = "eq.$cleanSchoolId")
-                if (resp.isSuccessful && !resp.body().isNullOrEmpty()) {
-                    val matched = resp.body()!!.first()
-                    val gson = com.school.system.data.network.SharedHttpClient.gson
-                    gson.toJson(matched.schedule_map)
-                } else {
-                    null
-                }
-            }
+                var candidates: List<SupabaseScheduleDto> = emptyList()
 
-            if (scheduleJson != null) {
-                val prefs = context.getSharedPreferences("diyala_school_prefs", android.content.Context.MODE_PRIVATE)
-                val bossPrefs = context.getSharedPreferences("the_boss_prefs", android.content.Context.MODE_PRIVATE)
-                val editor = prefs.edit().putString("synced_schedule", scheduleJson)
-                val bossEditor = bossPrefs.edit().putString("synced_schedule", scheduleJson)
+                // Pass 1: Direct id=eq.<schoolId> query (live Supabase schedules table keys rows by id = schoolId)
                 try {
-                    @Suppress("UNCHECKED_CAST")
-                    val root = try {
-                        com.google.gson.Gson().fromJson(scheduleJson, Map::class.java) as? Map<String, Any>
-                    } catch (_: Exception) {
-                        null
+                    val idResp = api.getSchedules(apiKey, authHeader, cleanSchoolId, idFilter = "eq.$cleanSchoolId")
+                    if (idResp.isSuccessful && !idResp.body().isNullOrEmpty()) {
+                        candidates = idResp.body()!!
                     }
-                    val timingObj = root?.get("_timing") as? Map<*, *>
-                    if (timingObj != null) {
-                        val startHourStr = timingObj["schoolStartHour"]?.toString() ?: ""
-                        val lessonDur = (timingObj["lessonDurationMinutes"] as? Number)?.toInt() ?: 40
-                        val breakDur = (timingObj["breakDurationMinutes"] as? Number)?.toInt() ?: 10
+                } catch (e: Exception) {
+                    Log.w("SyncRepository", "downloadSchedule idFilter notice: ${e.message}")
+                }
 
-                        val customLessons = (timingObj["customLessonDurations"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
-                        val customBreaks = (timingObj["customBreakDurations"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
-                        if (!customLessons.isNullOrEmpty()) {
-                            val customLessonsJson = com.google.gson.Gson().toJson(customLessons)
-                            editor.putString("custom_lesson_durations", customLessonsJson)
-                            bossEditor.putString("custom_lesson_durations", customLessonsJson)
-                        }
-                        if (!customBreaks.isNullOrEmpty()) {
-                            val customBreaksJson = com.google.gson.Gson().toJson(customBreaks)
-                            editor.putString("custom_break_durations", customBreaksJson)
-                            bossEditor.putString("custom_break_durations", customBreaksJson)
-                        }
-
-                        editor.putString("school_start_hour", startHourStr)
-                        editor.putInt("lesson_duration_minutes", lessonDur)
-                        editor.putInt("break_duration_minutes", breakDur)
-
-                        bossEditor.putString("school_start_hour", startHourStr)
-                        bossEditor.putInt("lesson_duration_minutes", lessonDur)
-                        bossEditor.putInt("break_duration_minutes", breakDur)
-
-                        if (startHourStr.contains(":")) {
-                            val p = startHourStr.split(":")
-                            p.getOrNull(0)?.toIntOrNull()?.let { 
-                                editor.putInt("bell_start_hour", it) 
-                                bossEditor.putInt("bell_start_hour", it)
+                // Pass 2: If stored identifier is a pairing code or alias, resolve true school.id from schools table
+                if (candidates.isEmpty() || candidates.none { countLessonsInScheduleMap(it.schedule_map) > 0 }) {
+                    try {
+                        val schoolResp = api.getSchools(apiKey, authHeader, pairingCodeFilter = "eq.$cleanSchoolId")
+                        val resolvedId = schoolResp.body()?.firstOrNull()?.id?.trim().orEmpty()
+                        if (resolvedId.isNotBlank() && resolvedId != cleanSchoolId) {
+                            val resolvedResp = api.getSchedules(
+                                apiKey = apiKey,
+                                auth = authHeader,
+                                schoolId = resolvedId,
+                                idFilter = "eq.$resolvedId"
+                            )
+                            if (resolvedResp.isSuccessful && !resolvedResp.body().isNullOrEmpty()) {
+                                candidates = resolvedResp.body()!!
                             }
-                            p.getOrNull(1)?.toIntOrNull()?.let { editor.putInt("bell_start_minute", it) }
-                        } else if (startHourStr.toIntOrNull() != null) {
-                            editor.putInt("bell_start_hour", startHourStr.toInt())
                         }
-                        editor.putInt("bell_lesson_duration", lessonDur)
-                        editor.putInt("bell_break_duration", breakDur)
+                    } catch (e: Exception) {
+                        Log.w("SyncRepository", "downloadSchedule pairing fallback notice: ${e.message}")
                     }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-                editor.apply()
-
-                try {
-                    val widgetIntent1 = Intent(context, DailyScheduleWidgetProvider::class.java).apply {
-                        action = DailyScheduleWidgetProvider.ACTION_REFRESH_WIDGET
-                    }
-                    context.sendBroadcast(widgetIntent1)
-
-                    val widgetIntent2 = Intent(context, FullScheduleWidgetProvider::class.java).apply {
-                        action = FullScheduleWidgetProvider.ACTION_REFRESH_WIDGET
-                    }
-                    context.sendBroadcast(widgetIntent2)
-                } catch (e: Exception) {
-                    e.printStackTrace()
                 }
 
-                true
-            } else {
-                false
+                // Pick the schedule row with the highest number of actual lessons (never prefer an empty row)
+                val bestDto = candidates
+                    .filter { it.schedule_map != null }
+                    .maxByOrNull { countLessonsInScheduleMap(it.schedule_map) }
+                bestDto?.schedule_map
             }
+
+            // Unwrap nested schedule_map if present
+            @Suppress("UNCHECKED_CAST")
+            val unwrappedMap = (rawMap?.get("schedule_map") as? Map<String, Any>) ?: rawMap
+
+            val prefs = context.getSharedPreferences("diyala_school_prefs", android.content.Context.MODE_PRIVATE)
+            val bossPrefs = context.getSharedPreferences("the_boss_prefs", android.content.Context.MODE_PRIVATE)
+            val legacyPrefs = context.getSharedPreferences("com.example.theboss_preferences", android.content.Context.MODE_PRIVATE)
+
+            val existingLocalJson = listOf(
+                prefs.getString("synced_schedule", null),
+                bossPrefs.getString("synced_schedule", null),
+                legacyPrefs.getString("synced_schedule", null)
+            ).firstOrNull { !it.isNullOrBlank() && it != "{}" && it != "null" }
+
+            val existingLocalLessons = try {
+                if (existingLocalJson != null) {
+                    countLessonsInScheduleMap(gson.fromJson(existingLocalJson, Map::class.java) as? Map<*, *>)
+                } else 0
+            } catch (_: Exception) { 0 }
+
+            val incomingLessons = countLessonsInScheduleMap(unwrappedMap)
+            val incomingRows = countScheduleRowsInMap(unwrappedMap)
+
+            // Critical protection: NEVER wipe a working local schedule with null, empty {}, or 0-lesson payload
+            if (unwrappedMap == null || unwrappedMap.isEmpty() || (incomingLessons == 0 && incomingRows == 0 && existingLocalLessons > 0)) {
+                Log.w("SyncRepository", "downloadSchedule skipped empty cloud payload (incomingLessons=$incomingLessons, existingLocalLessons=$existingLocalLessons)")
+                return existingLocalLessons > 0
+            }
+
+            val scheduleJson = gson.toJson(unwrappedMap)
+            if (scheduleJson.isNullOrBlank() || scheduleJson == "null" || scheduleJson == "{}") {
+                return existingLocalLessons > 0
+            }
+
+            val editor = prefs.edit().putString("synced_schedule", scheduleJson)
+            val bossEditor = bossPrefs.edit().putString("synced_schedule", scheduleJson)
+            val legacyEditor = legacyPrefs.edit().putString("synced_schedule", scheduleJson)
+            try {
+                val timingObj = unwrappedMap["_timing"] as? Map<*, *>
+                if (timingObj != null) {
+                    val startHourStr = timingObj["schoolStartHour"]?.toString() ?: ""
+                    val lessonDur = (timingObj["lessonDurationMinutes"] as? Number)?.toInt() ?: 40
+                    val breakDur = (timingObj["breakDurationMinutes"] as? Number)?.toInt() ?: 10
+
+                    val customLessons = (timingObj["customLessonDurations"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
+                    val customBreaks = (timingObj["customBreakDurations"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
+                    if (!customLessons.isNullOrEmpty()) {
+                        val customLessonsJson = gson.toJson(customLessons)
+                        editor.putString("custom_lesson_durations", customLessonsJson)
+                        bossEditor.putString("custom_lesson_durations", customLessonsJson)
+                        legacyEditor.putString("custom_lesson_durations", customLessonsJson)
+                    }
+                    if (!customBreaks.isNullOrEmpty()) {
+                        val customBreaksJson = gson.toJson(customBreaks)
+                        editor.putString("custom_break_durations", customBreaksJson)
+                        bossEditor.putString("custom_break_durations", customBreaksJson)
+                        legacyEditor.putString("custom_break_durations", customBreaksJson)
+                    }
+
+                    if (startHourStr.isNotBlank()) {
+                        editor.putString("school_start_hour", startHourStr)
+                        bossEditor.putString("school_start_hour", startHourStr)
+                        legacyEditor.putString("school_start_hour", startHourStr)
+                    }
+                    editor.putInt("lesson_duration_minutes", lessonDur)
+                    editor.putInt("break_duration_minutes", breakDur)
+
+                    bossEditor.putInt("lesson_duration_minutes", lessonDur)
+                    bossEditor.putInt("break_duration_minutes", breakDur)
+
+                    legacyEditor.putInt("lesson_duration_minutes", lessonDur)
+                    legacyEditor.putInt("break_duration_minutes", breakDur)
+
+                    if (startHourStr.contains(":")) {
+                        val p = startHourStr.split(":")
+                        p.getOrNull(0)?.toIntOrNull()?.let {
+                            editor.putInt("bell_start_hour", it)
+                            bossEditor.putInt("bell_start_hour", it)
+                        }
+                        p.getOrNull(1)?.toIntOrNull()?.let { editor.putInt("bell_start_minute", it) }
+                    } else if (startHourStr.toIntOrNull() != null) {
+                        editor.putInt("bell_start_hour", startHourStr.toInt())
+                    }
+                    editor.putInt("bell_lesson_duration", lessonDur)
+                    editor.putInt("bell_break_duration", breakDur)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+            // Commit to ALL preference stores (previously bossEditor.apply() was missing!)
+            editor.apply()
+            bossEditor.apply()
+            legacyEditor.apply()
+
+            try {
+                com.school.system.widget.WidgetScheduleHelper.updateAllWidgets(context)
+                com.school.system.widget.WidgetScheduleHelper.scheduleNextLessonWidgetUpdate(context)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+
+            true
         } catch (e: Exception) {
             e.printStackTrace()
             false
@@ -3702,17 +3830,34 @@ class SyncRepository @Inject constructor(
         return listOf(first, second, third, fourth, title, clean)
     }
 
+    private fun resolveEffectiveSchoolId(conf: SchoolConfig?): String {
+        val fromConf = conf?.schoolId?.trim().orEmpty()
+        if (fromConf.isNotBlank() && fromConf != "school_01") return fromConf
+        return try {
+            val candidates = listOf(
+                context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE).getString("school_id", null),
+                context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE).getString("diyala_school_id", null),
+                context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE).getString("school_id", null),
+                context.getSharedPreferences("school_system_prefs", Context.MODE_PRIVATE).getString("school_id", null),
+                context.getSharedPreferences("com.example.theboss_preferences", Context.MODE_PRIVATE).getString("school_id", null)
+            )
+            candidates.firstOrNull { !it.isNullOrBlank() && it.trim() != "school_01" }?.trim().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     /**
      * جلب قائمة جميع طلاب المدرسة مباشرة من السحابة لبوابة الإدارة.
      */
     suspend fun fetchAllSchoolStudentsForPrincipal(): Result<List<SupabaseStudentDto>> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         try {
-            val conf = configDao.getConfig().first() ?: return@withContext Result.failure(Exception("لم يتم العثور على إعدادات المدرسة"))
-            val schoolId = conf.schoolId.trim()
+            val conf = configDao.getConfig().first()
+            val schoolId = resolveEffectiveSchoolId(conf)
             if (schoolId.isBlank() || schoolId == "school_01") {
                 return@withContext Result.failure(Exception("المدرسة غير مرتبطة بالسحابة بعد"))
             }
-            val (url, apiKey) = resolveCredentials(conf.cloudUrl, conf.cloudKey)
+            val (url, apiKey) = resolveCredentials(conf?.cloudUrl, conf?.cloudKey)
             val api = getApi(url)
             val result = fetchAllSchoolStudentsPaginated(api, apiKey, "Bearer $apiKey", schoolId, forceRefresh = true)
             if (!result.isComplete && result.students.isEmpty()) {
@@ -3750,7 +3895,7 @@ class SyncRepository @Inject constructor(
             }
 
             val conf = configDao.getConfig().first()
-            val schoolId = conf?.schoolId?.trim().orEmpty()
+            val schoolId = resolveEffectiveSchoolId(conf)
             val isCloudConnected = schoolId.isNotBlank() && schoolId != "school_01"
 
             val existingCloudStudents = if (isCloudConnected) {
@@ -3865,6 +4010,15 @@ class SyncRepository @Inject constructor(
                         return@withContext Result.failure(Exception("فشل رفع الأسماء إلى السحابة (HTTP ${resp.code()}): $err"))
                     }
                 }
+                recordPrincipalChangeTicket(
+                    api = api,
+                    apiKey = apiKey,
+                    authHeader = authHeader,
+                    schoolId = schoolId,
+                    type = "ADD_STUDENTS",
+                    recordNumbers = createdPairs.map { it.first },
+                    summary = "إضافة ${createdPairs.size} طالب في $cleanGrade - $cleanSection"
+                )
                 clearMemoryCache()
             }
 
@@ -3926,7 +4080,7 @@ class SyncRepository @Inject constructor(
             val cleanRec = recordNumber.trim()
 
             val conf = configDao.getConfig().first()
-            val schoolId = conf?.schoolId?.trim().orEmpty()
+            val schoolId = resolveEffectiveSchoolId(conf)
             val isCloudConnected = schoolId.isNotBlank() && schoolId != "school_01"
 
             if (isCloudConnected && cleanRec.isNotBlank()) {
@@ -3995,6 +4149,15 @@ class SyncRepository @Inject constructor(
                         return@withContext Result.failure(Exception("فشل تحديث بيانات الطالب في السحابة (HTTP ${upsertResp.code()})"))
                     }
                 }
+                recordPrincipalChangeTicket(
+                    api = api,
+                    apiKey = apiKey,
+                    authHeader = authHeader,
+                    schoolId = schoolId,
+                    type = "UPDATE_STUDENT",
+                    recordNumbers = listOf(cleanRec),
+                    summary = "تعديل بيانات الطالب: $cleanFullName ($stdNewGrade - $stdNewSection)"
+                )
                 clearMemoryCache()
             }
 
@@ -4035,10 +4198,102 @@ class SyncRepository @Inject constructor(
         )
         val ok = deleteStudentPermanently(dummy)
         if (ok) {
+            try {
+                val conf = configDao.getConfig().first()
+                val schoolId = resolveEffectiveSchoolId(conf)
+                if (schoolId.isNotBlank() && schoolId != "school_01" && recordNumber.isNotBlank()) {
+                    val (url, apiKey) = resolveCredentials(conf?.cloudUrl, conf?.cloudKey)
+                    val api = getApi(url)
+                    recordPrincipalChangeTicket(
+                        api = api,
+                        apiKey = apiKey,
+                        authHeader = "Bearer $apiKey",
+                        schoolId = schoolId,
+                        type = "DELETE_STUDENT",
+                        recordNumbers = listOf(recordNumber.trim()),
+                        summary = "حذف الطالب: ${fullName.trim()} (${standardizeGradeName(grade)} - ${standardizeSectionName(section)})"
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w("SyncRepository", "deleteStudentByRecordAsPrincipal ticket notice: ${e.message}")
+            }
             clearMemoryCache()
             Result.success("تم حذف الطالب من المدرسة والسحابة نهائياً 🗑️✓")
         } else {
             Result.failure(Exception("تعذر حذف الطالب، تأكد من اتصال الإنترنت"))
+        }
+    }
+
+    /**
+     * تسجيل تذكرة تعديل خفيفة داخل schools.config.android_principal_changes
+     * ليقوم تطبيق سطح المكتب بدمج تعديلات المدير (أندرويد) تلقائياً وبصمت قبل أي مزامنة.
+     */
+    private suspend fun recordPrincipalChangeTicket(
+        api: SupabaseApi,
+        apiKey: String,
+        authHeader: String,
+        schoolId: String,
+        type: String,
+        recordNumbers: List<String> = emptyList(),
+        summary: String = ""
+    ) {
+        try {
+            if (schoolId.isBlank() || schoolId == "school_01") return
+            val schoolResp = api.getSchoolsById(
+                apiKey = apiKey,
+                auth = authHeader,
+                schoolId = schoolId,
+                idFilter = "eq.$schoolId"
+            )
+            val existingConfig = if (schoolResp.isSuccessful) {
+                schoolResp.body()?.firstOrNull()?.config
+            } else null
+
+            val mergedConfig = LinkedHashMap<String, Any>()
+            existingConfig?.forEach { (k, v) ->
+                mergedConfig[k] = v
+            }
+
+            val existingTickets = (mergedConfig["android_principal_changes"] as? List<*>)
+                ?.mapNotNull { item ->
+                    @Suppress("UNCHECKED_CAST")
+                    (item as? Map<String, Any>)?.let { LinkedHashMap(it) }
+                }
+                ?.toMutableList()
+                ?: mutableListOf()
+
+            val now = System.currentTimeMillis()
+            val newTicket = LinkedHashMap<String, Any>().apply {
+                put("id", "chg_${now}_${(100..999).random()}")
+                put("type", type)
+                put("timestamp", now)
+                put("source", "android_principal")
+                put("record_numbers", recordNumbers.filter { it.isNotBlank() }.distinct())
+                put("summary", summary)
+            }
+            existingTickets.add(newTicket)
+
+            val trimmedTickets = if (existingTickets.size > 150) {
+                existingTickets.takeLast(150)
+            } else {
+                existingTickets
+            }
+
+            mergedConfig["android_principal_changes"] = trimmedTickets
+            mergedConfig["android_principal_last_sync"] = now
+
+            val patchResp = api.updateSchoolConfig(
+                apiKey = apiKey,
+                auth = authHeader,
+                schoolId = schoolId,
+                idFilter = "eq.$schoolId",
+                body = mapOf("config" to mergedConfig)
+            )
+            if (!patchResp.isSuccessful) {
+                Log.w("SyncRepository", "recordPrincipalChangeTicket HTTP ${patchResp.code()}")
+            }
+        } catch (e: Exception) {
+            Log.w("SyncRepository", "recordPrincipalChangeTicket notice: ${e.message}")
         }
     }
 
@@ -4051,9 +4306,16 @@ class SyncRepository @Inject constructor(
         scheduleMap: Map<String, Any>
     ): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         try {
-            val updatedJson = com.school.system.data.network.SharedHttpClient.gson.toJson(scheduleMap)
+            // Always unwrap if accidentally wrapped under schedule_map
+            @Suppress("UNCHECKED_CAST")
+            val cleanMap = (scheduleMap["schedule_map"] as? Map<String, Any>) ?: scheduleMap
+            if (cleanMap.isEmpty() || countScheduleRowsInMap(cleanMap) == 0) {
+                return@withContext Result.failure(Exception("الجدول فارغ حالياً — لا يمكن رفع جدول فارغ لحماية جدول المدرسة في السحابة"))
+            }
 
-            // 1. Save immediately in both local preference stores so UI and Widgets reflect changes instantly
+            val updatedJson = com.school.system.data.network.SharedHttpClient.gson.toJson(cleanMap)
+
+            // 1. Save immediately in all local preference stores so UI and Widgets reflect changes instantly
             val prefs = appContext.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
             val bossPrefs = appContext.getSharedPreferences("com.example.theboss_preferences", Context.MODE_PRIVATE)
             val theBossPrefs = appContext.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
@@ -4067,9 +4329,9 @@ class SyncRepository @Inject constructor(
                 com.school.system.widget.WidgetScheduleHelper.scheduleNextLessonWidgetUpdate(appContext)
             } catch (_: Exception) {}
 
-            // 3. Push schedule_map to Supabase `schedules` table (matching Desktop schema: id + school_id + schedule_map)
+            // 3. Push schedule_map to Supabase `schedules` table (live schema: id + schedule_map)
             val conf = configDao.getConfig().first()
-            val schoolId = conf?.schoolId?.trim().orEmpty()
+            val schoolId = resolveEffectiveSchoolId(conf)
             if (schoolId.isBlank() || schoolId == "school_01") {
                 return@withContext Result.success("تم حفظ الجدول محلياً وتحديث الودجت ✓ (اربط المدرسة بالسحابة للرفع)")
             }
@@ -4080,8 +4342,7 @@ class SyncRepository @Inject constructor(
 
             val payload = mapOf<String, Any>(
                 "id" to schoolId,
-                "school_id" to schoolId,
-                "schedule_map" to scheduleMap
+                "schedule_map" to cleanMap
             )
             val resp = api.upsertSchedule(
                 apiKey = apiKey,
@@ -4090,6 +4351,15 @@ class SyncRepository @Inject constructor(
                 schedule = payload
             )
             if (resp.isSuccessful) {
+                recordPrincipalChangeTicket(
+                    api = api,
+                    apiKey = apiKey,
+                    authHeader = authHeader,
+                    schoolId = schoolId,
+                    type = "UPDATE_SCHEDULE",
+                    recordNumbers = emptyList(),
+                    summary = "تحديث الجدول الأسبوعي من بوابة المدير (أندرويد)"
+                )
                 Result.success("تم حفظ الجدول ورفعه إلى السحابة وتحديث الودجت بنجاح ☁️✓")
             } else {
                 val errBody = resp.errorBody()?.string().orEmpty()

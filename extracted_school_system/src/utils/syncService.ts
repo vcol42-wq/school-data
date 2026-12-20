@@ -26,6 +26,92 @@ export function normalizeArabic(str: string): string {
     .replace(/\s+/g, '');
 }
 
+// ============================================================================
+// Tombstone Tracking & Android Principal Silent Auto-Merge
+// ============================================================================
+const DELETED_RECORDS_STORAGE_PREFIX = 'diyala_desktop_deleted_records_';
+
+export interface AndroidPrincipalChangeTicket {
+  id: string;
+  type: 'ADD_STUDENTS' | 'UPDATE_STUDENT' | 'DELETE_STUDENT' | 'UPDATE_SCHEDULE' | string;
+  timestamp?: number;
+  source?: string;
+  record_numbers?: string[];
+  summary?: string;
+}
+
+export interface AndroidPrincipalMergeResult {
+  success: boolean;
+  hasChanges: boolean;
+  mergedStudents: Student[];
+  mergedSchedule?: DayScheduleMap;
+  addedCount: number;
+  updatedCount: number;
+  deletedCount: number;
+  scheduleUpdated: boolean;
+  summary: string;
+}
+
+export function getDesktopDeletedRecords(schoolId: string): Set<string> {
+  const result = new Set<string>();
+  if (typeof window === 'undefined' || !schoolId) return result;
+  try {
+    const raw = localStorage.getItem(`${DELETED_RECORDS_STORAGE_PREFIX}${schoolId.trim()}`);
+    if (!raw) return result;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      parsed.forEach(item => {
+        const clean = String(item || '').trim();
+        if (clean) result.add(clean);
+      });
+    }
+  } catch (_) {}
+  return result;
+}
+
+export function recordDesktopDeletedRecords(schoolId: string, recordNumbers: string[]): void {
+  if (typeof window === 'undefined' || !schoolId || !recordNumbers.length) return;
+  try {
+    const current = getDesktopDeletedRecords(schoolId);
+    recordNumbers.forEach(r => {
+      const clean = String(r || '').trim();
+      if (clean) current.add(clean);
+    });
+    const list = Array.from(current).slice(-5000);
+    localStorage.setItem(`${DELETED_RECORDS_STORAGE_PREFIX}${schoolId.trim()}`, JSON.stringify(list));
+  } catch (_) {}
+}
+
+export function clearDesktopDeletedRecords(schoolId: string, recordNumbers: string[]): void {
+  if (typeof window === 'undefined' || !schoolId || !recordNumbers.length) return;
+  try {
+    const current = getDesktopDeletedRecords(schoolId);
+    let changed = false;
+    recordNumbers.forEach(r => {
+      const clean = String(r || '').trim();
+      if (clean && current.delete(clean)) changed = true;
+    });
+    if (changed) {
+      localStorage.setItem(`${DELETED_RECORDS_STORAGE_PREFIX}${schoolId.trim()}`, JSON.stringify(Array.from(current)));
+    }
+  } catch (_) {}
+}
+
+export async function readCloudSchoolConfig(client: any, schoolId: string): Promise<Record<string, any>> {
+  try {
+    if (!schoolId || schoolId === 'school_01') return {};
+    const { data, error } = await client
+      .from('schools')
+      .select('config')
+      .eq('id', schoolId)
+      .maybeSingle();
+    if (!error && data && data.config && typeof data.config === 'object') {
+      return { ...data.config };
+    }
+  } catch (_) {}
+  return {};
+}
+
 export async function readGradesWithSupervisorPin(schoolId: string, providedPin?: string): Promise<any[]> {
   const client = getSupabase(schoolId);
   const cleanId = (schoolId || '').trim();
@@ -169,14 +255,26 @@ export async function exportSchoolData(
       }
     } catch (_) {}
 
-    // 1. Upsert School configuration
+    // 1. Upsert School configuration (preserving pending android_principal_changes tickets!)
+    const existingCloudConfig = await readCloudSchoolConfig(client, schoolId);
+    const pendingPrincipalTickets: AndroidPrincipalChangeTicket[] = Array.isArray(existingCloudConfig.android_principal_changes)
+      ? existingCloudConfig.android_principal_changes
+      : [];
+    const mergedSchoolConfig: Record<string, any> = {
+      ...existingCloudConfig,
+      ...timingConfig
+    };
+    if (pendingPrincipalTickets.length > 0) {
+      mergedSchoolConfig.android_principal_changes = pendingPrincipalTickets;
+    }
+
     const schoolsPayload = [
       {
         id: schoolId,
         name: schoolName,
         pairing_code: pairingCode,
         admin_email: adminEmail,
-        config: timingConfig
+        config: mergedSchoolConfig
       }
     ];
 
@@ -186,20 +284,24 @@ export async function exportSchoolData(
 
     if (schoolError) throw new Error(`School Sync Error: ${schoolError.message}`);
 
-    // 1.5. Upsert School Schedule Map
-    const finalScheduleMap = (scheduleMap && Object.keys(scheduleMap).length > 0)
-      ? { ...scheduleMap, _timing: timingConfig }
-      : { 'الأحد': [], 'الإثنين': [], 'الثلاثاء': [], 'الأربعاء': [], 'الخميس': [], _timing: timingConfig };
+    // 1.5. Upsert School Schedule Map (only when local schedule has actual class rows AND no pending Android Principal schedule update exists)
+    const hasPendingAndroidScheduleUpdate = pendingPrincipalTickets.some(t => t?.type === 'UPDATE_SCHEDULE');
+    const hasLocalScheduleRows = !!scheduleMap && Object.entries(scheduleMap).some(
+      ([k, v]) => !k.startsWith('_') && Array.isArray(v) && v.length > 0
+    );
+    if (hasLocalScheduleRows && !hasPendingAndroidScheduleUpdate) {
+      const finalScheduleMap = { ...scheduleMap, _timing: timingConfig };
+      const { error: scheduleError } = await client
+        .from('schedules')
+        .upsert({
+          id: schoolId,
+          schedule_map: finalScheduleMap,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'id', ignoreDuplicates: false });
 
-    const { error: scheduleError } = await client
-      .from('schedules')
-      .upsert({
-        id: schoolId,
-        schedule_map: finalScheduleMap
-      }, { onConflict: 'id', ignoreDuplicates: false });
-
-    if (scheduleError) {
-      console.warn('Schedule Sync Warning:', scheduleError.message);
+      if (scheduleError) {
+        console.warn('Schedule Sync Warning:', scheduleError.message);
+      }
     }
 
     // 2. Export Teachers (Clean old duplicates and use stable IDs)
@@ -445,36 +547,25 @@ export async function exportSchoolData(
         if (studentError) throw new Error(`Students Sync Error: ${studentError.message}`);
       }
 
-      // Sync deletions: compare strictly against the EXACT uploaded record_numbers
+      // Tombstone-only deletion: ONLY delete cloud students explicitly deleted on Desktop.
+      // Never blindly delete cloud students added from Android Principal Portal!
       const localRecordNumbers = new Set<string>(
         studentsPayload.map(s => String(s.record_number || '').trim()).filter(Boolean)
       );
+      const desktopDeleted = getDesktopDeletedRecords(schoolId);
+      const toDeleteRecs = Array.from(desktopDeleted).filter(recNum => recNum && !localRecordNumbers.has(recNum));
 
-      const { data: cloudStudents, isComplete } = await fetchAllCloudStudentsPaginated(
-        client,
-        schoolId,
-        'record_number'
-      );
-
-      if (isComplete && cloudStudents.length > 0) {
-        const toDeleteRecs = cloudStudents
-          .map(cs => String(cs.record_number || '').trim())
-          .filter(recNum => recNum && !localRecordNumbers.has(recNum));
-
+      if (toDeleteRecs.length > 0) {
         for (let i = 0; i < toDeleteRecs.length; i += 100) {
           const batch = toDeleteRecs.slice(i, i + 100);
-          await client.from('students').delete().eq('school_id', schoolId).in('record_number', batch);
+          const { error: delStdErr } = await client.from('students').delete().eq('school_id', schoolId).in('record_number', batch);
           await client.from('grades').delete().eq('school_id', schoolId).in('student_record_number', batch);
           await client.from('attendance').delete().eq('school_id', schoolId).in('student_record_number', batch);
+          if (!delStdErr) {
+            clearDesktopDeletedRecords(schoolId, batch);
+          }
         }
       }
-    } else {
-      // If local students are empty, purge cloud students, grades, and attendance
-      try {
-        await client.from('students').delete().eq('school_id', schoolId);
-        await client.from('grades').delete().eq('school_id', schoolId);
-        await client.from('attendance').delete().eq('school_id', schoolId);
-      } catch (_) {}
     }
 
     return { success: true, message: 'تم تصدير كافة الجداول والبيانات إلى السحاب بنجاح!' };
@@ -577,6 +668,7 @@ export async function importGradesAndAttendance(
     const newStudents: Student[] = [];
     
     // If currentStudents is empty, the user has cleared/reset students locally; do NOT resurrect deleted students!
+    const desktopDeletedForPull = getDesktopDeletedRecords(cleanSchoolId);
     if (currentStudents.length > 0) {
       const existingRecs = new Set<string>();
       const existingIds = new Set<string>();
@@ -590,6 +682,8 @@ export async function importGradesAndAttendance(
       });
 
       (dbCloudStudents || []).forEach(cs => {
+        const csRecCheck = String(cs.record_number || '').trim();
+        if (csRecCheck && desktopDeletedForPull.has(csRecCheck)) return;
         const rawName = (cs.full_name || `${cs.first_name || ''} ${cs.second_name || ''} ${cs.third_name || ''}`).trim();
         // Skip mock students, numbers-only names, or empty names
         if (!rawName || /^طالب\s*\(/.test(rawName) || /^[0-9١-٩\s\.\-_]+$/.test(rawName)) {
@@ -1296,15 +1390,22 @@ export async function deleteStudentFromCloud(
   recordNumber?: string,
   studentName?: string
 ): Promise<{ success: boolean; message: string }> {
+  const cleanRec = (recordNumber || '').trim();
+  if (cleanRec) {
+    // Record tombstone immediately so offline deletions still sync later without blind-deleting Android additions
+    recordDesktopDeletedRecords(schoolId, [cleanRec]);
+  }
   try {
     const client = getSupabase(schoolId);
     
     // 1. Delete by record_number first (the primary sync key)
-    if (recordNumber && recordNumber.trim()) {
-      const rec = recordNumber.trim();
-      await client.from('students').delete().eq('school_id', schoolId).eq('record_number', rec);
-      await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', rec);
-      await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', rec);
+    if (cleanRec) {
+      const { error: delErr } = await client.from('students').delete().eq('school_id', schoolId).eq('record_number', cleanRec);
+      await client.from('grades').delete().eq('school_id', schoolId).eq('student_record_number', cleanRec);
+      await client.from('attendance').delete().eq('school_id', schoolId).eq('student_record_number', cleanRec);
+      if (!delErr) {
+        clearDesktopDeletedRecords(schoolId, [cleanRec]);
+      }
     }
 
     // 2. Only fall back to EXACT full-name deletion if no record_number was provided
@@ -1357,77 +1458,292 @@ export async function syncStudentDeletions(
 ): Promise<{ success: boolean; message: string; deletedCount: number }> {
   try {
     const client = getSupabase(schoolId);
-    
-    // Fetch ALL cloud students for this school (paginated to bypass 1,000-row cap)
-    const { data: cloudStudents, error: fetchError, isComplete } = await fetchAllCloudStudentsPaginated(
-      client,
-      schoolId,
-      'record_number, id, full_name, first_name, second_name, third_name, fourth_name'
-    );
-    
-    if (fetchError || !isComplete || !cloudStudents || cloudStudents.length === 0) {
-      return { success: true, message: 'لا توجد طلاب في السحابة للمقارنة', deletedCount: 0 };
-    }
 
-    // If local roster is empty, purge all cloud students, grades, and attendance!
-    if (!localStudents || localStudents.length === 0) {
-      await client.from('students').delete().eq('school_id', schoolId);
-      await client.from('grades').delete().eq('school_id', schoolId);
-      await client.from('attendance').delete().eq('school_id', schoolId);
-      return { 
-        success: true, 
-        message: `تم تفريغ كافة طلاب السحابة (${cloudStudents.length} طالب) بنجاح`, 
-        deletedCount: cloudStudents.length 
-      };
-    }
-
-    // Build a set of local record numbers and normalized names
+    // Tombstone-only deletion: NEVER wipe cloud students that were added from Android Principal Portal!
     const localRecordNumbers = new Set<string>(uploadedRecordNumbers ? Array.from(uploadedRecordNumbers) : []);
-    const localNames = new Set<string>();
-    localStudents.forEach(s => {
-      if (s.recordNumber) {
-        localRecordNumbers.add(String(s.recordNumber).trim());
-      }
-      const rawName = s.fullName || [s.firstName, s.secondName, s.thirdName, s.fourthName].filter(Boolean).join(' ');
-      if (rawName) {
-        localNames.add(normalizeArabic(rawName));
-      }
+    (localStudents || []).forEach(s => {
+      if (s.recordNumber) localRecordNumbers.add(String(s.recordNumber).trim());
     });
 
-    // Find cloud students that are NOT in local roster (strictly by uploaded record_numbers when provided)
-    const toDeleteRecs = cloudStudents
-      .filter(cs => {
-        const recNum = String(cs.record_number || '').trim();
-        if (uploadedRecordNumbers && uploadedRecordNumbers.size > 0) {
-          return Boolean(recNum) && !localRecordNumbers.has(recNum);
-        }
-        const csRaw = cs.full_name || [cs.first_name, cs.second_name, cs.third_name, cs.fourth_name].filter(Boolean).join(' ');
-        const csName = normalizeArabic(csRaw);
-        const matchesRec = recNum && localRecordNumbers.has(recNum);
-        const matchesName = csName && localNames.has(csName);
-        return !matchesRec && !matchesName;
-      })
-      .map(s => String(s.record_number || '').trim())
-      .filter(Boolean);
+    const desktopDeleted = getDesktopDeletedRecords(schoolId);
+    const toDeleteRecs = Array.from(desktopDeleted).filter(recNum => recNum && !localRecordNumbers.has(recNum));
 
-    // Delete in batches of 100
+    if (toDeleteRecs.length === 0) {
+      return { success: true, message: 'لا توجد سجلات محذوفة محلياً لمزامنتها', deletedCount: 0 };
+    }
+
     let deletedCountVal = 0;
     for (let i = 0; i < toDeleteRecs.length; i += 100) {
       const batch = toDeleteRecs.slice(i, i + 100);
-      await client.from('students').delete().eq('school_id', schoolId).in('record_number', batch);
+      const { error: delStdErr } = await client.from('students').delete().eq('school_id', schoolId).in('record_number', batch);
       await client.from('grades').delete().eq('school_id', schoolId).in('student_record_number', batch);
       await client.from('attendance').delete().eq('school_id', schoolId).in('student_record_number', batch);
-      deletedCountVal += batch.length;
+      if (!delStdErr) {
+        clearDesktopDeletedRecords(schoolId, batch);
+        deletedCountVal += batch.length;
+      }
     }
 
-    return { 
-      success: true, 
+    return {
+      success: true,
       message: `تم حذف ${deletedCountVal} طالب من السحابة (محذوف محلياً)`,
-      deletedCount: deletedCountVal 
+      deletedCount: deletedCountVal
     };
   } catch (e: any) {
     console.error('Sync Student Deletions Error:', e);
     return { success: false, message: e.message || 'فشل مزامنة الحذف', deletedCount: 0 };
+  }
+}
+
+/**
+ * الدمج التلقائي الصامت لتعديلات بوابة المدير (تطبيق الأندرويد):
+ * يقرأ تذاكر التعديل من schools.config.android_principal_changes + جدول الطلاب والجدول الأسبوعي،
+ * ويدمج الإضافات والتعديلات والحذف وتحديث الجدول في تطبيق سطح المكتب تلقائياً دون أي تعارض،
+ * مع الحفاظ الكامل على درجات الطلاب المحلية المرصودة من تطبيق الأستاذ.
+ */
+export async function syncAndMergeAndroidPrincipalChanges(
+  schoolId: string,
+  currentStudents: Student[],
+  currentScheduleMap?: DayScheduleMap
+): Promise<AndroidPrincipalMergeResult> {
+  const emptyResult: AndroidPrincipalMergeResult = {
+    success: true,
+    hasChanges: false,
+    mergedStudents: currentStudents,
+    addedCount: 0,
+    updatedCount: 0,
+    deletedCount: 0,
+    scheduleUpdated: false,
+    summary: ''
+  };
+
+  try {
+    const cleanSchoolId = (schoolId || '').trim();
+    if (!cleanSchoolId || cleanSchoolId === 'school_01') return emptyResult;
+
+    const client = getSupabase(cleanSchoolId);
+    const existingConfig = await readCloudSchoolConfig(client, cleanSchoolId);
+    const tickets: AndroidPrincipalChangeTicket[] = Array.isArray(existingConfig.android_principal_changes)
+      ? existingConfig.android_principal_changes
+      : [];
+
+    const sortedTickets = [...tickets].sort((a, b) => (Number(a?.timestamp || 0) - Number(b?.timestamp || 0)));
+    const latestActionByRec = new Map<string, string>();
+    const updateRecs = new Set<string>();
+    const addRecs = new Set<string>();
+    let hasScheduleTicket = false;
+
+    sortedTickets.forEach(ticket => {
+      if (!ticket || !ticket.type) return;
+      if (ticket.type === 'UPDATE_SCHEDULE') {
+        hasScheduleTicket = true;
+      }
+      const recs = Array.isArray(ticket.record_numbers) ? ticket.record_numbers : [];
+      recs.forEach(r => {
+        const cleanRec = String(r || '').trim();
+        if (!cleanRec) return;
+        latestActionByRec.set(cleanRec, ticket.type);
+        if (ticket.type === 'UPDATE_STUDENT') updateRecs.add(cleanRec);
+        if (ticket.type === 'ADD_STUDENTS') addRecs.add(cleanRec);
+      });
+    });
+
+    const deleteRecs = new Set<string>();
+    latestActionByRec.forEach((action, rec) => {
+      if (action === 'DELETE_STUDENT') deleteRecs.add(rec);
+    });
+
+    const desktopDeleted = getDesktopDeletedRecords(cleanSchoolId);
+
+    // Fetch cloud students to merge Android Principal additions/edits cleanly
+    const { data: cloudStudents } = await fetchAllCloudStudentsPaginated(
+      client,
+      cleanSchoolId,
+      '*',
+      true
+    );
+
+    let addedCount = 0;
+    let updatedCount = 0;
+    let deletedCount = 0;
+
+    // 1. Apply DELETE_STUDENT tickets first
+    let workingStudents: Student[] = [];
+    currentStudents.forEach(std => {
+      const rec = String(std.recordNumber || '').trim();
+      if (rec && deleteRecs.has(rec)) {
+        deletedCount++;
+        return;
+      }
+      workingStudents.push(std);
+    });
+
+    // 2. Build lookup indexes on workingStudents
+    const indexByRec = new Map<string, number>();
+    const existingNameKeys = new Set<string>();
+    workingStudents.forEach((s, idx) => {
+      const rec = String(s.recordNumber || '').trim();
+      if (rec) indexByRec.set(rec, idx);
+      const nKey = `${normalizeArabic(s.fullName || `${s.firstName} ${s.secondName}`)}_${standardizeGradeName(s.currentGrade)}_${standardizeSectionName(s.section)}`;
+      existingNameKeys.add(nKey);
+    });
+
+    // 3. Apply UPDATE_STUDENT and ADD_STUDENTS (plus any unmerged cloud student not locally deleted)
+    (cloudStudents || []).forEach(cs => {
+      const csRec = String(cs.record_number || '').trim();
+      if (!csRec || desktopDeleted.has(csRec) || deleteRecs.has(csRec)) return;
+
+      const rawName = (cs.full_name || [cs.first_name, cs.second_name, cs.third_name, cs.fourth_name].filter(Boolean).join(' ')).trim();
+      if (!rawName || /^طالب\s*\(/.test(rawName) || /^[0-9١-٩\s\.\-_]+$/.test(rawName)) return;
+
+      const cleanName = rawName
+        .replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '')
+        .replace(/\s+[0-9١-٩]+$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!cleanName || cleanName.split(/\s+/).length < 2) return;
+
+      const stdGrade = standardizeGradeName(cs.current_grade || 'الأول المتوسط');
+      const stdSection = standardizeSectionName(cs.section || 'أ');
+      const parts = cleanName.split(/\s+/);
+
+      const existingIdx = indexByRec.get(csRec);
+      if (existingIdx !== undefined) {
+        if (updateRecs.has(csRec)) {
+          const prev = workingStudents[existingIdx];
+          const prevName = (prev.fullName || [prev.firstName, prev.secondName, prev.thirdName, prev.fourthName].filter(Boolean).join(' ')).trim();
+          const prevGrade = standardizeGradeName(prev.currentGrade);
+          const prevSection = standardizeSectionName(prev.section);
+          if (normalizeArabic(prevName) !== normalizeArabic(cleanName) || prevGrade !== stdGrade || prevSection !== stdSection) {
+            // Preserve marksHistory, id, absencesCount, and all local fields!
+            workingStudents[existingIdx] = {
+              ...prev,
+              firstName: cs.first_name?.trim() || parts[0] || prev.firstName,
+              secondName: cs.second_name?.trim() ?? parts[1] ?? '',
+              thirdName: cs.third_name?.trim() ?? parts[2] ?? '',
+              fourthName: cs.fourth_name?.trim() ?? (parts.length > 3 ? parts.slice(3).join(' ') : ''),
+              titleName: cs.title_name?.trim() ?? prev.titleName ?? '',
+              fullName: cleanName,
+              currentGrade: stdGrade,
+              section: stdSection
+            };
+            updatedCount++;
+          }
+        }
+      } else if (addRecs.has(csRec) || currentStudents.length > 0) {
+        const csNameKey = `${normalizeArabic(cleanName)}_${stdGrade}_${stdSection}`;
+        if (!existingNameKeys.has(csNameKey)) {
+          const newStd: Student = {
+            id: cs.id || generateUniqueStudentId(),
+            recordNumber: csRec,
+            firstName: cs.first_name ? String(cs.first_name).replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '').trim() : (parts[0] || 'طالب'),
+            secondName: cs.second_name || parts[1] || '',
+            thirdName: cs.third_name || parts[2] || '',
+            fourthName: cs.fourth_name || (parts.length > 3 ? parts.slice(3).join(' ') : ''),
+            titleName: cs.title_name || '',
+            fullName: cleanName,
+            currentGrade: stdGrade,
+            section: stdSection,
+            status: (cs.status as any) || 'مستمر',
+            absencesCount: cs.absences_count || 0,
+            registrationYear: '2025-2026',
+            marksHistory: [],
+            addedByTeacher: false,
+            teacherName: 'بوابة المدير (أندرويد)'
+          };
+          indexByRec.set(csRec, workingStudents.length);
+          existingNameKeys.add(csNameKey);
+          workingStudents.push(newStd);
+          addedCount++;
+        }
+      }
+    });
+
+    // 4. Merge Schedule if Android Principal updated the weekly schedule
+    let mergedSchedule: DayScheduleMap | undefined = undefined;
+    let scheduleUpdated = false;
+    if (hasScheduleTicket) {
+      try {
+        const { data: schedRows } = await client
+          .from('schedules')
+          .select('schedule_map')
+          .eq('id', cleanSchoolId)
+          .limit(1);
+        const rawSched = Array.isArray(schedRows) && schedRows.length > 0 ? schedRows[0]?.schedule_map : null;
+        const unwrapped = rawSched && typeof rawSched === 'object' && (rawSched as any).schedule_map && typeof (rawSched as any).schedule_map === 'object'
+          ? (rawSched as any).schedule_map
+          : rawSched;
+
+        if (unwrapped && typeof unwrapped === 'object') {
+          const hasDayRows = Object.entries(unwrapped).some(
+            ([k, v]) => !k.startsWith('_') && Array.isArray(v) && v.length > 0
+          );
+          if (hasDayRows) {
+            const cleanNextSchedule: DayScheduleMap = {};
+            Object.entries(unwrapped).forEach(([dayKey, rows]) => {
+              if (!dayKey.startsWith('_') && Array.isArray(rows)) {
+                cleanNextSchedule[dayKey] = rows as any;
+              }
+            });
+            // Preserve existing day keys if any weren't included in cloud object
+            if (currentScheduleMap) {
+              Object.keys(currentScheduleMap).forEach(k => {
+                if (!k.startsWith('_') && !cleanNextSchedule[k]) {
+                  cleanNextSchedule[k] = [];
+                }
+              });
+            }
+            mergedSchedule = cleanNextSchedule;
+            scheduleUpdated = true;
+          }
+        }
+      } catch (schedErr) {
+        console.warn('Android Principal schedule merge notice:', schedErr);
+      }
+    }
+
+    // 5. Acknowledge ONLY the consumed tickets from schools.config.android_principal_changes
+    if (tickets.length > 0) {
+      try {
+        const consumedIds = new Set(tickets.map(t => t?.id).filter(Boolean));
+        const freshConfig = await readCloudSchoolConfig(client, cleanSchoolId);
+        const freshTickets: AndroidPrincipalChangeTicket[] = Array.isArray(freshConfig.android_principal_changes)
+          ? freshConfig.android_principal_changes
+          : [];
+        const remainingTickets = freshTickets.filter(t => t?.id && !consumedIds.has(t.id));
+        const nextConfig = {
+          ...freshConfig,
+          android_principal_changes: remainingTickets
+        };
+        await client.from('schools').update({ config: nextConfig }).eq('id', cleanSchoolId);
+      } catch (ackErr) {
+        console.warn('Acknowledge principal tickets notice:', ackErr);
+      }
+    }
+
+    const hasChanges = addedCount > 0 || updatedCount > 0 || deletedCount > 0 || scheduleUpdated;
+    const summaryParts: string[] = [];
+    if (addedCount > 0) summaryParts.push(`إضافة ${addedCount} طالب`);
+    if (updatedCount > 0) summaryParts.push(`تعديل ${updatedCount} طالب`);
+    if (deletedCount > 0) summaryParts.push(`حذف ${deletedCount} طالب`);
+    if (scheduleUpdated) summaryParts.push('تحديث الجدول الأسبوعي');
+
+    return {
+      success: true,
+      hasChanges,
+      mergedStudents: hasChanges ? sanitizeStudents(workingStudents) : currentStudents,
+      mergedSchedule,
+      addedCount,
+      updatedCount,
+      deletedCount,
+      scheduleUpdated,
+      summary: summaryParts.length > 0
+        ? `📱 تم دمج تعديلات بوابة المدير (أندرويد) تلقائياً: ${summaryParts.join(' • ')}`
+        : ''
+    };
+  } catch (e: any) {
+    console.warn('syncAndMergeAndroidPrincipalChanges notice:', e?.message || e);
+    return emptyResult;
   }
 }
 

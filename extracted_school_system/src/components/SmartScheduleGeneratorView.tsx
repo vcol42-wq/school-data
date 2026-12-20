@@ -948,7 +948,8 @@ export const SmartScheduleGeneratorView: React.FC<SmartScheduleGeneratorViewProp
       const client = getSupabase(schoolId);
       await client.from('schedules').upsert({
         id: schoolId,
-        schedule_map: generatedMap
+        schedule_map: generatedMap,
+        updated_at: new Date().toISOString()
       }, { onConflict: 'id', ignoreDuplicates: false });
       setSaveSuccessMsg('تم حفظ واعتماد الجدول وتحديث أنصبة المعلمين ورفعها للسحابة بنجاح تام! 🚀');
     } catch (e) {}

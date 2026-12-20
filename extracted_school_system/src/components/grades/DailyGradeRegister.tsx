@@ -119,69 +119,13 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
     };
   };
 
-  // معالجة تغيير درجة يومية محددة
-  const handleDailyChange = (studentId: string, dailyIndex: number, val: number) => {
-    onUpdateStudentMark(studentId, selectedSubject, prev => {
-      const next = { ...prev };
-      let list: number[] = [];
-      if (subStage === 'm1') {
-        list = [...(next.m1Daily || [0, 0, 0, 0, 0])];
-        while (list.length < 5) list.push(0);
-        list[dailyIndex] = val;
-        next.m1Daily = list;
-        next.m1MonthAvg = calculateMonthScore(list, next.m1Written || 0, isOral ? (next.m1Daily?.[4] || 0) : 0, currentCalcMode, isOral);
-      } else if (subStage === 'm2') {
-        list = [...(next.m2Daily || [0, 0, 0, 0, 0])];
-        while (list.length < 5) list.push(0);
-        list[dailyIndex] = val;
-        next.m2Daily = list;
-        next.m2MonthAvg = calculateMonthScore(list, next.m2Written || 0, isOral ? (next.m2Daily?.[4] || 0) : 0, currentCalcMode, isOral);
-      } else if (subStage === 'm3') {
-        list = [...(next.m3Daily || [0, 0, 0, 0, 0])];
-        while (list.length < 5) list.push(0);
-        list[dailyIndex] = val;
-        next.m3Daily = list;
-        next.m3MonthAvg = calculateMonthScore(list, next.m3Written || 0, isOral ? (next.m3Daily?.[4] || 0) : 0, currentCalcMode, isOral);
-      } else if (subStage === 'm4') {
-        list = [...(next.m4Daily || [0, 0, 0, 0, 0])];
-        while (list.length < 5) list.push(0);
-        list[dailyIndex] = val;
-        next.m4Daily = list;
-        next.m4MonthAvg = calculateMonthScore(list, next.m4Written || 0, isOral ? (next.m4Daily?.[4] || 0) : 0, currentCalcMode, isOral);
-      }
-      return next;
-    });
+  // 🔒 رصد الدرجات محصور بتطبيق الأستاذ حصراً (شاشة سطح المكتب للعرض والطباعة فقط)
+  const handleDailyChange = (_studentId: string, _dailyIndex: number, _val: number) => {
+    return;
   };
 
-  // معالجة تغيير الدرجة التحريرية أو الشفوية
-  const handleScoreChange = (studentId: string, field: 'written' | 'oral' | 'finalD2', val: number) => {
-    onUpdateStudentMark(studentId, selectedSubject, prev => {
-      const next = { ...prev };
-      if (subStage === 'm1') {
-        if (field === 'written') next.m1Written = val;
-        next.m1MonthAvg = calculateMonthScore(next.m1Daily || [], next.m1Written || 0, 0, currentCalcMode, isOral);
-      } else if (subStage === 'm2') {
-        if (field === 'written') next.m2Written = val;
-        next.m2MonthAvg = calculateMonthScore(next.m2Daily || [], next.m2Written || 0, 0, currentCalcMode, isOral);
-      } else if (subStage === 'midterm') {
-        if (field === 'written') next.midtermScore = val;
-        if (field === 'oral') next.midtermOral = [val];
-        next.midtermFinalGrade = calculateExamScore(next.midtermScore || 0, next.midtermOral?.[0] || 0, isOral);
-      } else if (subStage === 'm3') {
-        if (field === 'written') next.m3Written = val;
-        next.m3MonthAvg = calculateMonthScore(next.m3Daily || [], next.m3Written || 0, 0, currentCalcMode, isOral);
-      } else if (subStage === 'm4') {
-        if (field === 'written') next.m4Written = val;
-        next.m4MonthAvg = calculateMonthScore(next.m4Daily || [], next.m4Written || 0, 0, currentCalcMode, isOral);
-      } else if (subStage === 'final') {
-        if (field === 'oral') next.finalOral = [val];
-        if (field === 'written') next.finalWrittenD1 = val;
-        if (field === 'finalD2') next.finalWrittenD2 = val;
-        const examScore = calculateExamScore(next.finalWrittenD2 || next.finalWrittenD1 || 0, next.finalOral?.[0] || 0, isOral);
-        next.finalExamTotal = examScore;
-      }
-      return next;
-    });
+  const handleScoreChange = (_studentId: string, _field: 'written' | 'oral' | 'finalD2', _val: number) => {
+    return;
   };
 
   return (
@@ -520,15 +464,13 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                             <td key={dIdx} className="py-1 px-1 border-r border-slate-200">
                               <input
                                 type="number"
+                                readOnly
                                 min="0"
                                 max="100"
                                 value={dailyArray[dIdx] > 0 ? dailyArray[dIdx] : ''}
-                                onChange={e => {
-                                  const val = parseInt(e.target.value, 10);
-                                  handleDailyChange(std.id, dIdx, isNaN(val) ? 0 : val);
-                                }}
+                                title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                                 placeholder="—"
-                                className="w-12 text-center py-1 rounded-md font-mono text-xs border border-slate-200 focus:border-amber-500 focus:bg-amber-50 outline-none"
+                                className="w-12 text-center py-1 rounded-md font-mono text-xs border border-slate-200 bg-slate-50/70 text-slate-700 cursor-default outline-none"
                               />
                             </td>
                           ))}
@@ -537,15 +479,13 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                             <td className="py-1 px-1 border-r border-slate-200 bg-amber-50/40">
                               <input
                                 type="number"
+                                readOnly
                                 min="0"
                                 max="100"
                                 value={oralVal > 0 ? oralVal : ''}
-                                onChange={e => {
-                                  const val = parseInt(e.target.value, 10);
-                                  handleScoreChange(std.id, 'oral', isNaN(val) ? 0 : val);
-                                }}
+                                title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                                 placeholder="—"
-                                className="w-13 text-center py-1 rounded-md font-mono font-bold text-xs border border-amber-200 focus:border-amber-500 bg-white outline-none"
+                                className="w-13 text-center py-1 rounded-md font-mono font-bold text-xs border border-amber-200 bg-amber-50/40 text-slate-700 cursor-default outline-none"
                               />
                             </td>
                           )}
@@ -553,15 +493,13 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                           <td className="py-1 px-1 border-r border-slate-200 bg-blue-50/30">
                             <input
                               type="number"
+                              readOnly
                               min="0"
                               max="100"
                               value={writtenVal > 0 ? writtenVal : ''}
-                              onChange={e => {
-                                const val = parseInt(e.target.value, 10);
-                                handleScoreChange(std.id, 'written', isNaN(val) ? 0 : val);
-                              }}
+                              title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                               placeholder="—"
-                              className="w-13 text-center py-1 rounded-md font-mono font-bold text-xs border border-blue-200 focus:border-blue-500 bg-white outline-none"
+                              className="w-13 text-center py-1 rounded-md font-mono font-bold text-xs border border-blue-200 bg-blue-50/40 text-slate-700 cursor-default outline-none"
                             />
                           </td>
 
@@ -587,15 +525,13 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                             <td className="py-1 px-2 border-r border-slate-200">
                               <input
                                 type="number"
+                                readOnly
                                 min="0"
                                 max="100"
                                 value={oralVal > 0 ? oralVal : ''}
-                                onChange={e => {
-                                  const val = parseInt(e.target.value, 10);
-                                  handleScoreChange(std.id, 'oral', isNaN(val) ? 0 : val);
-                                }}
+                                title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                                 placeholder="—"
-                                className="w-16 text-center py-1 rounded-md font-mono font-bold text-xs border border-amber-300 focus:border-amber-500 bg-white outline-none"
+                                className="w-16 text-center py-1 rounded-md font-mono font-bold text-xs border border-amber-300 bg-amber-50/40 text-slate-700 cursor-default outline-none"
                               />
                             </td>
                           )}
@@ -603,15 +539,13 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                           <td className="py-1 px-2 border-r border-slate-200">
                             <input
                               type="number"
+                              readOnly
                               min="0"
                               max="100"
                               value={writtenVal > 0 ? writtenVal : ''}
-                              onChange={e => {
-                                const val = parseInt(e.target.value, 10);
-                                handleScoreChange(std.id, 'written', isNaN(val) ? 0 : val);
-                              }}
+                              title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                               placeholder="—"
-                              className="w-16 text-center py-1 rounded-md font-mono font-bold text-xs border border-blue-300 focus:border-blue-500 bg-white outline-none"
+                              className="w-16 text-center py-1 rounded-md font-mono font-bold text-xs border border-blue-300 bg-blue-50/40 text-slate-700 cursor-default outline-none"
                             />
                           </td>
 
@@ -636,15 +570,13 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                             <td className="py-1 px-2 border-r border-slate-200">
                               <input
                                 type="number"
+                                readOnly
                                 min="0"
                                 max="100"
                                 value={oralVal > 0 ? oralVal : ''}
-                                onChange={e => {
-                                  const val = parseInt(e.target.value, 10);
-                                  handleScoreChange(std.id, 'oral', isNaN(val) ? 0 : val);
-                                }}
+                                title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                                 placeholder="—"
-                                className="w-16 text-center py-1 rounded-md font-mono font-bold text-xs border border-amber-300 focus:border-amber-500 bg-white outline-none"
+                                className="w-16 text-center py-1 rounded-md font-mono font-bold text-xs border border-amber-300 bg-amber-50/40 text-slate-700 cursor-default outline-none"
                               />
                             </td>
                           )}
@@ -652,30 +584,26 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                           <td className="py-1 px-2 border-r border-slate-200">
                             <input
                               type="number"
+                              readOnly
                               min="0"
                               max="100"
                               value={writtenVal > 0 ? writtenVal : ''}
-                              onChange={e => {
-                                const val = parseInt(e.target.value, 10);
-                                handleScoreChange(std.id, 'written', isNaN(val) ? 0 : val);
-                              }}
+                              title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                               placeholder="—"
-                              className="w-16 text-center py-1 rounded-md font-mono font-bold text-xs border border-rose-300 focus:border-rose-500 bg-white outline-none"
+                              className="w-16 text-center py-1 rounded-md font-mono font-bold text-xs border border-rose-300 bg-rose-50/40 text-slate-700 cursor-default outline-none"
                             />
                           </td>
 
                           <td className="py-1 px-2 border-r border-slate-200">
                             <input
                               type="number"
+                              readOnly
                               min="0"
                               max="100"
                               value={mark.finalWrittenD2 && mark.finalWrittenD2 > 0 ? mark.finalWrittenD2 : ''}
-                              onChange={e => {
-                                const val = parseInt(e.target.value, 10);
-                                handleScoreChange(std.id, 'finalD2', isNaN(val) ? 0 : val);
-                              }}
+                              title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                               placeholder="—"
-                              className="w-16 text-center py-1 rounded-md font-mono font-bold text-xs border border-purple-300 focus:border-purple-500 bg-white outline-none"
+                              className="w-16 text-center py-1 rounded-md font-mono font-bold text-xs border border-purple-300 bg-purple-50/40 text-slate-700 cursor-default outline-none"
                             />
                           </td>
 

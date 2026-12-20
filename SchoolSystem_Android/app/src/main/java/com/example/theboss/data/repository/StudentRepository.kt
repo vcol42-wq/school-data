@@ -642,11 +642,13 @@ class StudentRepository @Inject constructor(
 
             var candidateSchedule: ScheduleDto? = null
 
-            // 1. استعلام مباشر بـ ID المدرسة والتحقق من احتوائه على حصص فعلية
+            // 1. استعلام مباشر بمطابقة id والتحقق من احتوائه على حصص فعلية (جدول schedules في السحابة يستخدم id = schoolId)
             try {
                 val responseById = api.getSchoolSchedule(idFilter = "eq.$cleanSchoolId")
                 if (responseById.isSuccessful && !responseById.body().isNullOrEmpty()) {
-                    candidateSchedule = responseById.body()!!.firstOrNull { countLessonsInSchedule(it) > 0 }
+                    candidateSchedule = responseById.body()!!
+                        .filter { countLessonsInSchedule(it) > 0 }
+                        .maxByOrNull { countLessonsInSchedule(it) }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -698,24 +700,30 @@ class StudentRepository @Inject constructor(
                 return Result.failure(Exception("لم يتم العثور على جدول مرفوع لهذه المدرسة"))
             }
 
-            if (candidateSchedule?.scheduleMap != null) {
-                val gson = com.google.gson.Gson()
-                val scheduleJson = gson.toJson(candidateSchedule.scheduleMap)
+            if (candidateSchedule?.scheduleMap != null && countLessonsInSchedule(candidateSchedule) > 0) {
+                val gson = com.school.system.data.network.SharedHttpClient.gson
+                @Suppress("UNCHECKED_CAST")
+                val actualMap = (candidateSchedule.scheduleMap["schedule_map"] as? Map<String, Any>) ?: candidateSchedule.scheduleMap
+                val scheduleJson = gson.toJson(actualMap)
                 val prefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
                 val diyalaPrefs = context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
+                val legacyPrefs = context.getSharedPreferences("com.example.theboss_preferences", Context.MODE_PRIVATE)
 
                 val editor = prefs.edit().putString("synced_schedule", scheduleJson)
                 val diyalaEditor = diyalaPrefs.edit().putString("synced_schedule", scheduleJson)
+                val legacyEditor = legacyPrefs.edit().putString("synced_schedule", scheduleJson)
 
-                val timingObj = candidateSchedule.scheduleMap["_timing"] as? Map<*, *>
+                val timingObj = actualMap["_timing"] as? Map<*, *>
                 if (timingObj != null) {
                     timingObj["schoolStartHour"]?.toString()?.let {
                         editor.putString("school_start_hour", it)
                         diyalaEditor.putString("school_start_hour", it)
+                        legacyEditor.putString("school_start_hour", it)
                     }
                     (timingObj["lessonDurationMinutes"] as? Number)?.toInt()?.let {
                         editor.putInt("lesson_duration_minutes", it)
                         diyalaEditor.putInt("lesson_duration_minutes", it)
+                        legacyEditor.putInt("lesson_duration_minutes", it)
                     }
                     val customLessons = (timingObj["customLessonDurations"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
                     val customBreaks = (timingObj["customBreakDurations"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
@@ -723,16 +731,23 @@ class StudentRepository @Inject constructor(
                         val customLessonsJson = gson.toJson(customLessons)
                         editor.putString("custom_lesson_durations", customLessonsJson)
                         diyalaEditor.putString("custom_lesson_durations", customLessonsJson)
+                        legacyEditor.putString("custom_lesson_durations", customLessonsJson)
                     }
                     if (!customBreaks.isNullOrEmpty()) {
                         val customBreaksJson = gson.toJson(customBreaks)
                         editor.putString("custom_break_durations", customBreaksJson)
                         diyalaEditor.putString("custom_break_durations", customBreaksJson)
+                        legacyEditor.putString("custom_break_durations", customBreaksJson)
                     }
                 }
                 editor.apply()
                 diyalaEditor.apply()
+                legacyEditor.apply()
                 _syncedSchedule.value = scheduleJson
+                try {
+                    com.school.system.widget.WidgetScheduleHelper.updateAllWidgets(context)
+                    com.school.system.widget.WidgetScheduleHelper.scheduleNextLessonWidgetUpdate(context)
+                } catch (_: Exception) {}
                 return Result.success(true)
             }
 
