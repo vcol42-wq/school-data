@@ -120,9 +120,9 @@ data class SecureGradeReadRequest(
 )
 
 data class TeacherGradesReadResponse(
-    val authorized: Boolean = false,
-    val message: String? = null,
-    val grades: List<SupabaseGradeDto>? = null
+    @SerializedName("authorized") val authorized: Boolean = false,
+    @SerializedName("message") val message: String? = null,
+    @SerializedName("grades") val grades: List<SupabaseGradeDto>? = null
 )
 
 sealed class GradeRestoreResult {
@@ -132,40 +132,40 @@ sealed class GradeRestoreResult {
 }
 
 data class SupabaseAttendanceDto(
-    val school_id: String,
-    val student_record_number: String,
-    val date: String,
-    val status: String = "absent",
+    @SerializedName("school_id") val school_id: String,
+    @SerializedName("student_record_number") val student_record_number: String,
+    @SerializedName("date") val date: String,
+    @SerializedName("status") val status: String = "absent",
     @Transient val date_string: String? = null,
     @Transient val subject: String? = null,
     @Transient val period_number: Int = 1
 )
 
 data class SupabaseDailyAssignmentDto(
-    val id: String? = null,
-    val school_id: String,
-    val teacher_id: String,
-    val class_name: String,
-    val section: String,
-    val subject_name: String,
-    val title: String,
-    val description: String?,
-    val due_date: String?,
-    val is_private_tutoring: Boolean = false,
-    val student_record_number: String? = null,
-    val created_at: String? = null
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("school_id") val school_id: String,
+    @SerializedName("teacher_id") val teacher_id: String,
+    @SerializedName("class_name") val class_name: String,
+    @SerializedName("section") val section: String,
+    @SerializedName("subject_name") val subject_name: String,
+    @SerializedName("title") val title: String,
+    @SerializedName("description") val description: String?,
+    @SerializedName("due_date") val due_date: String?,
+    @SerializedName("is_private_tutoring") val is_private_tutoring: Boolean = false,
+    @SerializedName("student_record_number") val student_record_number: String? = null,
+    @SerializedName("created_at") val created_at: String? = null
 )
 
 data class SupabaseDirectMessageDto(
-    val id: String? = null,
-    val school_id: String,
-    val sender_id: String,
-    val sender_role: String, // 'teacher' or 'student'
-    val receiver_id: String,
-    val subject_name: String?,
-    val message_text: String,
-    val created_at: String? = null,
-    val is_read: Boolean = false
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("school_id") val school_id: String,
+    @SerializedName("sender_id") val sender_id: String,
+    @SerializedName("sender_role") val sender_role: String, // 'teacher' or 'student'
+    @SerializedName("receiver_id") val receiver_id: String,
+    @SerializedName("subject_name") val subject_name: String?,
+    @SerializedName("message_text") val message_text: String,
+    @SerializedName("created_at") val created_at: String? = null,
+    @SerializedName("is_read") val is_read: Boolean = false
 )
 
 data class SupabaseSchoolDto(
@@ -187,29 +187,29 @@ data class CloudSchoolIdentity(
 )
 
 data class SupabaseScheduleDto(
-    val id: String,
-    val schedule_map: Map<String, Any>?
+    @SerializedName("id") val id: String,
+    @SerializedName("schedule_map") val schedule_map: Map<String, Any>?
 )
 
 data class SupabaseDirectiveDto(
-    val id: String = "",
-    val school_id: String = "",
-    val title: String = "",
-    val content: String = "",
-    val target_role: String = "all",
-    val is_active: Boolean = true,
-    val created_at: String? = null
+    @SerializedName("id") val id: String = "",
+    @SerializedName("school_id") val school_id: String = "",
+    @SerializedName("title") val title: String = "",
+    @SerializedName("content") val content: String = "",
+    @SerializedName("target_role") val target_role: String = "all",
+    @SerializedName("is_active") val is_active: Boolean = true,
+    @SerializedName("created_at") val created_at: String? = null
 )
 
 data class SupabaseJoinRequestDto(
-    val school_id: String,
-    val role: String = "teacher",
-    val full_name: String,
-    val class_name: String? = null,
-    val section: String? = null,
-    val subject_name: String? = null,
-    val status: String = "approved",
-    val pairing_code_attempt: String? = null
+    @SerializedName("school_id") val school_id: String,
+    @SerializedName("role") val role: String = "teacher",
+    @SerializedName("full_name") val full_name: String,
+    @SerializedName("class_name") val class_name: String? = null,
+    @SerializedName("section") val section: String? = null,
+    @SerializedName("subject_name") val subject_name: String? = null,
+    @SerializedName("status") val status: String = "approved",
+    @SerializedName("pairing_code_attempt") val pairing_code_attempt: String? = null
 )
 
 interface SupabaseApi {
@@ -4342,7 +4342,8 @@ class SyncRepository @Inject constructor(
 
             val payload = mapOf<String, Any>(
                 "id" to schoolId,
-                "schedule_map" to cleanMap
+                "schedule_map" to cleanMap,
+                "updated_at" to java.time.Instant.now().toString()
             )
             val resp = api.upsertSchedule(
                 apiKey = apiKey,

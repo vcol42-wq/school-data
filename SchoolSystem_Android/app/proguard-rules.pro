@@ -31,67 +31,52 @@
     @com.google.gson.annotations.SerializedName <fields>;
 }
 
-# Keep field names on JSON DTO classes (allowing class-name obfuscation & method optimization)
--keep,allowobfuscation,allowoptimization class com.school.system.data.model.** {
+# CRITICAL: Use `-keepclassmembers` (NEVER `allowobfuscation`!) on JSON DTO fields.
+# `allowobfuscation` renames field names (e.g. `schedule_map` -> `b`), breaking Gson
+# deserialization in Release builds. `-keepclassmembers` preserves exact field names
+# while STILL letting R8 obfuscate class names and shrink/optimize unused classes.
+-keepclassmembers,includedescriptorclasses class com.school.system.data.model.** {
     <fields>;
 }
--keep,allowobfuscation,allowoptimization class com.school.system.data.models.** {
+-keepclassmembers,includedescriptorclasses class com.school.system.data.models.** {
     <fields>;
 }
--keep,allowobfuscation,allowoptimization class com.school.system.data.*Dto {
+-keepclassmembers,includedescriptorclasses class com.school.system.data.*Dto {
     <fields>;
 }
--keep,allowobfuscation,allowoptimization class com.school.system.data.*Request {
+-keepclassmembers,includedescriptorclasses class com.school.system.data.*Request {
     <fields>;
 }
--keep,allowobfuscation,allowoptimization class com.school.system.data.*Response {
+-keepclassmembers,includedescriptorclasses class com.school.system.data.*Response {
     <fields>;
 }
--keep,allowobfuscation,allowoptimization class com.school.system.data.Supabase* {
+-keepclassmembers,includedescriptorclasses class com.school.system.data.Supabase* {
     <fields>;
 }
--keep,allowobfuscation,allowoptimization class com.school.system.data.Student* {
+-keepclassmembers,includedescriptorclasses class com.school.system.data.Student* {
     <fields>;
 }
--keep,allowobfuscation,allowoptimization class com.school.system.data.SchoolClassSubjectItem {
+-keepclassmembers,includedescriptorclasses class com.school.system.data.SchoolClassSubjectItem {
     <fields>;
 }
--keep,allowobfuscation,allowoptimization class com.school.system.data.network.AppConfigDto {
+-keepclassmembers,includedescriptorclasses class com.school.system.data.network.* {
     <fields>;
 }
--keep,allowobfuscation,allowoptimization class com.school.system.data.network.GeminiRequest {
+-keepclassmembers,includedescriptorclasses class com.example.theboss.data.remote.* {
     <fields>;
 }
--keep,allowobfuscation,allowoptimization class com.school.system.data.network.GeminiResponse {
-    <fields>;
-}
--keep,allowobfuscation,allowoptimization class com.school.system.data.network.Candidate {
-    <fields>;
-}
--keep,allowobfuscation,allowoptimization class com.school.system.data.network.Content {
-    <fields>;
-}
--keep,allowobfuscation,allowoptimization class com.school.system.data.network.Part {
-    <fields>;
-}
--keep,allowobfuscation,allowoptimization class com.school.system.data.network.InlineData {
-    <fields>;
-}
--keep,allowobfuscation,allowoptimization class com.example.theboss.data.remote.* {
-    <fields>;
-}
--keep,allowobfuscation,allowoptimization class com.example.theboss.data.models.** {
+-keepclassmembers,includedescriptorclasses class com.example.theboss.data.models.** {
     <fields>;
 }
 
 # ==================== Retrofit Service Interfaces ====================
-# Retrofit inspects interface methods & generic return types at runtime.
--keep,allowoptimization interface com.school.system.data.SupabaseApi { *; }
--keep,allowoptimization interface com.school.system.data.DiyalaSchoolApi { *; }
--keep,allowoptimization interface com.school.system.data.JoinApiService { *; }
--keep,allowoptimization interface com.school.system.data.network.SupabaseService { *; }
--keep,allowoptimization interface com.school.system.data.network.GeminiApi { *; }
--keep,allowoptimization interface com.example.theboss.data.remote.SupabaseApi { *; }
+# Retrofit inspects interface methods, annotations & generic return types at runtime.
+-keep,includedescriptorclasses interface com.school.system.data.SupabaseApi { *; }
+-keep,includedescriptorclasses interface com.school.system.data.DiyalaSchoolApi { *; }
+-keep,includedescriptorclasses interface com.school.system.data.JoinApiService { *; }
+-keep,includedescriptorclasses interface com.school.system.data.network.SupabaseService { *; }
+-keep,includedescriptorclasses interface com.school.system.data.network.GeminiApi { *; }
+-keep,includedescriptorclasses interface com.example.theboss.data.remote.SupabaseApi { *; }
 
 # ==================== Room & WorkManager ====================
 -keep class * extends androidx.room.RoomDatabase {

@@ -15,8 +15,8 @@ android {
         applicationId "com.theprincipal.student"
         minSdk 26
         targetSdk 36
-        versionCode 37
-        versionName "8.4.8"
+        versionCode 39
+        versionName "8.5.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

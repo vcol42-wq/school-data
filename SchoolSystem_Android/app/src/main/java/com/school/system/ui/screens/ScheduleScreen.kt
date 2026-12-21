@@ -429,7 +429,12 @@ fun ScheduleScreen(
 
                                         val isOff = lessonObj?.get("isOff") == true || lessonObj?.get("isOff")?.toString().equals("true", ignoreCase = true)
 
-                                        if (!isOff && (subj.isNotEmpty() || teacher.isNotEmpty())) {
+                                        val isVacantPlaceholder =
+                                            subj.contains("شاغر") ||
+                                            (subj.contains("نشاط حر") && (teacher.isEmpty() || teacher.contains("شاغر"))) ||
+                                            (subj.isEmpty() && teacher.contains("شاغر"))
+
+                                        if (!isOff && !isVacantPlaceholder && (subj.isNotEmpty() || teacher.isNotEmpty())) {
 
                                             result[day]?.add(
 
@@ -459,7 +464,11 @@ fun ScheduleScreen(
                                         val subj = (lessonObj?.get("subject") ?: lessonObj?.get("subjectName") ?: lessonObj?.get("name"))?.toString()?.trim() ?: ""
                                         val teacher = (lessonObj?.get("teacherName") ?: lessonObj?.get("teacher") ?: lessonObj?.get("teacher_name"))?.toString()?.trim() ?: ""
                                         val isOff = lessonObj?.get("isOff") == true || lessonObj?.get("isOff")?.toString().equals("true", ignoreCase = true)
-                                        if (!isOff && (subj.isNotEmpty() || teacher.isNotEmpty())) {
+                                        val isVacantPlaceholder =
+                                            subj.contains("شاغر") ||
+                                            (subj.contains("نشاط حر") && (teacher.isEmpty() || teacher.contains("شاغر"))) ||
+                                            (subj.isEmpty() && teacher.contains("شاغر"))
+                                        if (!isOff && !isVacantPlaceholder && (subj.isNotEmpty() || teacher.isNotEmpty())) {
                                             result[day]?.add(
                                                 TeacherLessonInfo(
                                                     day = day,
@@ -571,12 +580,21 @@ fun ScheduleScreen(
 
 
 
-    // Available classes for general schedule selector
+    // Available classes for general schedule selector (deduplicated strictly by normalized grade+section)
 
     val availableClasses = remember(parsedScheduleByDay, rawScheduleJson) {
-        val classSet = linkedSetOf<String>()
+        fun canonicalClassKey(raw: String): String {
+            val (g, s) = parseGradeAndSection(raw)
+            return "${normalizeArabicSchedule(g)}|${normalizeArabicSchedule(s)}"
+        }
+
+        val classMap = linkedMapOf<String, String>()
         parsedScheduleByDay.values.flatten().forEach {
-            if (it.className.isNotBlank()) classSet.add(it.className)
+            val name = it.className.trim()
+            if (name.isNotBlank()) {
+                val key = canonicalClassKey(name)
+                if (!classMap.containsKey(key)) classMap[key] = name
+            }
         }
         try {
             @Suppress("UNCHECKED_CAST")
@@ -585,7 +603,9 @@ fun ScheduleScreen(
             val actualMap = (rootObj?.get("schedule_map") as? Map<String, Any>) ?: rootObj
             if (actualMap != null) {
                 for (day in daysList) {
+                    val normTargetDay = normalizeArabicSchedule(day)
                     val dayData = actualMap[day]
+                        ?: actualMap.entries.firstOrNull { normalizeArabicSchedule(it.key) == normTargetDay }?.value
                     if (dayData is List<*>) {
                         for (row in dayData) {
                             if (row is Map<*, *>) {
@@ -593,15 +613,18 @@ fun ScheduleScreen(
                                 val s = row["section"]?.toString()?.trim().orEmpty()
                                 val cls = row["className"]?.toString()?.trim()
                                     ?.takeIf { it.isNotEmpty() }
-                                    ?: if (g.isNotEmpty() && s.isNotEmpty()) "$g ($s)" else g.ifEmpty { s }
-                                if (cls.isNotBlank()) classSet.add(cls)
+                                    ?: listOf(g, s).filter { it.isNotEmpty() }.joinToString(" ")
+                                if (cls.isNotBlank()) {
+                                    val key = canonicalClassKey(cls)
+                                    if (!classMap.containsKey(key)) classMap[key] = cls
+                                }
                             }
                         }
                     }
                 }
             }
         } catch (_: Exception) {}
-        classSet.sortedWith { c1, c2 -> WidgetScheduleHelper.compareClassNames(c1, c2) }
+        classMap.values.sortedWith { c1, c2 -> WidgetScheduleHelper.compareClassNames(c1, c2) }
     }
 
 
@@ -741,6 +764,28 @@ fun ScheduleScreen(
 
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
+
+                                // أيقونة علوية أنيقة لفتح/إغلاق وضع تعديل الجدول (تظهر للمدير فقط، وعند عدم استخدامها يبقى الجدول نظيفاً ومرتباً)
+                                if (isPrincipalAdmin) {
+                                    IconButton(
+                                        onClick = {
+                                            if (!isPrincipalEditMode) {
+                                                selectedModeTab = 1
+                                                isPrincipalEditMode = true
+                                            } else {
+                                                isPrincipalEditMode = false
+                                            }
+                                        },
+                                        modifier = Modifier.size(if (isLandscape) 28.dp else 34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPrincipalEditMode) Icons.Default.CheckCircle else Icons.Default.Edit,
+                                            contentDescription = if (isPrincipalEditMode) "إنهاء تعديل الجدول" else "تعديل الجدول (المدير)",
+                                            tint = if (isPrincipalEditMode) Color(0xFF4ADE80) else Color(0xFFFDE047),
+                                            modifier = Modifier.size(if (isLandscape) 17.dp else 20.dp)
+                                        )
+                                    }
+                                }
 
                                 IconButton(
 
@@ -1091,12 +1136,16 @@ fun ScheduleScreen(
 
 
 
-                // Principal Admin Quick Edit Bar (تعديل الجدول السحابي من بوابة الإدارة)
-                if (isPrincipalAdmin) {
+                // شريط أدوات التعديل يظهر للمدير فقط عند الضغط على أيقونة التعديل العلوية (وإلا يبقى الجدول ظاهراً ومرتباً بالكامل)
+                AnimatedVisibility(
+                    visible = isPrincipalAdmin && isPrincipalEditMode,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (currentTheme.isDark) Color(0xFF1E293B) else Color(0xFFFFFBEB),
-                        border = BorderStroke(1.dp, if (isPrincipalEditMode) Color(0xFFF59E0B) else currentTheme.tableBorderColor),
+                        border = BorderStroke(1.dp, Color(0xFFF59E0B)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -1108,73 +1157,67 @@ fun ScheduleScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            Text(
+                                text = "✏️ اضغط أي خلية للتعديل",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (currentTheme.isDark) Color(0xFFFDE047) else Color(0xFF92400E),
                                 modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = if (isPrincipalEditMode) "👑 وضع التعديل: اضغط أي خلية للتعديل" else "👑 بوابة الإدارة",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (currentTheme.isDark) Color(0xFFFDE047) else Color(0xFF92400E)
-                                )
-                            }
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(
-                                    onClick = { isPrincipalEditMode = !isPrincipalEditMode },
+                                    onClick = { showAddScheduleClassDialog = true },
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                     modifier = Modifier.height(26.dp)
                                 ) {
                                     Text(
-                                        text = if (isPrincipalEditMode) "إنهاء التعديل ✓" else "تعديل الجدول ✏️",
+                                        text = "+ شعبة",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color(0xFF059669)
+                                    )
+                                }
+                                TextButton(
+                                    enabled = !isUploadingSchedule,
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            isUploadingSchedule = true
+                                            @Suppress("UNCHECKED_CAST")
+                                            val currentMap = try {
+                                                (gson.fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>) ?: emptyMap()
+                                            } catch (_: Exception) {
+                                                emptyMap()
+                                            }
+                                            val res = syncManager.uploadScheduleToCloud(context, currentMap)
+                                            isUploadingSchedule = false
+                                            Toast.makeText(
+                                                context,
+                                                res.getOrNull() ?: res.exceptionOrNull()?.message ?: "تمت المحاولة",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(26.dp)
+                                ) {
+                                    Text(
+                                        text = if (isUploadingSchedule) "جاري الرفع..." else "رفع للسحابة ☁️",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color(0xFF7C3AED)
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { isPrincipalEditMode = false },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(26.dp)
+                                ) {
+                                    Text(
+                                        text = "تم ✓",
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Black,
                                         color = Color(0xFF0284C7)
                                     )
-                                }
-                                if (isPrincipalEditMode) {
-                                    TextButton(
-                                        onClick = { showAddScheduleClassDialog = true },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(26.dp)
-                                    ) {
-                                        Text(
-                                            text = "+ شعبة",
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Black,
-                                            color = Color(0xFF059669)
-                                        )
-                                    }
-                                    TextButton(
-                                        enabled = !isUploadingSchedule,
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                isUploadingSchedule = true
-                                                @Suppress("UNCHECKED_CAST")
-                                                val currentMap = try {
-                                                    (gson.fromJson(rawScheduleJson, Map::class.java) as? Map<String, Any>) ?: emptyMap()
-                                                } catch (_: Exception) {
-                                                    emptyMap()
-                                                }
-                                                val res = syncManager.uploadScheduleToCloud(context, currentMap)
-                                                isUploadingSchedule = false
-                                                Toast.makeText(
-                                                    context,
-                                                    res.getOrNull() ?: res.exceptionOrNull()?.message ?: "تمت المحاولة",
-                                                    Toast.LENGTH_LONG
-                                                ).show()
-                                            }
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(26.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isUploadingSchedule) "جاري الرفع..." else "رفع للسحابة ☁️",
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Black,
-                                            color = Color(0xFF7C3AED)
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -2150,9 +2193,9 @@ fun WeeklyPersonalScheduleTable(
 
         val totalAvailableW = this.maxWidth
 
-        val minDayColW = 80.dp
+        val minDayColW = 58.dp
 
-        val minLessonColW = 120.dp
+        val minLessonColW = 74.dp
 
         val totalMinW = minDayColW + (minLessonColW * 6)
 
@@ -2172,9 +2215,9 @@ fun WeeklyPersonalScheduleTable(
 
 
 
-        val headerH = 64.dp
+        val headerH = 58.dp
 
-        val rowH = 60.dp
+        val rowH = 56.dp
 
 
 
@@ -2506,8 +2549,18 @@ fun WeeklyPersonalScheduleTable(
                                         }
 
                                     } else {
-                                        // لا تُعرض كلمة "شاغر" في بوابة المدرس لإبقاء الجدول نظيفاً ومرتباً
-                                        Box(modifier = Modifier.fillMaxSize())
+                                        // خلية فارغة مرتبة بدون نص "شاغر" في بوابة المدرس
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "—",
+                                                fontSize = 11.sp,
+                                                color = currentTheme.tableBorderColor.copy(alpha = 0.55f),
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
                                     }
 
                                 }
@@ -2728,7 +2781,14 @@ fun GeneralDayScheduleGrid(
 
                         val classLessonsMap = remember(allLessons, clsName) {
 
-                            allLessons.filter { it.className == clsName }.associateBy { it.lessonNumber }
+                            val (targetG, targetS) = parseGradeAndSection(clsName)
+                            val normTargetG = normalizeArabicSchedule(targetG)
+                            val normTargetS = normalizeArabicSchedule(targetS)
+                            allLessons.filter {
+                                if (it.className == clsName) return@filter true
+                                val (g, s) = parseGradeAndSection(it.className)
+                                normalizeArabicSchedule(g) == normTargetG && normalizeArabicSchedule(s) == normTargetS
+                            }.associateBy { it.lessonNumber }
 
                         }
 
@@ -2859,7 +2919,9 @@ fun GeneralDayScheduleGrid(
 
                                         item != null -> if (currentTheme.isDark) Color(0xFF1E293B) else Color(0xFFFFFFFF)
 
-                                        else -> if (currentTheme.isDark) Color(0xFF0F172A).copy(alpha = 0.5f) else Color(0xFFF1F5F9)
+                                        isEditMode -> if (currentTheme.isDark) Color(0xFF0F172A).copy(alpha = 0.6f) else Color(0xFFEFF6FF)
+
+                                        else -> rowBg
 
                                     }
 
@@ -2873,7 +2935,9 @@ fun GeneralDayScheduleGrid(
 
                                         item != null -> currentTheme.tableBorderColor
 
-                                        else -> currentTheme.tableBorderColor.copy(alpha = 0.3f)
+                                        isEditMode -> Color(0xFF0284C7).copy(alpha = 0.45f)
+
+                                        else -> currentTheme.tableBorderColor.copy(alpha = 0.25f)
 
                                     }
 
