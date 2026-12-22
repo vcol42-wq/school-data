@@ -33,8 +33,8 @@ import {
   Type,
   Code
 } from 'lucide-react';
-// Using Iraq Education Golden Crest SVG as official logo & watermark
-const OFFICIAL_LOGO_URL = "./iraq_education_logo.svg";
+// Using Iraq Education Golden Crest PNG as official logo & watermark
+const OFFICIAL_LOGO_URL = "./iraq_education_logo.png";
 import { PrintPreviewModal } from './PrintPreviewModal';
 import { printElement } from '../utils/printHelper';
 

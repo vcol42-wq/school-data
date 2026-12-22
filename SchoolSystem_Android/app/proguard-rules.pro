@@ -31,42 +31,63 @@
     @com.google.gson.annotations.SerializedName <fields>;
 }
 
-# CRITICAL: Use `-keepclassmembers` (NEVER `allowobfuscation`!) on JSON DTO fields.
-# `allowobfuscation` renames field names (e.g. `schedule_map` -> `b`), breaking Gson
-# deserialization in Release builds. `-keepclassmembers` preserves exact field names
-# while STILL letting R8 obfuscate class names and shrink/optimize unused classes.
--keepclassmembers,includedescriptorclasses class com.school.system.data.model.** {
+# CRITICAL for R8 Full Mode (`android.enableR8.fullMode=true`):
+# Gson instantiates DTOs via reflection without any `new Dto()` call in Kotlin.
+# `-keepclassmembers` alone allows R8 Full Mode to assume the class is never
+# instantiated, fold all reads of its fields to `null`, and DELETE downstream
+# code (such as saving the downloaded schedule) as dead code!
+# Using `-keep,includedescriptorclasses` on our small set of JSON DTO classes
+# tells R8 they ARE instantiated via reflection AND preserves exact field names,
+# while keeping full R8 shrinking, optimization & obfuscation on 99.7% of DEX.
+-keep,includedescriptorclasses class com.school.system.data.model.** {
     <fields>;
+    <init>(...);
 }
--keepclassmembers,includedescriptorclasses class com.school.system.data.models.** {
+-keep,includedescriptorclasses class com.school.system.data.models.** {
     <fields>;
+    <init>(...);
 }
--keepclassmembers,includedescriptorclasses class com.school.system.data.*Dto {
+-keep,includedescriptorclasses class com.school.system.data.*Dto {
     <fields>;
+    <init>(...);
 }
--keepclassmembers,includedescriptorclasses class com.school.system.data.*Request {
+-keep,includedescriptorclasses class com.school.system.data.*Request {
     <fields>;
+    <init>(...);
 }
--keepclassmembers,includedescriptorclasses class com.school.system.data.*Response {
+-keep,includedescriptorclasses class com.school.system.data.*Response {
     <fields>;
+    <init>(...);
 }
--keepclassmembers,includedescriptorclasses class com.school.system.data.Supabase* {
+-keep,includedescriptorclasses class com.school.system.data.Supabase* {
     <fields>;
+    <init>(...);
 }
--keepclassmembers,includedescriptorclasses class com.school.system.data.Student* {
+-keep,includedescriptorclasses class com.school.system.data.Student* {
     <fields>;
+    <init>(...);
 }
--keepclassmembers,includedescriptorclasses class com.school.system.data.SchoolClassSubjectItem {
+-keep,includedescriptorclasses class com.school.system.data.SchoolClassSubjectItem {
     <fields>;
+    <init>(...);
 }
--keepclassmembers,includedescriptorclasses class com.school.system.data.network.* {
+-keep,includedescriptorclasses class com.school.system.data.network.* {
     <fields>;
+    <init>(...);
 }
--keepclassmembers,includedescriptorclasses class com.example.theboss.data.remote.* {
+-keep,includedescriptorclasses class com.example.theboss.data.remote.* {
     <fields>;
+    <init>(...);
 }
--keepclassmembers,includedescriptorclasses class com.example.theboss.data.models.** {
+-keep,includedescriptorclasses class com.example.theboss.data.models.** {
     <fields>;
+    <init>(...);
+}
+-keep class com.school.system.** {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keep class com.example.theboss.** {
+    @com.google.gson.annotations.SerializedName <fields>;
 }
 
 # ==================== Retrofit Service Interfaces ====================

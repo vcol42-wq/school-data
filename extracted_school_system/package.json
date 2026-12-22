@@ -19,7 +19,6 @@
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
     "@supabase/supabase-js": "^2.45.0",
-    "@types/qrcode": "^1.5.6",
     "cors": "^2.8.6",
     "qrcode": "^1.5.4"
   },
@@ -28,6 +27,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
+    "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-react": "^5.0.4",
     "autoprefixer": "^10.4.21",
     "dotenv": "^17.2.3",
@@ -54,13 +54,18 @@
       "output": "dist_electron"
     },
     "npmRebuild": false,
+    "compression": "maximum",
+    "electronLanguages": [
+      "ar",
+      "en-US"
+    ],
     "files": [
       "dist/**/*",
-      "public/**/*",
-      "build/**/*",
+      "public/logo.png",
       "electron-main.js",
       "preload.cjs",
-      "package.json"
+      "package.json",
+      "!node_modules/**/*"
     ],
     "win": {
       "icon": "public/logo.png",
