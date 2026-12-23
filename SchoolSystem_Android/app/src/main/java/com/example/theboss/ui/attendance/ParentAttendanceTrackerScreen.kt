@@ -23,6 +23,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.theboss.data.local.AppDao
 import com.example.theboss.data.local.AttendanceEntity
+import com.example.theboss.data.remote.TodayAttendanceSnapshot
 import com.example.theboss.data.repository.StudentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,6 +41,9 @@ class ParentAttendanceViewModel @Inject constructor(
     val attendance: StateFlow<List<AttendanceEntity>> = dao.getAllAttendance()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val todayAttendance: StateFlow<TodayAttendanceSnapshot> = repository.todayAttendance
+    val totalCumulativeAbsences: StateFlow<Int> = repository.totalCumulativeAbsences
+
     val schoolName = repository.getSchoolName() ?: "المدرسة"
 
     private val _isRefreshing = mutableStateOf(false)
@@ -50,6 +54,7 @@ class ParentAttendanceViewModel @Inject constructor(
         val recordNumber = repository.getStudentRecordNumber()
         viewModelScope.launch {
             _isRefreshing.value = true
+            repository.syncRollCallAndPublishSettings(schoolId)
             repository.syncAttendance(schoolId, recordNumber)
             _isRefreshing.value = false
         }
@@ -63,9 +68,11 @@ fun ParentAttendanceTrackerScreen(
     viewModel: ParentAttendanceViewModel = hiltViewModel()
 ) {
     val attendanceList by viewModel.attendance.collectAsState()
+    val todaySnapshot by viewModel.todayAttendance.collectAsState()
+    val cumulativeAbsences by viewModel.totalCumulativeAbsences.collectAsState()
     val isRefreshing by viewModel.isRefreshing
 
-    // حساب الإحصائيات الدقيقة
+    // حساب الإحصائيات الدقيقة (العدد الكلي التراكمي للغيابات ثابت ولا يتأثر بتنظيف السجل)
     val absentRecords = remember(attendanceList) {
         attendanceList.filter { it.status.equals("absent", ignoreCase = true) || it.status == "غياب" }
     }
@@ -74,8 +81,8 @@ fun ParentAttendanceTrackerScreen(
         absentRecords.map { it.dateString }.distinct().filter { it.isNotBlank() }
     }
 
-    val totalAbsentDaysCount = distinctAbsentDays.size
-    val totalAbsentPeriodsCount = absentRecords.size
+    val totalAbsentDaysCount = maxOf(cumulativeAbsences, distinctAbsentDays.size)
+    val totalAbsentPeriodsCount = maxOf(absentRecords.size, totalAbsentDaysCount)
 
     // مجموع الغيابات في كل حصة من الحصص السبع
     val periodCounts = remember(absentRecords) {
@@ -112,6 +119,50 @@ fun ParentAttendanceTrackerScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // 0. بطاقة حالة دوام اليوم المباشرة (العلامة العامة + الدرس الحالي + نهاية الدوام)
+            item {
+                val (bg, border, titleColor, emoji) = when (todaySnapshot.generalState) {
+                    "present" -> listOf(Color(0xFFECFDF5), Color(0xFF10B981), Color(0xFF047857), "🟢")
+                    "finalized_present" -> listOf(Color(0xFFEFF6FF), Color(0xFF3B82F6), Color(0xFF1D4ED8), "🔵")
+                    "absent" -> listOf(Color(0xFFFEF2F2), Color(0xFFEF4444), Color(0xFFDC2626), "🔴")
+                    "weekend" -> listOf(Color(0xFFF8FAFC), Color(0xFFCBD5E1), Color(0xFF475569), "⚪")
+                    else -> listOf(Color(0xFFFFFBEB), Color(0xFFF59E0B), Color(0xFFB45309), "🟡")
+                }
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = bg as Color),
+                    border = androidx.compose.foundation.BorderStroke(1.2.dp, border as Color),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "${emoji as String} ${todaySnapshot.generalLabel}",
+                            fontWeight = FontWeight.Black,
+                            fontSize = 15.sp,
+                            color = titleColor as Color
+                        )
+                        Text(
+                            text = todaySnapshot.generalDetail,
+                            fontSize = 12.sp,
+                            color = Color(0xFF334155)
+                        )
+                        if (todaySnapshot.currentLessonDetail.isNotBlank()) {
+                            Text(
+                                text = "الدرس الحالي: ${todaySnapshot.currentLessonDetail}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = Color(0xFF0F172A)
+                            )
+                        }
+                        Text(
+                            text = "ℹ️ يحتفظ هاتفك بسجل الغيابات فقط بشكل دائم (لا تُخزّن سجلات الحضور).",
+                            fontSize = 11.sp,
+                            color = Color(0xFF64748B)
+                        )
+                    }
+                }
+            }
+
             // 1. Total Absences Hero Card (إجمالي غياب الطالب)
             item {
                 Card(

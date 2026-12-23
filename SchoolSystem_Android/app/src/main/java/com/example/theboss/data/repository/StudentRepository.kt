@@ -9,7 +9,11 @@ import com.example.theboss.data.remote.SupabaseApi
 import com.example.theboss.data.remote.DirectiveDto
 import com.example.theboss.data.remote.JoinRequest
 import com.example.theboss.data.remote.ScheduleDto
+import com.example.theboss.data.remote.TodayAttendanceSnapshot
+import com.example.theboss.data.remote.TodayPeriodStatus
+import com.example.theboss.data.remote.StudentReportCardRow
 import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +40,42 @@ class StudentRepository @Inject constructor(
         context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE).getString("synced_schedule", "{}") ?: "{}"
     )
     val syncedSchedule: StateFlow<String> = _syncedSchedule
+
+    private val _todayAttendance = MutableStateFlow<TodayAttendanceSnapshot>(
+        loadCachedTodayAttendance()
+    )
+    val todayAttendance: StateFlow<TodayAttendanceSnapshot> = _todayAttendance
+
+    private val _reportCardRows = MutableStateFlow<List<StudentReportCardRow>>(
+        loadCachedReportCard()
+    )
+    val reportCardRows: StateFlow<List<StudentReportCardRow>> = _reportCardRows
+
+    private val _totalCumulativeAbsences = MutableStateFlow<Int>(
+        context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+            .getInt("cumulative_total_absences", 0)
+    )
+    val totalCumulativeAbsences: StateFlow<Int> = _totalCumulativeAbsences
+
+    private fun loadCachedReportCard(): List<StudentReportCardRow> {
+        return try {
+            val raw = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                .getString("cached_student_report_card_json", null)
+            if (raw.isNullOrBlank()) return emptyList()
+            val type = object : TypeToken<List<StudentReportCardRow>>() {}.type
+            Gson().fromJson<List<StudentReportCardRow>>(raw, type) ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun loadCachedTodayAttendance(): TodayAttendanceSnapshot {
+        return try {
+            computeTodayAttendanceSnapshot()
+        } catch (_: Exception) {
+            TodayAttendanceSnapshot()
+        }
+    }
 
     private fun countLessonsInSchedule(dto: ScheduleDto?): Int {
         val map = dto?.scheduleMap ?: return 0
@@ -1027,56 +1067,582 @@ class StudentRepository @Inject constructor(
         }
     }
 
-    suspend fun syncStudentGrades(schoolId: String, studentRecordNumber: String? = null) =
-        withContext(Dispatchers.IO) {
-            // Cloud grade access stays disabled until student-specific authorization exists.
+    /**
+     * مزامنة ختوم التفقّد اليومي + إعدادات نشر الدرجات من schools.config وحفظها محلياً للعمل بدون إنترنت
+     */
+    suspend fun syncRollCallAndPublishSettings(schoolId: String) = withContext(Dispatchers.IO) {
+        try {
+            val cleanSchoolId = schoolId.trim().ifEmpty { getSchoolId()?.trim() ?: "" }
+            if (cleanSchoolId.isBlank() || cleanSchoolId == "independent_student" || !sessionManager.isSchoolConfigured()) {
+                return@withContext
+            }
+            val resp = api.getSchools(idFilter = "eq.$cleanSchoolId")
+            val schoolCfg = if (resp.isSuccessful) resp.body()?.firstOrNull()?.config else null
+            if (schoolCfg != null) {
+                val gson = Gson()
+                val prefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                val editor = prefs.edit()
+                val rollCalls = schoolCfg["daily_roll_calls"]
+                if (rollCalls is Map<*, *>) {
+                    editor.putString("cached_daily_roll_calls", gson.toJson(rollCalls))
+                }
+                val publishStages = schoolCfg["published_grade_stages"]
+                if (publishStages is Map<*, *>) {
+                    editor.putString("cached_published_grade_stages", gson.toJson(publishStages))
+                } else {
+                    editor.putString("cached_published_grade_stages", "{}")
+                }
+                editor.apply()
+            }
+            refreshTodayAttendanceSnapshot()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            refreshTodayAttendanceSnapshot()
         }
+    }
+
+    private suspend fun ensureStudentRecordBound(cleanSchoolId: String, explicitRecord: String?): String {
+        val direct = explicitRecord?.trim().orEmpty()
+        val deviceId = sessionManager.getDeviceId()
+        if (direct.isNotBlank() && direct != deviceId) return direct
+
+        val saved = getStudentRecordNumber()
+        if (saved.isNotBlank() && saved != deviceId) return saved
+
+        val prefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+        val name = (prefs.getString("matched_student_name", null) ?: prefs.getString("student_name", "") ?: "").trim()
+        val grade = prefs.getString("student_grade", "الأول المتوسط") ?: "الأول المتوسط"
+        val section = prefs.getString("student_section", "أ") ?: "أ"
+        if (name.isNotBlank()) {
+            val match = matchAndBindStudentByName(cleanSchoolId, name, grade, section)
+            if (match is StudentMatchResult.Success) {
+                return match.recordNumber
+            }
+        }
+        return saved
+    }
 
     /**
-     * مزامنة سجل الحضور والغياب الحقيقي للطالب وإشعار ولي الأمر الفوري
+     * سحب درجات الطالب من السحابة وتصفيتها بصرامة حسب الأشهر/المراحل التي فعّل الأستاذ نشرها فقط،
+     * والاحتفاظ بها دائماً محلياً (Offline-First) في بطاقة الدرجات الشاملة وقاعدة بيانات Room.
+     */
+    suspend fun syncStudentGrades(schoolId: String, studentRecordNumber: String? = null) =
+        withContext(Dispatchers.IO) {
+            try {
+                val cleanSchoolId = schoolId.trim().ifEmpty { getSchoolId()?.trim() ?: "" }
+                if (cleanSchoolId.isBlank() || cleanSchoolId == "independent_student" || !sessionManager.isSchoolConfigured()) {
+                    return@withContext
+                }
+                val cleanRecord = ensureStudentRecordBound(cleanSchoolId, studentRecordNumber)
+                if (cleanRecord.isBlank() || cleanRecord == sessionManager.getDeviceId()) {
+                    return@withContext
+                }
+
+                val prefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                val gson = Gson()
+                val studentGrade = prefs.getString("student_grade", "الأول المتوسط") ?: "الأول المتوسط"
+                val studentSection = standardizeSectionName(prefs.getString("student_section", "أ"))
+
+                // قراءة إعدادات نشر المراحل المخزّنة محلياً (تم تحديثها من syncRollCallAndPublishSettings)
+                val publishRaw = prefs.getString("cached_published_grade_stages", "{}") ?: "{}"
+                @Suppress("UNCHECKED_CAST")
+                val publishMap = try {
+                    (gson.fromJson(publishRaw, Map::class.java) as? Map<String, Any>) ?: emptyMap()
+                } catch (_: Exception) { emptyMap() }
+
+                val resp = api.getStudentGrades(
+                    schoolFilter = "eq.$cleanSchoolId",
+                    recordFilter = "eq.$cleanRecord"
+                )
+                if (!resp.isSuccessful) return@withContext
+                val remoteGrades = resp.body() ?: emptyList()
+
+                fun extractInt(marks: Map<String, Any>, vararg keys: String): Int? {
+                    for (k in keys) {
+                        val v = marks[k] ?: continue
+                        val num = when (v) {
+                            is Number -> v.toDouble()
+                            is String -> v.trim().toDoubleOrNull()
+                            else -> null
+                        }
+                        if (num != null && num > 0.0) return kotlin.math.round(num).toInt()
+                    }
+                    return null
+                }
+
+                fun publishedStagesFor(gradeStr: String, secStr: String, subjStr: String): Set<String> {
+                    val normTarget = normalizeArabic("${gradeStr}|${standardizeSectionName(secStr)}|${standardizeSubjectName(subjStr)}")
+                    for ((k, v) in publishMap) {
+                        val parts = k.split("|")
+                        val normKey = if (parts.size >= 3) {
+                            normalizeArabic("${parts[0]}|${standardizeSectionName(parts[1])}|${standardizeSubjectName(parts[2])}")
+                        } else {
+                            normalizeArabic(k)
+                        }
+                        if (normKey == normTarget || (parts.size >= 3 && isGradeMatch(parts[0], gradeStr) && standardizeSectionName(parts[1]) == standardizeSectionName(secStr) && normalizeArabic(standardizeSubjectName(parts[2])) == normalizeArabic(standardizeSubjectName(subjStr)))) {
+                            val list = (v as? List<*>)?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                            return list?.toSet() ?: emptySet()
+                        }
+                    }
+                    return emptySet()
+                }
+
+                // قراءة البطاقة التراكمية المحفوظة سابقاً على الهاتف لضمان عدم محو أي شهر سابق نُشر من قبل
+                val previousRowsByNorm = loadCachedReportCard()
+                    .associateBy { normalizeArabic(it.subject) }
+                val mergedRowsByNorm = LinkedHashMap<String, StudentReportCardRow>()
+                previousRowsByNorm.forEach { (k, v) -> mergedRowsByNorm[k] = v }
+
+                val roomGrades = mutableListOf<com.example.theboss.data.local.GradeEntity>()
+                val nowMs = System.currentTimeMillis()
+
+                for (dto in remoteGrades) {
+                    val subjName = standardizeSubjectName(dto.subject)
+                    val normSubj = normalizeArabic(subjName)
+                    val prevRow = previousRowsByNorm[normSubj]
+                    val gName = dto.grade?.takeIf { it.isNotBlank() } ?: studentGrade
+                    val sName = dto.section?.takeIf { it.isNotBlank() } ?: studentSection
+                    val allowedStages = publishedStagesFor(gName, sName, subjName)
+                    val marks = dto.marks ?: emptyMap()
+
+                    // دمج تراكمي: أي درجة جديدة منشورة تُحدَّث، وأي شهر سابق محفوظ لا يُمحى أبداً
+                    val m1 = (if ("m1" in allowedStages) extractInt(marks, "m1MonthAvg", "m1_month_avg") else null) ?: prevRow?.m1
+                    val m2 = (if ("m2" in allowedStages) extractInt(marks, "m2MonthAvg", "m2_month_avg") else null) ?: prevRow?.m2
+                    val term1 = (if ("term1" in allowedStages) extractInt(marks, "term1Avg", "term1_avg") else null) ?: prevRow?.term1
+                    val midterm = (if ("midterm" in allowedStages) extractInt(marks, "midtermFinalGrade", "midtermTotal", "midtermScore") else null) ?: prevRow?.midterm
+                    val m3 = (if ("m3" in allowedStages) extractInt(marks, "m3MonthAvg", "m3_month_avg") else null) ?: prevRow?.m3
+                    val m4 = (if ("m4" in allowedStages) extractInt(marks, "m4MonthAvg", "m4_month_avg") else null) ?: prevRow?.m4
+                    val term2 = (if ("term2" in allowedStages) extractInt(marks, "term2Avg", "term2_avg") else null) ?: prevRow?.term2
+                    val annual = (if ("annual" in allowedStages) extractInt(marks, "annualAverage", "annual_average") else null) ?: prevRow?.annual
+                    val finalG = (if ("final" in allowedStages) extractInt(marks, "finalGrade", "final_grade") else null) ?: prevRow?.finalGrade
+
+                    val mergedPublished = LinkedHashSet<String>()
+                    prevRow?.publishedStages?.let { mergedPublished.addAll(it) }
+                    mergedPublished.addAll(allowedStages)
+                    if (m1 != null) mergedPublished.add("m1")
+                    if (m2 != null) mergedPublished.add("m2")
+                    if (term1 != null) mergedPublished.add("term1")
+                    if (midterm != null) mergedPublished.add("midterm")
+                    if (m3 != null) mergedPublished.add("m3")
+                    if (m4 != null) mergedPublished.add("m4")
+                    if (term2 != null) mergedPublished.add("term2")
+                    if (annual != null) mergedPublished.add("annual")
+                    if (finalG != null) mergedPublished.add("final")
+
+                    mergedRowsByNorm[normSubj] = StudentReportCardRow(
+                        subject = subjName,
+                        m1 = m1,
+                        m2 = m2,
+                        term1 = term1,
+                        midterm = midterm,
+                        m3 = m3,
+                        m4 = m4,
+                        term2 = term2,
+                        annual = annual,
+                        finalGrade = finalG,
+                        publishedStages = mergedPublished.toList()
+                    )
+                }
+
+                // حفظ البطاقة التراكمية بشكل دائم محلياً للمراجعة في أي وقت بدون إنترنت (دون محو الأشهر السابقة)
+                val sortedRows = mergedRowsByNorm.values.sortedBy { it.subject }
+                prefs.edit().putString("cached_student_report_card_json", gson.toJson(sortedRows)).apply()
+                _reportCardRows.value = sortedRows
+
+                sortedRows.forEach { r ->
+                    val stageEntries = listOf(
+                        "الشهر الأول (ف1)" to r.m1,
+                        "الشهر الثاني (ف1)" to r.m2,
+                        "معدل الفصل الأول" to r.term1,
+                        "نصف السنة" to r.midterm,
+                        "الشهر الأول (ف2)" to r.m3,
+                        "الشهر الثاني (ف2)" to r.m4,
+                        "معدل الفصل الثاني" to r.term2,
+                        "السعي السنوي" to r.annual,
+                        "الدرجة النهائية" to r.finalGrade
+                    )
+                    for ((label, score) in stageEntries) {
+                        if (score != null) {
+                            roomGrades.add(
+                                com.example.theboss.data.local.GradeEntity(
+                                    subjectId = r.subject,
+                                    type = label,
+                                    score = score.toDouble(),
+                                    maxScore = 100.0,
+                                    date = nowMs
+                                )
+                            )
+                        }
+                    }
+                }
+
+                dao.clearGrades()
+                if (roomGrades.isNotEmpty()) {
+                    dao.insertGrades(roomGrades)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
+    fun refreshTodayAttendanceSnapshot() {
+        _todayAttendance.value = computeTodayAttendanceSnapshot()
+    }
+
+    /**
+     * حساب حالة دوام الطالب اللحظية (العلامة العامة + علامة الدرس الحالي + اعتماد نهاية الدوام)
+     * بالاعتماد على ختم تفقّد الشعبة الخفيف + جدول المدرسة + سجل الغيابات (دون حفظ سجلات حضور).
+     */
+    fun computeTodayAttendanceSnapshot(localAbsenceDates: Set<String> = emptySet()): TodayAttendanceSnapshot {
+        val prefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+        val gson = Gson()
+        val today = java.time.LocalDate.now()
+        val todayStr = today.toString()
+        val dayOfWeek = today.dayOfWeek
+
+        val arabicDayName = when (dayOfWeek) {
+            java.time.DayOfWeek.SUNDAY -> "الأحد"
+            java.time.DayOfWeek.MONDAY -> "الإثنين"
+            java.time.DayOfWeek.TUESDAY -> "الثلاثاء"
+            java.time.DayOfWeek.WEDNESDAY -> "الأربعاء"
+            java.time.DayOfWeek.THURSDAY -> "الخميس"
+            else -> ""
+        }
+
+        if (arabicDayName.isEmpty()) {
+            return TodayAttendanceSnapshot(
+                dateString = todayStr,
+                generalState = "weekend",
+                generalLabel = "عطلة نهاية الأسبوع",
+                generalDetail = "لا يوجد دوام رسمي اليوم • يمكنك مراجعة سجل الغيابات والدرجات في أي وقت"
+            )
+        }
+
+        val studentGrade = prefs.getString("student_grade", "الأول المتوسط") ?: "الأول المتوسط"
+        val studentSection = standardizeSectionName(prefs.getString("student_section", "أ"))
+        val cleanRecord = getStudentRecordNumber()
+
+        // 1. استخراج دروس الطالب اليوم + التوقيت من الجدول المتزامن
+        val scheduleSubjectsByPeriod = mutableMapOf<Int, Pair<String, String>>() // period -> (subject, teacher)
+        val rawSched = prefs.getString("synced_schedule", "{}") ?: "{}"
+        var startHourStr = prefs.getString("school_start_hour", "08:00") ?: "08:00"
+        var lessonDur = prefs.getInt("lesson_duration_minutes", 40)
+        var breakDur = prefs.getInt("break_duration_minutes", 10)
+        var customLessons = listOf<Int>()
+        var customBreaks = listOf<Int>()
+
+        try {
+            @Suppress("UNCHECKED_CAST")
+            val rootMap = gson.fromJson(rawSched, Map::class.java) as? Map<String, Any>
+            @Suppress("UNCHECKED_CAST")
+            val actualMap = (rootMap?.get("schedule_map") as? Map<String, Any>) ?: rootMap
+            if (actualMap != null) {
+                val timingObj = actualMap["_timing"] as? Map<*, *>
+                if (timingObj != null) {
+                    timingObj["schoolStartHour"]?.toString()?.takeIf { it.contains(":") }?.let { startHourStr = it }
+                    (timingObj["lessonDurationMinutes"] as? Number)?.toInt()?.let { lessonDur = it }
+                    (timingObj["breakDurationMinutes"] as? Number)?.toInt()?.let { breakDur = it }
+                    customLessons = (timingObj["customLessonDurations"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList()
+                    customBreaks = (timingObj["customBreakDurations"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList()
+                }
+                val normTargetDay = normalizeArabic(arabicDayName)
+                val dayRows = (actualMap[arabicDayName]
+                    ?: actualMap.entries.firstOrNull { normalizeArabic(it.key) == normTargetDay }?.value) as? List<*>
+                dayRows?.forEach { rObj ->
+                    val row = rObj as? Map<*, *> ?: return@forEach
+                    val g = row["grade"]?.toString()?.trim().orEmpty()
+                    val s = row["section"]?.toString()?.trim().orEmpty()
+                    if (isGradeMatch(g, studentGrade) && standardizeSectionName(s) == studentSection) {
+                        val lessonsMap = row["lessons"] as? Map<*, *>
+                        for (p in 1..6) {
+                            val lObj = (lessonsMap?.get("lesson$p") ?: lessonsMap?.get(p.toString())) as? Map<*, *>
+                            val isOff = lObj?.get("isOff") == true || lObj?.get("isOff")?.toString().equals("true", true)
+                            val subj = lObj?.get("subject")?.toString()?.trim().orEmpty()
+                            val teach = lObj?.get("teacherName")?.toString()?.trim().orEmpty()
+                            if (!isOff && subj.isNotBlank() && !subj.contains("شاغر")) {
+                                scheduleSubjectsByPeriod[p] = subj to teach
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        // حساب الحصة الجارية حالياً ووقت نهاية الدوام
+        val nowTime = java.time.LocalTime.now()
+        val nowMins = nowTime.hour * 60 + nowTime.minute
+        val startParts = startHourStr.split(":")
+        var cursorMins = (startParts.getOrNull(0)?.toIntOrNull() ?: 8) * 60 + (startParts.getOrNull(1)?.toIntOrNull() ?: 0)
+        var currentLessonNum: Int? = null
+        var schoolEndMins = cursorMins
+        val maxPeriodCount = (scheduleSubjectsByPeriod.keys.maxOrNull() ?: 6).coerceIn(1, 6)
+
+        for (p in 1..maxPeriodCount) {
+            val dur = customLessons.getOrNull(p - 1)?.takeIf { it > 0 } ?: lessonDur
+            val startP = cursorMins
+            val endP = startP + dur
+            if (nowMins in startP until endP) {
+                currentLessonNum = p
+            }
+            schoolEndMins = endP
+            val brk = customBreaks.getOrNull(p - 1) ?: breakDur
+            cursorMins = endP + brk
+        }
+        val isAfterSchoolEnd = nowMins >= schoolEndMins
+
+        // 2. قراءة ختم تفقّد الشعبة اليومي من الكاش المحلي
+        val rollRaw = prefs.getString("cached_daily_roll_calls", "{}") ?: "{}"
+        var generalObj: Map<*, *>? = null
+        var periodsObj: Map<*, *> = emptyMap<Any, Any>()
+        var explicitFinalized = false
+
+        try {
+            @Suppress("UNCHECKED_CAST")
+            val allDays = gson.fromJson(rollRaw, Map::class.java) as? Map<String, Any>
+            val daySections = allDays?.get(todayStr) as? Map<*, *>
+            val matchedSec = daySections?.entries?.firstOrNull { (k, _) ->
+                val parts = k?.toString()?.split("|") ?: emptyList()
+                parts.size >= 2 && isGradeMatch(parts[0], studentGrade) && standardizeSectionName(parts[1]) == studentSection
+            }?.value as? Map<*, *>
+
+            if (matchedSec != null) {
+                generalObj = matchedSec["general"] as? Map<*, *>
+                periodsObj = (matchedSec["periods"] as? Map<*, *>) ?: emptyMap<Any, Any>()
+                explicitFinalized = matchedSec["finalized"] == true || matchedSec["finalized"]?.toString().equals("true", true)
+            }
+        } catch (_: Exception) {}
+
+        fun listContainsRecord(rawList: Any?): Boolean {
+            if (cleanRecord.isBlank()) return false
+            val items = rawList as? List<*> ?: return false
+            return items.any { it?.toString()?.trim() == cleanRecord }
+        }
+
+        val absentInGeneral = listContainsRecord(generalObj?.get("absent_records")) || (todayStr in localAbsenceDates)
+        var absentInAnyPeriod = false
+        var hasAnyRollCallToday = generalObj != null
+
+        val periodStatuses = (1..6).map { p ->
+            val pRoll = periodsObj[p.toString()] as? Map<*, *>
+            val schedInfo = scheduleSubjectsByPeriod[p]
+            val subj = pRoll?.get("subject")?.toString()?.takeIf { it.isNotBlank() } ?: schedInfo?.first.orEmpty()
+            val teach = pRoll?.get("teacher")?.toString()?.takeIf { it.isNotBlank() } ?: schedInfo?.second.orEmpty()
+            val timeStr = pRoll?.get("time")?.toString().orEmpty()
+
+            val state = when {
+                pRoll != null -> {
+                    hasAnyRollCallToday = true
+                    if (listContainsRecord(pRoll["absent_records"])) {
+                        absentInAnyPeriod = true
+                        "absent"
+                    } else {
+                        "present"
+                    }
+                }
+                currentLessonNum == p && schedInfo != null -> "pending"
+                else -> "none"
+            }
+            TodayPeriodStatus(
+                periodNumber = p,
+                subject = subj,
+                teacher = teach,
+                time = timeStr,
+                state = state
+            )
+        }
+
+        val isAbsentToday = absentInGeneral || absentInAnyPeriod
+        val isFinalized = explicitFinalized || (hasAnyRollCallToday && isAfterSchoolEnd)
+
+        val (generalState, generalLabel, generalDetail) = when {
+            isAbsentToday -> {
+                val absentPeriodsLabels = periodStatuses.filter { it.state == "absent" }
+                    .map { "الدرس ${it.periodNumber}" + if (it.subject.isNotBlank()) " (${it.subject})" else "" }
+                val detail = if (absentPeriodsLabels.isNotEmpty()) {
+                    "تم تسجيل غياب الطالب اليوم في: ${absentPeriodsLabels.joinToString("، ")} • محفوظ في سجل الغيابات"
+                } else {
+                    "تم تسجيل غياب الطالب في الدوام العام اليوم ($todayStr) • محفوظ في سجل الغيابات"
+                }
+                Triple("absent", "غائب عن الدوام اليوم ⚠️", detail)
+            }
+            isFinalized && hasAnyRollCallToday -> {
+                Triple(
+                    "finalized_present",
+                    "تم اعتماد حضور اليوم بالكامل ✓",
+                    "انتهى دوام اليوم وحضر الطالب بانتظام دون أي غياب (لا يُضاف شيء لسجل الغيابات)"
+                )
+            }
+            hasAnyRollCallToday -> {
+                val timeRef = generalObj?.get("time")?.toString()?.takeIf { it.isNotBlank() }
+                    ?: periodStatuses.lastOrNull { it.time.isNotBlank() }?.time.orEmpty()
+                val detail = if (timeRef.isNotBlank()) {
+                    "الطالب متواجد في المدرسة • آخر تفقّد الساعة $timeRef"
+                } else {
+                    "الطالب متواجد في المدرسة اليوم وفق تفقّد الشعبة"
+                }
+                Triple("present", "حاضر في الدوام اليوم ✓", detail)
+            }
+            else -> {
+                Triple(
+                    "waiting",
+                    "بانتظار تسجيل دوام اليوم",
+                    "لم يتم تثبيت تفقّد الشعبة بعد لهذا اليوم ($arabicDayName)"
+                )
+            }
+        }
+
+        val currentStatusObj = currentLessonNum?.let { num -> periodStatuses.firstOrNull { it.periodNumber == num } }
+        val currentLessonSubj = currentStatusObj?.subject?.takeIf { it.isNotBlank() }
+            ?: currentLessonNum?.let { scheduleSubjectsByPeriod[it]?.first }
+        val (curState, curDetail) = when {
+            currentLessonNum == null -> {
+                if (isAfterSchoolEnd) "none" to "انتهت حصص الدوام الرسمي لهذا اليوم"
+                else "none" to "خارج أوقات الحصص الدراسية حالياً"
+            }
+            currentStatusObj?.state == "absent" -> {
+                "absent" to "غائب في الدرس $currentLessonNum (${currentLessonSubj ?: "الحصة الحالية"})"
+            }
+            currentStatusObj?.state == "present" -> {
+                "present" to "حاضر في الدرس $currentLessonNum (${currentLessonSubj ?: "الحصة الحالية"}) • تفقّد ${currentStatusObj.time}"
+            }
+            else -> {
+                "pending" to "الدرس $currentLessonNum جارٍ الآن (${currentLessonSubj ?: "حصة دراسية"}) • بانتظار تفقّد الأستاذ"
+            }
+        }
+
+        return TodayAttendanceSnapshot(
+            dateString = todayStr,
+            generalState = generalState,
+            generalLabel = generalLabel,
+            generalDetail = generalDetail,
+            currentLessonNumber = currentLessonNum,
+            currentLessonSubject = currentLessonSubj,
+            currentLessonState = curState,
+            currentLessonDetail = curDetail,
+            periodStatuses = periodStatuses,
+            isFinalized = isFinalized
+        )
+    }
+
+    /**
+     * مزامنة سجل الغيابات الحقيقي للطالب (يحفظ الغياب فقط وليس الحضور) وإشعار ولي الأمر الفوري
      */
     suspend fun syncAttendance(schoolId: String, studentRecordNumber: String? = null) {
         try {
             val cleanSchoolId = schoolId.trim().ifEmpty { getSchoolId()?.trim() ?: "" }
-            val cleanRecord = (studentRecordNumber?.trim()?.ifEmpty { null }) ?: getStudentRecordNumber()
-            if (cleanSchoolId.isBlank() || cleanSchoolId == "independent_student" || cleanRecord.isBlank()) {
+            if (cleanSchoolId.isBlank() || cleanSchoolId == "independent_student") {
+                return
+            }
+            val cleanRecord = ensureStudentRecordBound(cleanSchoolId, studentRecordNumber)
+            if (cleanRecord.isBlank() || cleanRecord == sessionManager.getDeviceId()) {
+                refreshTodayAttendanceSnapshot()
                 return
             }
 
             val response = api.getAttendance(schoolFilter = "eq.$cleanSchoolId", recordFilter = "eq.$cleanRecord")
             if (response.isSuccessful) {
                 val remoteAttendance = response.body() ?: emptyList()
-                val currentCount = dao.getAllAttendance().firstOrNull()?.size ?: 0
+                val existingLocal = dao.getAllAttendance().firstOrNull() ?: emptyList()
+                val currentCount = existingLocal.size
 
-                val entities = remoteAttendance.map { dto ->
-                    com.example.theboss.data.local.AttendanceEntity(
-                        dateString = dto.dateString,
-                        status = dto.status,
-                        periodNumber = dto.periodNumber,
-                        subject = dto.subject,
-                        note = "مأخوذة من السجل السحابي"
-                    )
+                // حفظ حالات الغياب فقط (لا يُحفظ الحضور في السجل الدائم)
+                val absentDtos = remoteAttendance.filter { dto ->
+                    dto.status.equals("absent", ignoreCase = true) || dto.status == "غياب"
                 }
-                
-                if (entities.size > currentCount) {
-                    val latestAbsence = remoteAttendance.firstOrNull { it.status == "absent" }
-                    if (latestAbsence != null) {
-                        com.example.theboss.utils.NotificationHelper.showAbsenceNotification(
-                            context = context,
-                            date = latestAbsence.dateString,
-                            periodNumber = latestAbsence.periodNumber,
-                            subject = latestAbsence.subject
+
+                val entities = mutableListOf<com.example.theboss.data.local.AttendanceEntity>()
+                val seenKeys = mutableSetOf<String>()
+
+                absentDtos.forEach { dto ->
+                    val dStr = dto.resolvedDate()
+                    if (dStr.isNotBlank()) {
+                        val pNum = dto.periodNumber ?: 0
+                        val subj = dto.subject?.trim().orEmpty().ifBlank { "الدوام اليومي" }
+                        val key = "$dStr|$pNum|$subj"
+                        if (seenKeys.add(key)) {
+                            entities.add(
+                                com.example.theboss.data.local.AttendanceEntity(
+                                    dateString = dStr,
+                                    status = "غياب",
+                                    periodNumber = pNum,
+                                    subject = subj,
+                                    note = "غياب مسجّل ومعتمد من المدرسة"
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // دمج غيابات الحصص اليوم من ختم التفقّد الخفيف إن لم تُدرج بعد
+                val snap = computeTodayAttendanceSnapshot(entities.map { it.dateString }.toSet())
+                snap.periodStatuses.filter { it.state == "absent" }.forEach { ps ->
+                    val subj = ps.subject.ifBlank { "الدرس ${ps.periodNumber}" }
+                    val key = "${snap.dateString}|${ps.periodNumber}|$subj"
+                    if (seenKeys.add(key)) {
+                        entities.add(
+                            com.example.theboss.data.local.AttendanceEntity(
+                                dateString = snap.dateString,
+                                status = "غياب",
+                                periodNumber = ps.periodNumber,
+                                subject = subj,
+                                note = "غياب حصة اليوم (${ps.time})"
+                            )
                         )
                     }
                 }
 
+                if (entities.size > currentCount) {
+                    val latest = entities.firstOrNull()
+                    if (latest != null) {
+                        com.example.theboss.utils.NotificationHelper.showAbsenceNotification(
+                            context = context,
+                            date = latest.dateString,
+                            periodNumber = latest.periodNumber.coerceAtLeast(1),
+                            subject = latest.subject
+                        )
+                    }
+                }
+
+                // تحديث سجل الغيابات المحلي الدائم في الهاتف (يعكس الغيابات الحقيقية فقط ويحذف أي غياب تراجع عنه الأستاذ)
+                dao.clearAttendance()
                 if (entities.isNotEmpty()) {
-                    dao.clearAttendance()
                     dao.insertAttendance(entities)
                 }
+
+                // جلب العداد التراكمي الكلي للغيابات من جدول students (رقم واحد خفيف لا يأخذ مساحة)
+                var cloudCumulativeCount = 0
+                try {
+                    val stResp = api.getStudentByRecord(
+                        schoolFilter = "eq.$cleanSchoolId",
+                        recordFilter = "eq.$cleanRecord"
+                    )
+                    if (stResp.isSuccessful) {
+                        cloudCumulativeCount = stResp.body()?.firstOrNull()?.absencesCount ?: 0
+                    }
+                } catch (_: Exception) {}
+
+                val distinctLocalDays = entities.map { it.dateString }.distinct().count { it.isNotBlank() }
+                val finalCumulative = maxOf(cloudCumulativeCount, distinctLocalDays)
+                context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putInt("cumulative_total_absences", finalCumulative)
+                    .apply()
+                _totalCumulativeAbsences.value = finalCumulative
+
+                _todayAttendance.value = computeTodayAttendanceSnapshot(entities.map { it.dateString }.toSet())
+            } else {
+                val localDates = (dao.getAllAttendance().firstOrNull() ?: emptyList()).map { it.dateString }.toSet()
+                val cachedTotal = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                    .getInt("cumulative_total_absences", 0)
+                _totalCumulativeAbsences.value = maxOf(cachedTotal, localDates.count { it.isNotBlank() })
+                _todayAttendance.value = computeTodayAttendanceSnapshot(localDates)
             }
         } catch (e: Exception) {
             e.printStackTrace()
+            try {
+                val localDates = (dao.getAllAttendance().firstOrNull() ?: emptyList()).map { it.dateString }.toSet()
+                _todayAttendance.value = computeTodayAttendanceSnapshot(localDates)
+            } catch (_: Exception) {}
         }
     }
 

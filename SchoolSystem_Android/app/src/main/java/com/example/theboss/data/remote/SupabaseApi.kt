@@ -40,6 +40,14 @@ interface SupabaseApi {
         @Query("select") select: String = "*"
     ): Response<List<StudentRemoteDto>>
 
+    // جلب العدد التراكمي الكلي للغيابات للطالب (رقم خفيف واحد في جدول students)
+    @GET("students")
+    suspend fun getStudentByRecord(
+        @Query("school_id") schoolFilter: String,
+        @Query("record_number") recordFilter: String,
+        @Query("select") select: String = "record_number,full_name,absences_count"
+    ): Response<List<StudentRemoteDto>>
+
     // جلب إعدادات التطبيق (مثل مفتاح Gemini API) من جدول app_config
     @GET("app_config")
     suspend fun getAppConfig(
@@ -95,14 +103,22 @@ interface SupabaseApi {
         @Query("select") select: String = "*"
     ): Response<List<DailyAssignmentDto>>
 
-    // جلب سجل الحضور والغياب (بما في ذلك رقم الحصة)
+    // جلب سجل الغيابات (الجدول السحابي يستخدم عمود date)
     @GET("attendance")
     suspend fun getAttendance(
         @Query("school_id") schoolFilter: String,
         @Query("student_record_number") recordFilter: String,
-        @Query("order") order: String = "date_string.desc",
+        @Query("order") order: String = "date.desc",
         @Query("select") select: String = "*"
     ): Response<List<AttendanceDto>>
+
+    // جلب درجات الطالب المرفوعة من الأساتذة (تُصفّى بدقة حسب الأشهر التي فعّل الأستاذ نشرها)
+    @GET("grades")
+    suspend fun getStudentGrades(
+        @Query("school_id") schoolFilter: String,
+        @Query("student_record_number") recordFilter: String,
+        @Query("select") select: String = "*"
+    ): Response<List<GradeDto>>
 
     // إرسال رسالة مباشرة / سؤال للأستاذ
     @POST("direct_messages")

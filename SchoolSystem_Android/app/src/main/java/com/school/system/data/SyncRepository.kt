@@ -346,6 +346,16 @@ interface SupabaseApi {
         @Query("school_id") schoolFilter: String
     ): Response<Void>
 
+    @DELETE("rest/v1/attendance")
+    suspend fun deleteAttendanceForDateAndStudents(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("x-school-id") schoolId: String,
+        @Query("school_id") schoolFilter: String,
+        @Query("date") dateFilter: String,
+        @Query("student_record_number") recordInFilter: String
+    ): Response<Void>
+
     @POST("rest/v1/attendance")
     suspend fun insertAttendance(
         @Header("apikey") apiKey: String,
@@ -4294,6 +4304,282 @@ class SyncRepository @Inject constructor(
             }
         } catch (e: Exception) {
             Log.w("SyncRepository", "recordPrincipalChangeTicket notice: ${e.message}")
+        }
+    }
+
+    /**
+     * مفتاح قياسي لحالة نشر درجات شعبة ومادة معينة داخل schools.config.published_grade_stages
+     */
+    fun buildPublishStageKey(grade: String, section: String, subject: String): String {
+        val g = standardizeGradeName(grade).trim()
+        val s = standardizeSectionName(section).trim()
+        val subj = standardizeSubjectName(subject).trim()
+        return "$g|$s|$subj"
+    }
+
+    /**
+     * جلب الأشهر/المراحل التي فعّل الأستاذ نشرها لطلاب هذه الشعبة والمادة.
+     * افتراضياً تكون فارغة (الدرجات مخفية عن الطلاب حتى يفعّل الأستاذ النشر).
+     */
+    suspend fun fetchPublishedGradeStages(
+        grade: String,
+        section: String,
+        subject: String
+    ): Set<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val conf = configDao.getConfig().first()
+            val schoolId = resolveEffectiveSchoolId(conf)
+            if (schoolId.isBlank() || schoolId == "school_01") return@withContext emptySet()
+
+            val (url, apiKey) = resolveCredentials(conf?.cloudUrl, conf?.cloudKey)
+            val api = getApi(url)
+            val authHeader = "Bearer $apiKey"
+            val schoolResp = api.getSchoolsById(apiKey, authHeader, schoolId, "eq.$schoolId")
+            val existingConfig = if (schoolResp.isSuccessful) schoolResp.body()?.firstOrNull()?.config else null
+            val publishMap = existingConfig?.get("published_grade_stages") as? Map<*, *> ?: return@withContext emptySet()
+
+            val exactKey = buildPublishStageKey(grade, section, subject)
+            val normTarget = normalizeArabic(exactKey)
+            val rawStages = publishMap[exactKey]
+                ?: publishMap.entries.firstOrNull { normalizeArabic(it.key?.toString().orEmpty()) == normTarget }?.value
+
+            val list = (rawStages as? List<*>)?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            list?.toSet() ?: emptySet()
+        } catch (e: Exception) {
+            Log.w("SyncRepository", "fetchPublishedGradeStages notice: ${e.message}")
+            emptySet()
+        }
+    }
+
+    /**
+     * حفظ وتفعيل الأشهر/المراحل المنشورة للطلاب في schools.config.published_grade_stages
+     * مع الحفاظ الكامل على جميع مفاتيح config الأخرى.
+     */
+    suspend fun savePublishedGradeStages(
+        grade: String,
+        section: String,
+        subject: String,
+        enabledStages: Set<String>
+    ): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val conf = configDao.getConfig().first()
+            val schoolId = resolveEffectiveSchoolId(conf)
+            if (schoolId.isBlank() || schoolId == "school_01") {
+                return@withContext Result.failure(Exception("يرجى ربط التطبيق بالمدرسة السحابية أولاً"))
+            }
+
+            val (url, apiKey) = resolveCredentials(conf?.cloudUrl, conf?.cloudKey)
+            val api = getApi(url)
+            val authHeader = "Bearer $apiKey"
+
+            val schoolResp = api.getSchoolsById(apiKey, authHeader, schoolId, "eq.$schoolId")
+            val existingConfig = if (schoolResp.isSuccessful) schoolResp.body()?.firstOrNull()?.config else null
+
+            val mergedConfig = LinkedHashMap<String, Any>()
+            existingConfig?.forEach { (k, v) -> mergedConfig[k] = v }
+
+            val existingPublish = LinkedHashMap<String, Any>()
+            (mergedConfig["published_grade_stages"] as? Map<*, *>)?.forEach { (k, v) ->
+                if (k != null && v != null) existingPublish[k.toString()] = v
+            }
+
+            val key = buildPublishStageKey(grade, section, subject)
+            val orderedStages = listOf("m1", "m2", "term1", "midterm", "m3", "m4", "term2", "annual", "final")
+                .filter { it in enabledStages }
+
+            if (orderedStages.isEmpty()) {
+                existingPublish.remove(key)
+            } else {
+                existingPublish[key] = orderedStages
+            }
+            mergedConfig["published_grade_stages"] = existingPublish
+
+            val patchResp = api.updateSchoolConfig(
+                apiKey = apiKey,
+                auth = authHeader,
+                schoolId = schoolId,
+                idFilter = "eq.$schoolId",
+                body = mapOf("config" to mergedConfig)
+            )
+            if (patchResp.isSuccessful) {
+                if (orderedStages.isEmpty()) {
+                    Result.success("🔒 تم إخفاء جميع درجات ($subject) عن تطبيق الطالب بنجاح")
+                } else {
+                    Result.success("📢 تم نشر ${orderedStages.size} مراحل من درجات ($subject) لطلاب الشعبة بنجاح!")
+                }
+            } else {
+                Result.failure(Exception("تعذر حفظ إعدادات النشر في السحابة (HTTP ${patchResp.code()})"))
+            }
+        } catch (e: Exception) {
+            Log.e("SyncRepository", "savePublishedGradeStages error: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * تثبيت تفقّد الشعبة (للدوام العام أو للحصة الحالية):
+     * 1) يرفع أسماء الغائبين فقط إلى جدول attendance في Supabase (لا يحفظ سجلات حضور).
+     * 2) يكتب ختم تفقّد خفيف لليوم داخل schools.config.daily_roll_calls لتظهر علامة 🟢 حاضر / 🔴 غائب لولي الأمر فوراً،
+     *    مع حذف التواريخ الأقدم من يومين تلقائياً لتبقى قاعدة البيانات خفيفة.
+     */
+    suspend fun submitSectionRollCall(
+        grade: String,
+        section: String,
+        subject: String,
+        dateString: String,
+        periodNumber: Int,
+        allSectionRecordNumbers: List<String>,
+        absentRecordNumbers: List<String>,
+        teacherName: String,
+        isGeneral: Boolean = false,
+        finalized: Boolean = false,
+        cumulativeAbsencesByRecord: Map<String, Int> = emptyMap()
+    ): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val conf = configDao.getConfig().first()
+            val schoolId = resolveEffectiveSchoolId(conf)
+            if (schoolId.isBlank() || schoolId == "school_01") {
+                return@withContext Result.failure(Exception("يرجى ربط التطبيق بالمدرسة السحابية أولاً"))
+            }
+
+            val (url, apiKey) = resolveCredentials(conf?.cloudUrl, conf?.cloudKey)
+            val api = getApi(url)
+            val authHeader = "Bearer $apiKey"
+
+            val stdGrade = standardizeGradeName(grade).trim()
+            val stdSection = standardizeSectionName(section).trim()
+            val stdSubject = standardizeSubjectName(subject).trim()
+            val cleanDate = dateString.trim().ifBlank { java.time.LocalDate.now().toString() }
+            val cleanAllRecs = allSectionRecordNumbers.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+            val cleanAbsentRecs = absentRecordNumbers.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+
+            // 1. مزامنة الغائبين فقط في جدول attendance (حذف غيابات اليوم القديمة لهذه الشعبة ثم إدراج الغائبين الحاليين فقط)
+            if (cleanAllRecs.isNotEmpty()) {
+                try {
+                    for (chunk in cleanAllRecs.chunked(50)) {
+                        val inList = chunk.joinToString(",")
+                        api.deleteAttendanceForDateAndStudents(
+                            apiKey = apiKey,
+                            auth = authHeader,
+                            schoolId = schoolId,
+                            schoolFilter = "eq.$schoolId",
+                            dateFilter = "eq.$cleanDate",
+                            recordInFilter = "in.($inList)"
+                        )
+                    }
+                } catch (delEx: Exception) {
+                    Log.w("SyncRepository", "submitSectionRollCall clean old attendance notice: ${delEx.message}")
+                }
+            }
+
+            if (cleanAbsentRecs.isNotEmpty()) {
+                val absentDtos = cleanAbsentRecs.map { rec ->
+                    SupabaseAttendanceDto(
+                        school_id = schoolId,
+                        student_record_number = rec,
+                        date = cleanDate,
+                        status = "absent"
+                    )
+                }
+                val attResp = api.insertAttendance(apiKey, authHeader, schoolId, absentDtos)
+                if (!attResp.isSuccessful) {
+                    Log.w("SyncRepository", "submitSectionRollCall insertAttendance HTTP ${attResp.code()}")
+                }
+            }
+
+            // 1.5. تثبيت العداد التراكمي للغيابات (students.absences_count) للطلاب ذوي الغيابات دون إضافة صفوف جديدة
+            if (cumulativeAbsencesByRecord.isNotEmpty()) {
+                for ((recNum, totalCount) in cumulativeAbsencesByRecord) {
+                    val cleanRec = recNum.trim()
+                    if (cleanRec.isNotBlank() && (cleanRec in cleanAbsentRecs || totalCount > 0)) {
+                        try {
+                            api.patchStudentInCloud(
+                                apiKey = apiKey,
+                                auth = authHeader,
+                                schoolId = schoolId,
+                                schoolFilter = "eq.$schoolId",
+                                recordFilter = "eq.$cleanRec",
+                                body = mapOf("absences_count" to totalCount.coerceAtLeast(0))
+                            )
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
+
+            // 2. تحديث ختم التفقّد اليومي الخفيف داخل schools.config.daily_roll_calls (يحفظ آخر يومين فقط)
+            val schoolResp = api.getSchoolsById(apiKey, authHeader, schoolId, "eq.$schoolId")
+            val existingConfig = if (schoolResp.isSuccessful) schoolResp.body()?.firstOrNull()?.config else null
+
+            val mergedConfig = LinkedHashMap<String, Any>()
+            existingConfig?.forEach { (k, v) -> mergedConfig[k] = v }
+
+            val cutoffDate = try {
+                java.time.LocalDate.now().minusDays(2).toString()
+            } catch (_: Exception) { "" }
+
+            val rollCallsByDate = LinkedHashMap<String, Any>()
+            (mergedConfig["daily_roll_calls"] as? Map<*, *>)?.forEach { (dKey, dVal) ->
+                val dStr = dKey?.toString()?.trim().orEmpty()
+                if (dStr.isNotBlank() && (cutoffDate.isBlank() || dStr >= cutoffDate) && dVal is Map<*, *>) {
+                    @Suppress("UNCHECKED_CAST")
+                    rollCallsByDate[dStr] = LinkedHashMap(dVal as Map<String, Any>)
+                }
+            }
+
+            @Suppress("UNCHECKED_CAST")
+            val dayMap = (rollCallsByDate[cleanDate] as? MutableMap<String, Any>) ?: LinkedHashMap()
+            val secKey = "$stdGrade|$stdSection"
+            @Suppress("UNCHECKED_CAST")
+            val existingSecObj = (dayMap[secKey] as? Map<String, Any>)?.let { LinkedHashMap(it) } ?: LinkedHashMap()
+
+            val timeNow = SimpleDateFormat("HH:mm", Locale.US).format(Date())
+            val resolvedTeacher = teacherName.trim().ifBlank {
+                context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE)
+                    .getString("teacher_name", "")?.trim().orEmpty().ifBlank { "الأستاذ" }
+            }
+
+            if (isGeneral || periodNumber <= 0) {
+                existingSecObj["general"] = mapOf(
+                    "time" to timeNow,
+                    "by" to resolvedTeacher,
+                    "absent_records" to cleanAbsentRecs
+                )
+            } else {
+                @Suppress("UNCHECKED_CAST")
+                val periodsMap = (existingSecObj["periods"] as? Map<String, Any>)?.let { LinkedHashMap(it) } ?: LinkedHashMap()
+                periodsMap[periodNumber.toString()] = mapOf(
+                    "subject" to stdSubject,
+                    "teacher" to resolvedTeacher,
+                    "time" to timeNow,
+                    "absent_records" to cleanAbsentRecs
+                )
+                existingSecObj["periods"] = periodsMap
+            }
+            if (finalized) {
+                existingSecObj["finalized"] = true
+            }
+
+            dayMap[secKey] = existingSecObj
+            rollCallsByDate[cleanDate] = dayMap
+            mergedConfig["daily_roll_calls"] = rollCallsByDate
+
+            val patchResp = api.updateSchoolConfig(
+                apiKey = apiKey,
+                auth = authHeader,
+                schoolId = schoolId,
+                idFilter = "eq.$schoolId",
+                body = mapOf("config" to mergedConfig)
+            )
+            if (patchResp.isSuccessful) {
+                val presentCount = (cleanAllRecs.size - cleanAbsentRecs.size).coerceAtLeast(0)
+                val scopeLabel = if (isGeneral || periodNumber <= 0) "الدوام العام" else "الدرس $periodNumber ($stdSubject)"
+                Result.success("✅ تم تثبيت تفقّد $scopeLabel ($timeNow) • غائب: ${cleanAbsentRecs.size} • حاضر: $presentCount")
+            } else {
+                Result.failure(Exception("تم حفظ الغياب محلياً لكن تعذر تحديث ختم التفقّد السحابي (HTTP ${patchResp.code()})"))
+            }
+        } catch (e: Exception) {
+            Log.e("SyncRepository", "submitSectionRollCall error: ${e.message}", e)
+            Result.failure(e)
         }
     }
 

@@ -237,6 +237,7 @@ fun GradeRegisterScreen(
     }.collectAsState(null)
     val config by viewModel.config.collectAsState()
     val gradeLocks by viewModel.gradeLocks.collectAsState()
+    val publishedStages by viewModel.publishedStages.collectAsState()
     val isAutoUploading by viewModel.isAutoUploading.collectAsState()
     val autoUploadStatus by viewModel.autoUploadStatus.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -255,6 +256,9 @@ fun GradeRegisterScreen(
     var showHelpGuideDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showShareRosterDialog by remember { mutableStateOf(false) }
+    var showPublishGradesDialog by remember { mutableStateOf(false) }
+    var isSavingPublishStages by remember { mutableStateOf(false) }
+    var isConfirmingRollCall by remember { mutableStateOf(false) }
     var showEditSchoolInfoDialog by remember { mutableStateOf(false) }
     var studentToEdit by remember { mutableStateOf<Student?>(null) }
     var headerToEdit by remember { mutableStateOf<Int?>(null) }
@@ -552,6 +556,26 @@ fun GradeRegisterScreen(
                                             modifier = Modifier.size(if (isLandscape) 22.dp else 25.dp)
                                         )
                                     }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(18.dp)
+                                        .background(currentTheme.primaryColor.copy(alpha = 0.35f))
+                                )
+
+                                // زر تفعيل/إخفاء ظهور الدرجات للطلاب حسب الشهر والمرحلة
+                                IconButton(
+                                    onClick = { showPublishGradesDialog = true },
+                                    modifier = Modifier.size(if (isLandscape) 34.dp else 38.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (publishedStages.isNotEmpty()) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                        contentDescription = if (publishedStages.isNotEmpty()) "الدرجات منشورة للطلاب (${publishedStages.size} مراحل)" else "الدرجات مخفية عن الطلاب (اضغط للنشر)",
+                                        tint = if (publishedStages.isNotEmpty()) Color(0xFF059669) else Color(0xFFD97706),
+                                        modifier = Modifier.size(if (isLandscape) 21.dp else 24.dp)
+                                    )
                                 }
                             }
                         }
@@ -992,6 +1016,25 @@ fun GradeRegisterScreen(
                             listState = listState,
                             absences = absences,
                             selectedDate = selectedDate.toString(),
+                            selectedPeriod = selectedPeriod,
+                            onPeriodChange = { selectedPeriod = it },
+                            isConfirmingRollCall = isConfirmingRollCall,
+                            onConfirmRollCall = { periodNum, isGeneral, finalized ->
+                                if (isConfirmingRollCall) return@AbsencesRegisterTable
+                                isConfirmingRollCall = true
+                                viewModel.confirmSectionRollCall(
+                                    grade = grade,
+                                    section = section,
+                                    subject = subject,
+                                    dateString = selectedDate.toString(),
+                                    periodNumber = periodNum,
+                                    isGeneral = isGeneral,
+                                    finalized = finalized
+                                ) { _, msg ->
+                                    isConfirmingRollCall = false
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            },
                             onToggleAbsence = { student, isAbsent ->
                                 viewModel.toggleDailyAbsence(student, selectedDate.toString(), isAbsent)
                             },
@@ -1008,6 +1051,144 @@ fun GradeRegisterScreen(
                     }
                 }
             }
+        }
+
+        if (showPublishGradesDialog) {
+            val allStages = remember {
+                listOf(
+                    "m1" to "الشهر الأول (ف1)",
+                    "m2" to "الشهر الثاني (ف1)",
+                    "term1" to "معدل الفصل الأول",
+                    "midterm" to "نصف السنة",
+                    "m3" to "الشهر الأول (ف2)",
+                    "m4" to "الشهر الثاني (ف2)",
+                    "term2" to "معدل الفصل الثاني",
+                    "annual" to "السعي السنوي",
+                    "final" to "الدرجة النهائية"
+                )
+            }
+            var draftStages by remember(showPublishGradesDialog, publishedStages) {
+                mutableStateOf(publishedStages)
+            }
+            AlertDialog(
+                onDismissRequest = { if (!isSavingPublishStages) showPublishGradesDialog = false },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (draftStages.isNotEmpty()) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            contentDescription = null,
+                            tint = if (draftStages.isNotEmpty()) Color(0xFF059669) else Color(0xFFD97706),
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("إظهار الدرجات لتطبيق الطالب 📢", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                            Text("$grade ($section) • $subject", fontSize = 11.5.sp, color = Color.Gray)
+                        }
+                    }
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "اختر الأشهر أو المراحل التي يُسمح للطالب وولي أمره برؤيتها. المراحل غير المحددة تبقى مخفية تلقائياً 🔒:",
+                            fontSize = 12.sp,
+                            color = currentTheme.textSecondaryColor
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { draftStages = allStages.map { it.first }.toSet() },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 4.dp)
+                            ) {
+                                Text("تفعيل الكل", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { draftStages = emptySet() },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 4.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626))
+                            ) {
+                                Text("إخفاء الكل 🔒", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        allStages.forEach { (stageKey, label) ->
+                            val isChecked = stageKey in draftStages
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isChecked) Color(0xFF059669).copy(alpha = 0.1f) else currentTheme.surfaceColor,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isChecked) Color(0xFF059669) else currentTheme.tableBorderColor
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        draftStages = if (isChecked) draftStages - stageKey else draftStages + stageKey
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 13.sp,
+                                        color = if (isChecked) Color(0xFF047857) else currentTheme.textPrimaryColor
+                                    )
+                                    Checkbox(
+                                        checked = isChecked,
+                                        onCheckedChange = { checked ->
+                                            draftStages = if (checked) draftStages + stageKey else draftStages - stageKey
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !isSavingPublishStages,
+                        onClick = {
+                            isSavingPublishStages = true
+                            viewModel.savePublishedStages(grade, section, subject, draftStages) { ok, msg ->
+                                isSavingPublishStages = false
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                if (ok) showPublishGradesDialog = false
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                    ) {
+                        if (isSavingPublishStages) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text("حفظ ونشر ✓", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !isSavingPublishStages,
+                        onClick = { showPublishGradesDialog = false }
+                    ) {
+                        Text("إلغاء")
+                    }
+                }
+            )
         }
 
         if (showShareRosterDialog) {
@@ -4925,6 +5106,10 @@ fun AbsencesRegisterTable(
     listState: LazyListState,
     absences: List<AbsenceRecord>,
     selectedDate: String,
+    selectedPeriod: Int = 0,
+    onPeriodChange: (Int) -> Unit = {},
+    isConfirmingRollCall: Boolean = false,
+    onConfirmRollCall: (periodNumber: Int, isGeneral: Boolean, finalized: Boolean) -> Unit = { _, _, _ -> },
     onToggleAbsence: (Student, Boolean) -> Unit,
     onDateChange: (java.time.LocalDate) -> Unit,
     onEditStudentName: (Student) -> Unit = {},
@@ -4950,7 +5135,9 @@ fun AbsencesRegisterTable(
             .toSet()
     }
     val totalAbsencesCountMap = remember(absences) {
-        absences.groupBy { it.studentId }.mapValues { it.value.size }
+        absences.groupBy { it.studentId }.mapValues { (_, list) ->
+            list.map { it.dateString }.distinct().size
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp)) {
@@ -4994,6 +5181,82 @@ fun AbsencesRegisterTable(
 
                 IconButton(onClick = { onDateChange(date.plusDays(1)) }) {
                     Icon(Icons.Default.ChevronLeft, contentDescription = "اليوم التالي", tint = currentTheme.primaryColor)
+                }
+            }
+        }
+
+        // شريط تثبيت تفقّد الحضور لولي الأمر (يرفع الغائبين فقط ويُظهر 🟢 حاضر لبقية طلاب الشعبة)
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = Color(0xFF059669).copy(alpha = 0.08f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "🟢 تثبيت تفقّد الحضور (غائب: ${absentStudentIds.size} | حاضر: ${(students.size - absentStudentIds.size).coerceAtLeast(0)})",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.5.sp,
+                        color = Color(0xFF047857)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val periodOptions = listOf(0 to "دوام عام", 1 to "د1", 2 to "د2", 3 to "د3", 4 to "د4", 5 to "د5", 6 to "د6")
+                    periodOptions.forEach { (pNum, pLabel) ->
+                        val isSelected = selectedPeriod == pNum
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onPeriodChange(pNum) },
+                            label = { Text(pLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.height(30.dp)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        enabled = !isConfirmingRollCall && students.isNotEmpty(),
+                        onClick = { onConfirmRollCall(selectedPeriod, selectedPeriod == 0, false) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f).height(36.dp)
+                    ) {
+                        if (isConfirmingRollCall) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = if (selectedPeriod == 0) "تثبيت التفقّد العام ✓" else "تثبيت تفقّد الدرس $selectedPeriod ✓",
+                            fontWeight = FontWeight.Black,
+                            fontSize = 12.sp
+                        )
+                    }
+                    OutlinedButton(
+                        enabled = !isConfirmingRollCall && students.isNotEmpty(),
+                        onClick = { onConfirmRollCall(selectedPeriod, true, true) },
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF0284C7)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0284C7)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Text("اعتماد نهاية الدوام 🔵", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                    }
                 }
             }
         }

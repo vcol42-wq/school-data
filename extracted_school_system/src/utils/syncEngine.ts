@@ -533,6 +533,61 @@ export async function fetchAllCloudStudentsPaginated(
  * Guarantees 1-to-1 preservation of all local students (never drops students
  * due to blank or duplicate record_number values).
  */
+export const UNKNOWN_FIELD_LABEL = 'لا يوجد';
+
+export function isUnknownFieldValue(val?: string | null): boolean {
+  const clean = String(val || '').trim();
+  return !clean || clean === 'لا يوجد' || clean === 'غير محدد' || clean === 'غير مسجل' || clean === '-' || clean === '—';
+}
+
+export function cleanLegacySyntheticStudentFields(students: Student[]): { cleaned: Student[]; modifiedCount: number } {
+  let modifiedCount = 0;
+  const cleaned = students.map(s => {
+    let changed = false;
+    const next: Student = { ...s };
+
+    const mName = String(next.motherName || '').trim();
+    if (!mName || mName === 'فاطمة كريم' || mName === 'مريم جاسم') {
+      if (next.motherName !== UNKNOWN_FIELD_LABEL) {
+        next.motherName = UNKNOWN_FIELD_LABEL;
+        changed = true;
+      }
+    }
+
+    const nat = String(next.nationalCardNumber || '').trim();
+    if (!nat || /^1998203040\d*$/.test(nat) || /^200012345\d*$/.test(nat)) {
+      if (next.nationalCardNumber !== UNKNOWN_FIELD_LABEL) {
+        next.nationalCardNumber = UNKNOWN_FIELD_LABEL;
+        changed = true;
+      }
+    }
+
+    const rec = String(next.recordNumber || '').trim();
+    if (!rec) {
+      next.recordNumber = UNKNOWN_FIELD_LABEL;
+      changed = true;
+    }
+
+    if (!String(next.registerPageNumber || '').trim()) {
+      next.registerPageNumber = UNKNOWN_FIELD_LABEL;
+      changed = true;
+    }
+    if (!String(next.guardianPhone || '').trim()) {
+      next.guardianPhone = UNKNOWN_FIELD_LABEL;
+      changed = true;
+    }
+    if (!String(next.address || '').trim()) {
+      next.address = UNKNOWN_FIELD_LABEL;
+      changed = true;
+    }
+
+    if (changed) modifiedCount++;
+    return next;
+  });
+
+  return { cleaned, modifiedCount };
+}
+
 export function buildUniqueStudentsCloudPayload(schoolId: string, students: Student[]) {
   const sortedStudentsList = [...students].sort((a, b) => {
     const nameA = [a.firstName, a.secondName, a.thirdName, a.fourthName, a.titleName].filter(Boolean).join(' ').trim() || (a.fullName || '').trim();
@@ -540,12 +595,12 @@ export function buildUniqueStudentsCloudPayload(schoolId: string, students: Stud
     return nameA.localeCompare(nameB, 'ar', { sensitivity: 'base' });
   });
 
-  // First pass: collect every non-empty original recordNumber so generated fallbacks
+  // First pass: collect every real non-empty original recordNumber so generated fallbacks
   // can NEVER collide with another student's real recordNumber appearing later in the list.
   const reservedRealRecordNumbers = new Set<string>();
   for (const std of sortedStudentsList) {
     const rawRec = String(std.recordNumber || '').trim();
-    if (rawRec) reservedRealRecordNumbers.add(rawRec);
+    if (rawRec && !isUnknownFieldValue(rawRec)) reservedRealRecordNumbers.add(rawRec);
   }
 
   const usedRecordNumbers = new Set<string>();
@@ -573,7 +628,8 @@ export function buildUniqueStudentsCloudPayload(schoolId: string, students: Stud
       .replace(/\s+[0-9١-٩]+$/, '')
       .trim() || computedFullName.split(' ')[0] || 'طالب';
 
-    const rawRec = String(std.recordNumber || '').trim();
+    const rawRecCandidate = String(std.recordNumber || '').trim();
+    const rawRec = isUnknownFieldValue(rawRecCandidate) ? '' : rawRecCandidate;
     let recNum = '';
 
     if (rawRec && !usedRecordNumbers.has(rawRec)) {

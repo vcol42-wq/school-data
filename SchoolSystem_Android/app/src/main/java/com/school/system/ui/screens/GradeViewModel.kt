@@ -79,6 +79,94 @@ class GradeViewModel @Inject constructor(
     private val _gradeLocks = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val gradeLocks: StateFlow<Map<String, Boolean>> = _gradeLocks
 
+    // المراحل/الأشهر المنشورة لطلاب هذه الشعبة والمادة (مخفية افتراضياً حتى يفعّلها الأستاذ)
+    private val _publishedStages = MutableStateFlow<Set<String>>(emptySet())
+    val publishedStages: StateFlow<Set<String>> = _publishedStages
+
+    fun loadPublishedStages(grade: String, section: String, subject: String) {
+        viewModelScope.launch {
+            _publishedStages.value = syncRepository.fetchPublishedGradeStages(grade, section, subject)
+        }
+    }
+
+    fun savePublishedStages(
+        grade: String,
+        section: String,
+        subject: String,
+        stages: Set<String>,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = syncRepository.savePublishedGradeStages(grade, section, subject, stages)
+            if (res.isSuccess) {
+                _publishedStages.value = stages
+                onResult(true, res.getOrNull() ?: "تم تحديث إعدادات النشر ✓")
+            } else {
+                onResult(false, res.exceptionOrNull()?.message ?: "تعذر حفظ إعدادات النشر")
+            }
+        }
+    }
+
+    fun confirmSectionRollCall(
+        grade: String,
+        section: String,
+        subject: String,
+        dateString: String,
+        periodNumber: Int,
+        isGeneral: Boolean,
+        finalized: Boolean = false,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val currentStudents = _students.value
+            val absentIds = _absences.value
+                .filter { it.dateString == dateString }
+                .map { it.studentId }
+                .toSet()
+
+            val allRecs = currentStudents.map { it.recordNumber.trim() }.filter { it.isNotBlank() }
+            val absentRecs = currentStudents
+                .filter { it.id in absentIds }
+                .map { it.recordNumber.trim() }
+                .filter { it.isNotBlank() }
+
+            val distinctDaysByStudentId = _absences.value
+                .groupBy { it.studentId }
+                .mapValues { (_, list) -> list.map { it.dateString }.distinct().size }
+
+            val cumulativeMap = LinkedHashMap<String, Int>()
+            currentStudents.forEach { std ->
+                val rec = std.recordNumber.trim()
+                if (rec.isNotBlank()) {
+                    val activeDays = distinctDaysByStudentId[std.id] ?: 0
+                    cumulativeMap[rec] = std.historicalAbsences + activeDays
+                }
+            }
+
+            val teacherName = context.getSharedPreferences("diyala_school_prefs", android.content.Context.MODE_PRIVATE)
+                .getString("teacher_name", "")?.trim().orEmpty()
+
+            val res = syncRepository.submitSectionRollCall(
+                grade = grade,
+                section = section,
+                subject = subject,
+                dateString = dateString,
+                periodNumber = periodNumber,
+                allSectionRecordNumbers = allRecs,
+                absentRecordNumbers = absentRecs,
+                teacherName = teacherName,
+                isGeneral = isGeneral,
+                finalized = finalized,
+                cumulativeAbsencesByRecord = cumulativeMap
+            )
+            if (res.isSuccess) {
+                onResult(true, res.getOrNull() ?: "تم تثبيت التفقّد بنجاح ✓")
+            } else {
+                onResult(false, res.exceptionOrNull()?.message ?: "تعذر تثبيت التفقّد السحابي")
+            }
+        }
+    }
+
     fun loadGradeLocks(explicitSchoolId: String? = null) {
         viewModelScope.launch {
             val sid = if (!explicitSchoolId.isNullOrBlank()) {
@@ -102,6 +190,7 @@ class GradeViewModel @Inject constructor(
         currentSection = stdSection
         currentSubject = stdSubject
         loadGradeLocks()
+        loadPublishedStages(stdGrade, stdSection, stdSubject)
 
         loadStudentsJob?.cancel()
         loadStudentsJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {

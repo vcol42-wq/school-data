@@ -42,7 +42,7 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
           </div>
 
           <div className="text-left text-xs font-mono space-y-1 font-bold">
-            <p>الرقم: {student.recordNumber || '---'}</p>
+            <p>الرقم: {student.recordNumber || 'لا يوجد'}</p>
             <p>التاريخ: {new Date().toLocaleDateString('ar-IQ')}</p>
           </div>
         </div>
@@ -50,9 +50,9 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
         {/* Student Info Box */}
         <div className="bg-slate-50 p-4 rounded-xl border border-slate-300 grid grid-cols-2 gap-3 text-xs">
           <p className="font-bold"><strong>الاسم الرباعي واللقب:</strong> <span className="font-black text-slate-950">{student.firstName} {student.secondName} {student.thirdName} {student.fourthName || ''} {student.titleName || ''}</span></p>
-          <p className="font-bold"><strong>اسم الأم الثلاثي:</strong> <span className="text-purple-900 font-black">{student.motherName}</span></p>
+          <p className="font-bold"><strong>اسم الأم الثلاثي:</strong> <span className="text-purple-900 font-black">{student.motherName || 'لا يوجد'}</span></p>
           <p className="font-bold"><strong>الصف والشعبة:</strong> <span className="font-black">{student.currentGrade} ({student.section})</span></p>
-          <p className="font-bold"><strong>رقم القيد والصفحة:</strong> <span className="font-mono font-black">قيد {student.recordNumber} / ص {student.registerPageNumber}</span></p>
+          <p className="font-bold"><strong>رقم القيد والصفحة:</strong> <span className="font-mono font-black">قيد {student.recordNumber || 'لا يوجد'} / ص {student.registerPageNumber || 'لا يوجد'}</span></p>
         </div>
 
         {/* Marks Table */}

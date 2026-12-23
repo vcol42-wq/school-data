@@ -316,11 +316,11 @@ export function parseStudentsFromRawInput(rawText: string, startingSequence: num
     results.push({
       id: generateUniqueStudentId(),
       sequence: seq,
-      recordNumber,
-      registerPageNumber: `${20 + seq}`,
-      wasatiPageNumber: `${15 + seq}`,
+      recordNumber: recordNumber || 'لا يوجد',
+      registerPageNumber: 'لا يوجد',
+      wasatiPageNumber: 'لا يوجد',
       registrationYear: '2025-2026',
-      previousYearResult: 'ناجح',
+      previousYearResult: 'مستمر',
       currentGrade,
       section,
       absencesCount: 0,
@@ -332,9 +332,11 @@ export function parseStudentsFromRawInput(rawText: string, startingSequence: num
       fourthName,
       titleName,
       fullName: [firstName, secondName, thirdName, fourthName, titleName].filter(Boolean).join(' ').trim(),
-      motherName: 'فاطمة كريم',
-      nationalCardNumber: `1998203040${seq}`,
-      conductScore: 'جيد جداً',
+      motherName: 'لا يوجد',
+      nationalCardNumber: 'لا يوجد',
+      guardianPhone: 'لا يوجد',
+      address: 'لا يوجد',
+      conductScore: 'لا يوجد',
       marksHistory: [],
       notesLog: [
         { id: `note-${Date.now()}`, date: new Date().toISOString().split('T')[0], type: 'ملاحظة عامة', text: 'تمت إضافة الطالب عبر أداة الاستيراد الذكي' }
@@ -617,28 +619,25 @@ export function parseSingleSheetRows(sheetName: string, rawRows: any[][], starti
     currentGrade = standardizeGradeName(currentGrade);
     section = standardizeSectionName(section);
 
-    // Guaranteed Unique Record Number
-    let recordNumber = '';
+    // Real Record Number ONLY — never fabricate fake official record numbers when absent in Excel
+    let recordNumber = 'لا يوجد';
     const rawRec = recordNumColIndex >= 0 && row[recordNumColIndex] ? String(row[recordNumColIndex]).trim() : '';
-    if (rawRec && rawRec !== 'ت' && !usedRecordNumbers.has(rawRec)) {
-      recordNumber = rawRec;
-    } else if (rawRec && usedRecordNumbers.has(rawRec)) {
-      recordNumber = `${rawRec}-${section}`;
-      if (usedRecordNumbers.has(recordNumber)) {
-        recordNumber = `${1000 + seq}`;
+    if (rawRec && rawRec !== 'ت' && rawRec !== 'لا يوجد' && rawRec !== 'غير محدد') {
+      if (!usedRecordNumbers.has(rawRec)) {
+        recordNumber = rawRec;
+      } else {
+        recordNumber = `${rawRec}-${section}`;
       }
-    } else {
-      recordNumber = `${1000 + seq}`;
+      usedRecordNumbers.add(recordNumber);
     }
-    usedRecordNumbers.add(recordNumber);
 
-    const motherName = motherColIndex >= 0 && row[motherColIndex] 
-      ? String(row[motherColIndex]).trim() 
-      : 'مريم جاسم';
+    const motherName = motherColIndex >= 0 && row[motherColIndex] && String(row[motherColIndex]).trim()
+      ? String(row[motherColIndex]).trim()
+      : 'لا يوجد';
 
-    const nationalCardNumber = nationalIdColIndex >= 0 && row[nationalIdColIndex] 
-      ? String(row[nationalIdColIndex]).trim() 
-      : `200012345${seq}`;
+    const nationalCardNumber = nationalIdColIndex >= 0 && row[nationalIdColIndex] && String(row[nationalIdColIndex]).trim()
+      ? String(row[nationalIdColIndex]).trim()
+      : 'لا يوجد';
 
     const absences = absencesColIndex >= 0 && row[absencesColIndex] 
       ? parseInt(String(row[absencesColIndex]), 10) || 0 
@@ -654,10 +653,10 @@ export function parseSingleSheetRows(sheetName: string, rawRows: any[][], starti
       id: generateUniqueStudentId(),
       sequence: seq,
       recordNumber,
-      registerPageNumber: `${10 + seq}`,
-      wasatiPageNumber: `${5 + seq}`,
+      registerPageNumber: 'لا يوجد',
+      wasatiPageNumber: 'لا يوجد',
       registrationYear: '2025-2026',
-      previousYearResult: 'ناجح',
+      previousYearResult: 'مستمر',
       currentGrade,
       section,
       absencesCount: absences,
@@ -671,7 +670,9 @@ export function parseSingleSheetRows(sheetName: string, rawRows: any[][], starti
       fullName,
       motherName,
       nationalCardNumber,
-      conductScore: 'ممتاز',
+      guardianPhone: 'لا يوجد',
+      address: 'لا يوجد',
+      conductScore: 'لا يوجد',
       marksHistory: [],
       notesLog: [
         { 

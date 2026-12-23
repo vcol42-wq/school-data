@@ -5,7 +5,10 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -41,6 +44,8 @@ import com.example.theboss.data.repository.StudentRepository
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import com.example.theboss.data.remote.DirectiveDto
+import com.example.theboss.data.remote.TodayAttendanceSnapshot
+import com.example.theboss.data.remote.StudentReportCardRow
 import com.example.theboss.ui.workspace.WorkspaceToolsScreen
 import com.example.theboss.utils.NotificationHelper
 import com.google.gson.Gson
@@ -73,6 +78,9 @@ class DashboardViewModel @Inject constructor(
 
     val directives: StateFlow<List<DirectiveDto>> = repository.directives
     val syncedSchedule: StateFlow<String> = repository.syncedSchedule
+    val todayAttendance: StateFlow<TodayAttendanceSnapshot> = repository.todayAttendance
+    val reportCardRows: StateFlow<List<StudentReportCardRow>> = repository.reportCardRows
+    val totalCumulativeAbsences: StateFlow<Int> = repository.totalCumulativeAbsences
 
     val schoolName = repository.getSchoolName() ?: "ثانوية كعب بن مالك المسائية"
 
@@ -86,12 +94,18 @@ class DashboardViewModel @Inject constructor(
 
     private fun startPeriodicDirectivesSync() {
         viewModelScope.launch {
+            var tick = 0
             while (true) {
-                kotlinx.coroutines.delay(10000L)
+                kotlinx.coroutines.delay(15000L)
+                tick++
                 val schoolId = repository.getSchoolId()
                 if (!schoolId.isNullOrBlank() && repository.isSchoolConfigured()) {
                     try {
                         repository.syncDirectives(schoolId)
+                        if (tick % 2 == 0) {
+                            repository.syncRollCallAndPublishSettings(schoolId)
+                            repository.syncAttendance(schoolId, repository.getStudentRecordNumber())
+                        }
                     } catch (e: Exception) {
                         // ignore background network issues
                     }
@@ -103,13 +117,15 @@ class DashboardViewModel @Inject constructor(
     fun refreshData() {
         val schoolId = repository.getSchoolId()
         if (schoolId.isNullOrBlank() || !repository.isSchoolConfigured()) {
+            repository.refreshTodayAttendanceSnapshot()
             return
         }
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
-                // مزامنة الجدول والتعاميم والواجبات والدرجات والغياب الفعلي
+                // مزامنة الجدول والتعاميم وختم التفقّد وإعدادات نشر الدرجات والواجبات والدرجات والغياب الفعلي
                 repository.syncSchedule(schoolId)
+                repository.syncRollCallAndPublishSettings(schoolId)
                 repository.syncDirectives(schoolId)
                 repository.syncDailyAssignments(schoolId)
                 repository.syncTimetableAndInstructions(schoolId)
@@ -145,6 +161,7 @@ class DashboardViewModel @Inject constructor(
                         repository.matchAndBindStudentByName(finalSchoolId, name, grade, section)
                         val boundRecord = repository.getStudentRecordNumber()
                         repository.syncSchedule(finalSchoolId)
+                        repository.syncRollCallAndPublishSettings(finalSchoolId)
                         repository.syncDirectives(finalSchoolId)
                         repository.syncDailyAssignments(finalSchoolId)
                         repository.syncStudentGrades(finalSchoolId, boundRecord)
@@ -218,6 +235,9 @@ fun MainDashboardScreen(
     val assignments by viewModel.assignments.collectAsState()
     val attendance by viewModel.attendance.collectAsState()
     val directives by viewModel.directives.collectAsState()
+    val todayAttendance by viewModel.todayAttendance.collectAsState()
+    val reportCardRows by viewModel.reportCardRows.collectAsState()
+    val totalCumulativeAbsences by viewModel.totalCumulativeAbsences.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
 
     var currentTab by remember { mutableIntStateOf(0) }
@@ -296,12 +316,33 @@ fun MainDashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        // 0. بطاقة حالة الدوام المباشرة لولي الأمر (العلامة العامة + الحضور في الدرس الحالي + العداد التراكمي للغيابات)
+                        item(span = { GridItemSpan(2) }) {
+                            LiveTodayAttendanceBannerCard(
+                                snapshot = todayAttendance,
+                                attendanceList = attendance,
+                                cumulativeAbsencesCount = totalCumulativeAbsences,
+                                onOpenAttendanceLog = onParentAttendanceClick
+                            )
+                        }
+
                         // 1. Class Timetable & Schedule Hub (جدول دروس الشعبة الأسبوعي في الأعلى تماماً)
                         item(span = { GridItemSpan(2) }) {
                             StudentScheduleViewerCard(
                                 onClick = onScheduleClick,
                                 compact = compactScheduleWidget,
                                 onToggleCompact = { compactScheduleWidget = !compactScheduleWidget }
+                            )
+                        }
+
+                        // 1.5. بطاقة الدرجات التراكمية الشاملة لجميع الدروس (تحفظ الأشهر السابقة ولا تمحوها + إجمالي الغيابات التراكمي)
+                        item(span = { GridItemSpan(2) }) {
+                            UnifiedStudentReportCard(
+                                rows = reportCardRows,
+                                attendanceList = attendance,
+                                cumulativeAbsencesCount = totalCumulativeAbsences,
+                                isRefreshing = isRefreshing,
+                                onRefresh = { viewModel.refreshData() }
                             )
                         }
 
@@ -442,6 +483,432 @@ fun MainDashboardScreen(
                 }
                 1 -> {
                     WorkspaceToolsScreen()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * بطاقة حالة الدوام اللحظية لولي الأمر:
+ * 1) العلامة العامة للدوام اليوم (🟢 حاضر / 🔴 غائب / 🔵 معتمد نهاية الدوام / 🟡 بانتظار التفقّد)
+ * 2) علامة الحضور في الدرس الحالي الآن + شريط دروس اليوم (1..6)
+ * 3) ملخص إجمالي الغيابات المحفوظة محلياً في الهاتف (تحفظ الغياب فقط وليس الحضور)
+ */
+@Composable
+private fun LiveTodayAttendanceBannerCard(
+    snapshot: TodayAttendanceSnapshot,
+    attendanceList: List<AttendanceEntity>,
+    cumulativeAbsencesCount: Int,
+    onOpenAttendanceLog: () -> Unit
+) {
+    val absentDaysCount = remember(attendanceList, cumulativeAbsencesCount) {
+        val localDays = attendanceList
+            .filter { it.status.equals("absent", ignoreCase = true) || it.status == "غياب" }
+            .map { it.dateString }
+            .distinct()
+            .count { it.isNotBlank() }
+        maxOf(cumulativeAbsencesCount, localDays)
+    }
+
+    val (bgColor, borderColor, badgeColor, badgeEmoji) = when (snapshot.generalState) {
+        "present" -> listOf(Color(0xFFECFDF5), Color(0xFF10B981), Color(0xFF059669), "🟢")
+        "finalized_present" -> listOf(Color(0xFFEFF6FF), Color(0xFF3B82F6), Color(0xFF1D4ED8), "🔵")
+        "absent" -> listOf(Color(0xFFFEF2F2), Color(0xFFEF4444), Color(0xFFDC2626), "🔴")
+        "weekend" -> listOf(Color(0xFFF8FAFC), Color(0xFFCBD5E1), Color(0xFF475569), "⚪")
+        else -> listOf(Color(0xFFFFFBEB), Color(0xFFF59E0B), Color(0xFFB45309), "🟡")
+    }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = bgColor as Color),
+        border = BorderStroke(1.5.dp, borderColor as Color),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenAttendanceLog() }
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // 1. العلامة العامة للدوام اليوم
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        color = (badgeColor as Color).copy(alpha = 0.14f),
+                        shape = CircleShape,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = badgeEmoji as String, fontSize = 18.sp)
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = snapshot.generalLabel,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 14.sp,
+                            color = badgeColor
+                        )
+                        Text(
+                            text = snapshot.generalDetail,
+                            fontSize = 11.sp,
+                            color = Color(0xFF334155),
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
+            }
+
+            // 2. علامة الحضور في الدرس الحالي الآن
+            if (snapshot.currentLessonDetail.isNotBlank()) {
+                val (curBg, curTextColor, curDot) = when (snapshot.currentLessonState) {
+                    "present" -> Triple(Color(0xFFD1FAE5), Color(0xFF065F46), "🟢")
+                    "absent" -> Triple(Color(0xFFFEE2E2), Color(0xFF991B1B), "🔴")
+                    "pending" -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), "⏳")
+                    else -> Triple(Color(0xFFF1F5F9), Color(0xFF475569), "🕒")
+                }
+                Surface(
+                    color = curBg,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = curDot, fontSize = 13.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = snapshot.currentLessonDetail,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            color = curTextColor
+                        )
+                    }
+                }
+            }
+
+            // 3. شريط دروس اليوم (1..6) بنقاط ملونة
+            if (snapshot.periodStatuses.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    snapshot.periodStatuses.forEach { ps ->
+                        val (chipBg, chipTxt, icon) = when (ps.state) {
+                            "present" -> Triple(Color(0xFF059669), Color.White, "✓")
+                            "absent" -> Triple(Color(0xFFDC2626), Color.White, "✕")
+                            "pending" -> Triple(Color(0xFFF59E0B), Color.White, "…")
+                            else -> Triple(Color.White.copy(alpha = 0.85f), Color(0xFF64748B), "·")
+                        }
+                        Surface(
+                            color = chipBg,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.5.dp, Color(0xFFCBD5E1).copy(alpha = 0.6f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text("د${ps.periodNumber}", fontSize = 9.5.sp, fontWeight = FontWeight.Black, color = chipTxt)
+                                Text(icon, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = chipTxt)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. شريط العداد التراكمي الدائم لإجمالي الغيابات (منفصل عن علامة اليوم)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = if (absentDaysCount == 0) Color(0xFFD1FAE5) else Color(0xFFFEE2E2),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "العدد الكلي التراكمي للغيابات: $absentDaysCount ${if (absentDaysCount == 1) "يوم" else "أيام"}",
+                        fontWeight = FontWeight.Black,
+                        fontSize = 11.5.sp,
+                        color = if (absentDaysCount == 0) Color(0xFF065F46) else Color(0xFF991B1B),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                Text(
+                    text = "سجل الغيابات ◀",
+                    fontWeight = FontWeight.Black,
+                    fontSize = 11.sp,
+                    color = Color(0xFF0284C7)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * بطاقة الدرجات الموحدة الدائمة في هاتف الطالب:
+ * تجمع كل المواد في جدول واحد مرتب، وتعرض فقط الأشهر/المراحل التي فعّل الأستاذ نشرها.
+ */
+@Composable
+private fun UnifiedStudentReportCard(
+    rows: List<StudentReportCardRow>,
+    attendanceList: List<AttendanceEntity>,
+    cumulativeAbsencesCount: Int,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit
+) {
+    var isExpanded by rememberSaveable { mutableStateOf(true) }
+    val absentDaysCount = remember(attendanceList, cumulativeAbsencesCount) {
+        val localDays = attendanceList
+            .filter { it.status.equals("absent", ignoreCase = true) || it.status == "غياب" }
+            .map { it.dateString }
+            .distinct()
+            .count { it.isNotBlank() }
+        maxOf(cumulativeAbsencesCount, localDays)
+    }
+
+    val publishedScores = remember(rows) {
+        rows.mapNotNull { r ->
+            r.finalGrade ?: r.annual ?: r.term2 ?: r.midterm ?: r.term1 ?: r.m4 ?: r.m3 ?: r.m2 ?: r.m1
+        }
+    }
+    val overallAvg = remember(publishedScores) {
+        if (publishedScores.isEmpty()) null else (publishedScores.sum() / publishedScores.size)
+    }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { isExpanded = !isExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Surface(
+                        color = Color(0xFF4F46E5).copy(alpha = 0.12f),
+                        shape = CircleShape,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Assessment, contentDescription = null, tint = Color(0xFF4F46E5), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text("بطاقة الدرجات التراكمية الشاملة 📊", fontWeight = FontWeight.Black, fontSize = 14.sp, color = Color(0xFF0F172A))
+                        Text(
+                            text = if (overallAvg != null) {
+                                "المعدل المعلن: $overallAvg% • الأشهر السابقة محفوظة دائماً"
+                            } else {
+                                "تُحفظ درجات الأشهر المنشورة هنا تراكمياً ولا تُمحى 🔒"
+                            },
+                            fontSize = 10.5.sp,
+                            color = Color(0xFF475569)
+                        )
+                    }
+                }
+                IconButton(onClick = onRefresh, modifier = Modifier.size(32.dp)) {
+                    if (isRefreshing) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = "تحديث الدرجات", tint = Color(0xFF4F46E5), modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+
+            // شريط ثابت داخل البطاقة التراكمية للدرجات يعرض العدد الكلي التراكمي للغيابات والمعدل العام
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    color = if (absentDaysCount == 0) Color(0xFFECFDF5) else Color(0xFFFEF2F2),
+                    border = BorderStroke(1.dp, if (absentDaysCount == 0) Color(0xFF10B981) else Color(0xFFEF4444)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("إجمالي الغيابات:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                        Text(
+                            text = "$absentDaysCount ${if (absentDaysCount == 1) "يوم" else "أيام"}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (absentDaysCount == 0) Color(0xFF047857) else Color(0xFFDC2626)
+                        )
+                    }
+                }
+                Surface(
+                    color = Color(0xFFEEF2FF),
+                    border = BorderStroke(1.dp, Color(0xFF6366F1).copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("المعدل المعلن:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                        Text(
+                            text = if (overallAvg != null) "$overallAvg%" else "—",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color(0xFF4338CA)
+                        )
+                    }
+                }
+            }
+
+            if (isExpanded) {
+                if (rows.isEmpty()) {
+                    Surface(
+                        color = Color(0xFFF8FAFC),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "لا توجد درجات منشورة بعد. عندما يفعّل أستاذ المادة زر نشر الشهر ستُحفظ درجاتك هنا بشكل دائم للمراجعة في أي وقت.",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF64748B),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                } else {
+                    val hScroll = rememberScrollState()
+                    val cols = listOf(
+                        "ش1" to "m1",
+                        "ش2" to "m2",
+                        "ف1" to "term1",
+                        "نصف" to "midterm",
+                        "ش3" to "m3",
+                        "ش4" to "m4",
+                        "ف2" to "term2",
+                        "السعي" to "annual",
+                        "النهائي" to "final"
+                    )
+                    val subjW = 92.dp
+                    val cellW = 46.dp
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                    ) {
+                        // Header row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFF1E293B))
+                        ) {
+                            Box(
+                                modifier = Modifier.width(subjW).padding(vertical = 8.dp, horizontal = 6.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Text("المادة", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                            }
+                            Row(modifier = Modifier.weight(1f).horizontalScroll(hScroll)) {
+                                cols.forEach { (title, _) ->
+                                    Box(
+                                        modifier = Modifier.width(cellW).padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(title, color = Color(0xFFFDE047), fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Data rows
+                        rows.forEachIndexed { idx, row ->
+                            val rowBg = if (idx % 2 == 0) Color.White else Color(0xFFF8FAFC)
+                            val valuesByKey = mapOf(
+                                "m1" to row.m1,
+                                "m2" to row.m2,
+                                "term1" to row.term1,
+                                "midterm" to row.midterm,
+                                "m3" to row.m3,
+                                "m4" to row.m4,
+                                "term2" to row.term2,
+                                "annual" to row.annual,
+                                "final" to row.finalGrade
+                            )
+                            val pubSet = row.publishedStages.toSet()
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(rowBg)
+                                    .border(0.5.dp, Color(0xFFE2E8F0)),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier.width(subjW).padding(vertical = 8.dp, horizontal = 6.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    Text(
+                                        text = row.subject,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF0F172A),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(modifier = Modifier.weight(1f).horizontalScroll(hScroll)) {
+                                    cols.forEach { (_, key) ->
+                                        val isPublished = key in pubSet
+                                        val score = valuesByKey[key]
+                                        val (txt, txtColor, pillBg) = when {
+                                            !isPublished -> Triple("🔒", Color(0xFF94A3B8), Color.Transparent)
+                                            score == null -> Triple("—", Color(0xFF94A3B8), Color.Transparent)
+                                            score >= 50 -> Triple("$score", Color(0xFF065F46), Color(0xFFD1FAE5))
+                                            else -> Triple("$score", Color(0xFF991B1B), Color(0xFFFEE2E2))
+                                        }
+                                        Box(
+                                            modifier = Modifier.width(cellW).padding(vertical = 6.dp, horizontal = 2.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Surface(color = pillBg, shape = RoundedCornerShape(6.dp)) {
+                                                Text(
+                                                    text = txt,
+                                                    fontSize = if (isPublished && score != null) 11.sp else 10.sp,
+                                                    fontWeight = if (isPublished && score != null) FontWeight.Black else FontWeight.Normal,
+                                                    color = txtColor,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

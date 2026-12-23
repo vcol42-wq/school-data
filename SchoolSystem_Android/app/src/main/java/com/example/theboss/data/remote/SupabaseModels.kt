@@ -26,7 +26,9 @@ data class GradeDto(
     @SerializedName("school_id") val schoolId: String,
     @SerializedName("student_record_number") val studentRecordNumber: String,
     @SerializedName("subject") val subject: String,
-    @SerializedName("marks") val marks: Map<String, Any>
+    @SerializedName("grade") val grade: String? = null,
+    @SerializedName("section") val section: String? = null,
+    @SerializedName("marks") val marks: Map<String, Any>? = null
 )
 
 data class StudentRemoteDto(
@@ -138,13 +140,51 @@ data class TeacherDto(
 
 data class AttendanceDto(
     @SerializedName("id") val id: String? = null,
-    @SerializedName("school_id") val schoolId: String,
-    @SerializedName("student_record_number") val studentRecordNumber: String,
-    @SerializedName("date_string") val dateString: String,
-    @SerializedName("status") val status: String,
-    @SerializedName("subject") val subject: String,
-    @SerializedName("period_number") val periodNumber: Int = 1,
+    @SerializedName("school_id") val schoolId: String = "",
+    @SerializedName("student_record_number") val studentRecordNumber: String = "",
+    @SerializedName("date") val date: String? = null,
+    @SerializedName("date_string") val dateString: String? = null,
+    @SerializedName("status") val status: String = "absent",
+    @SerializedName("subject") val subject: String? = null,
+    @SerializedName("period_number") val periodNumber: Int? = null,
     @SerializedName("teacher_id") val teacherId: String? = null
+) {
+    fun resolvedDate(): String = (date ?: dateString ?: "").trim()
+}
+
+data class TodayPeriodStatus(
+    @SerializedName("period_number") val periodNumber: Int,
+    @SerializedName("subject") val subject: String = "",
+    @SerializedName("teacher") val teacher: String = "",
+    @SerializedName("time") val time: String = "",
+    @SerializedName("state") val state: String = "none" // "present", "absent", "pending", "none"
+)
+
+data class TodayAttendanceSnapshot(
+    @SerializedName("date_string") val dateString: String = "",
+    @SerializedName("general_state") val generalState: String = "waiting", // "waiting", "present", "absent", "finalized_present", "weekend"
+    @SerializedName("general_label") val generalLabel: String = "بانتظار تسجيل دوام اليوم",
+    @SerializedName("general_detail") val generalDetail: String = "سيظهر حضور الطالب تلقائياً فور تفقّد الشعبة",
+    @SerializedName("current_lesson_number") val currentLessonNumber: Int? = null,
+    @SerializedName("current_lesson_subject") val currentLessonSubject: String? = null,
+    @SerializedName("current_lesson_state") val currentLessonState: String = "none", // "present", "absent", "pending", "none"
+    @SerializedName("current_lesson_detail") val currentLessonDetail: String = "",
+    @SerializedName("period_statuses") val periodStatuses: List<TodayPeriodStatus> = emptyList(),
+    @SerializedName("is_finalized") val isFinalized: Boolean = false
+)
+
+data class StudentReportCardRow(
+    @SerializedName("subject") val subject: String,
+    @SerializedName("m1") val m1: Int? = null,
+    @SerializedName("m2") val m2: Int? = null,
+    @SerializedName("term1") val term1: Int? = null,
+    @SerializedName("midterm") val midterm: Int? = null,
+    @SerializedName("m3") val m3: Int? = null,
+    @SerializedName("m4") val m4: Int? = null,
+    @SerializedName("term2") val term2: Int? = null,
+    @SerializedName("annual") val annual: Int? = null,
+    @SerializedName("final_grade") val finalGrade: Int? = null,
+    @SerializedName("published_stages") val publishedStages: List<String> = emptyList()
 )
 
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, GraduationCap, Save, Edit3, Award, FileText } from 'lucide-react';
 import { Student } from '../../types';
 import { Portal } from '../common/Portal';
+import { UNKNOWN_FIELD_LABEL, isUnknownFieldValue } from '../../utils/syncEngine';
 
 interface StudentDetailModalProps {
   student: Student | null;
@@ -23,9 +24,30 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
   if (!student || !draft) return null;
 
+  const editableValue = (v?: string) => (isUnknownFieldValue(v) ? '' : String(v || ''));
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdate(draft);
+    const cleanedFullName = [
+      draft.firstName,
+      draft.secondName,
+      draft.thirdName,
+      draft.fourthName,
+      draft.titleName
+    ].map(x => String(x || '').trim()).filter(Boolean).join(' ').trim();
+
+    const normalizedDraft: Student = {
+      ...draft,
+      fullName: cleanedFullName || draft.fullName,
+      recordNumber: String(draft.recordNumber || '').trim() || UNKNOWN_FIELD_LABEL,
+      registerPageNumber: String(draft.registerPageNumber || '').trim() || UNKNOWN_FIELD_LABEL,
+      motherName: String(draft.motherName || '').trim() || UNKNOWN_FIELD_LABEL,
+      nationalCardNumber: String(draft.nationalCardNumber || '').trim() || UNKNOWN_FIELD_LABEL,
+      guardianPhone: String(draft.guardianPhone || '').trim() || UNKNOWN_FIELD_LABEL,
+      address: String(draft.address || '').trim() || UNKNOWN_FIELD_LABEL,
+      conductScore: String(draft.conductScore || '').trim() || UNKNOWN_FIELD_LABEL
+    };
+    onUpdate(normalizedDraft);
     setSaveSuccessMsg(true);
     setTimeout(() => {
       setSaveSuccessMsg(false);
@@ -117,8 +139,9 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 <label className="text-slate-800 font-bold block mb-1">اسم الأم الثلاثي:</label>
                 <input
                   type="text"
-                  value={draft.motherName || ''}
+                  value={editableValue(draft.motherName)}
                   onChange={e => setDraft({ ...draft, motherName: e.target.value })}
+                  placeholder="لا يوجد"
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-purple-900 font-black focus:border-emerald-600 outline-none"
                 />
               </div>
@@ -126,8 +149,9 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 <label className="text-slate-800 font-bold block mb-1">رقم البطاقة الموحدة:</label>
                 <input
                   type="text"
-                  value={draft.nationalCardNumber || ''}
+                  value={editableValue(draft.nationalCardNumber)}
                   onChange={e => setDraft({ ...draft, nationalCardNumber: e.target.value })}
+                  placeholder="لا يوجد"
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-blue-900 font-mono font-black focus:border-emerald-600 outline-none"
                 />
               </div>
@@ -135,8 +159,9 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 <label className="text-slate-800 font-bold block mb-1">رقم القيد:</label>
                 <input
                   type="text"
-                  value={draft.recordNumber || ''}
+                  value={editableValue(draft.recordNumber)}
                   onChange={e => setDraft({ ...draft, recordNumber: e.target.value })}
+                  placeholder="لا يوجد"
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-mono font-black focus:border-emerald-600 outline-none"
                 />
               </div>
@@ -144,8 +169,9 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 <label className="text-slate-800 font-bold block mb-1">رقم الصفحة بالسجل:</label>
                 <input
                   type="text"
-                  value={draft.registerPageNumber || ''}
+                  value={editableValue(draft.registerPageNumber)}
                   onChange={e => setDraft({ ...draft, registerPageNumber: e.target.value })}
+                  placeholder="لا يوجد"
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-mono font-black focus:border-emerald-600 outline-none"
                 />
               </div>
@@ -180,8 +206,9 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 <label className="text-slate-800 font-bold block mb-1">هاتف ولي الأمر:</label>
                 <input
                   type="text"
-                  value={draft.guardianPhone || ''}
+                  value={editableValue(draft.guardianPhone)}
                   onChange={e => setDraft({ ...draft, guardianPhone: e.target.value })}
+                  placeholder="لا يوجد"
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-mono font-black focus:border-blue-600 outline-none dir-ltr"
                 />
               </div>
@@ -189,8 +216,9 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 <label className="text-slate-800 font-bold block mb-1">تقييم السلوك والانضباط:</label>
                 <input
                   type="text"
-                  value={draft.conductScore || '100'}
+                  value={editableValue(draft.conductScore)}
                   onChange={e => setDraft({ ...draft, conductScore: e.target.value })}
+                  placeholder="لا يوجد"
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-emerald-800 font-black focus:border-blue-600 outline-none"
                 />
               </div>
@@ -198,9 +226,9 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 <label className="text-slate-800 font-bold block mb-1">محل السكن والعنوان التفصيلي:</label>
                 <input
                   type="text"
-                  value={draft.address || ''}
+                  value={editableValue(draft.address)}
                   onChange={e => setDraft({ ...draft, address: e.target.value })}
-                  placeholder="مثال: ديالى - بعقوبة - قرب نقطة دالة"
+                  placeholder="لا يوجد"
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black focus:border-blue-600 outline-none"
                 />
               </div>

@@ -1,9 +1,11 @@
 import React from 'react';
-import { Maximize2, Printer, RotateCcw, FileText, Award, Edit2, Phone, MapPin, Building2, BookOpen, Trash2 } from 'lucide-react';
+import { Maximize2, Printer, RotateCcw, FileText, Award, Edit2, Phone, MapPin, Building2, BookOpen, Trash2, User } from 'lucide-react';
 import { Student } from '../../types';
+import { UNKNOWN_FIELD_LABEL, isUnknownFieldValue } from '../../utils/syncEngine';
 
 interface StudentRosterTableProps {
   activeTab: 'active' | 'archive';
+  viewMode?: 'table' | 'cards';
   filteredStudents: Student[];
   onSelectDetail: (student: Student) => void;
   onSelectPrint: (student: Student) => void;
@@ -16,6 +18,7 @@ interface StudentRosterTableProps {
 
 export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
   activeTab,
+  viewMode = 'table',
   filteredStudents,
   onSelectDetail,
   onSelectPrint,
@@ -25,6 +28,134 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
   onUpdateStudent,
   onDeleteStudent
 }) => {
+  const displayOrUnknown = (v?: string) => (isUnknownFieldValue(v) ? UNKNOWN_FIELD_LABEL : String(v || '').trim());
+
+  if (viewMode === 'cards' && activeTab === 'active') {
+    return (
+      <div className="space-y-3">
+        {filteredStudents.length === 0 ? (
+          <div className="bg-white rounded-2xl border-2 border-slate-300 p-12 text-center text-slate-500 font-black text-sm">
+            لا يوجد طلاب مستمرون مطابقون لخيارات البحث أو الفلترة.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {filteredStudents.map((std, idx) => {
+              const fullName = [std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName].filter(Boolean).join(' ').trim();
+              const recDisplay = displayOrUnknown(std.recordNumber);
+              const motherDisplay = displayOrUnknown(std.motherName);
+              const natDisplay = displayOrUnknown(std.nationalCardNumber);
+              const phoneDisplay = displayOrUnknown(std.guardianPhone);
+              const marksCount = std.marksHistory ? std.marksHistory.length : 0;
+
+              return (
+                <div
+                  key={std.id}
+                  className="bg-white rounded-2xl border-2 border-slate-300 hover:border-emerald-500 shadow-md hover:shadow-lg transition-all overflow-hidden flex flex-col justify-between"
+                >
+                  {/* Top Bar */}
+                  <div className="bg-gradient-to-l from-emerald-700 to-emerald-800 text-white px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-6 h-6 rounded-lg bg-amber-400 text-slate-950 font-mono font-black text-xs flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectDetail(std)}
+                        className="font-black text-xs text-right truncate hover:text-amber-300 cursor-pointer"
+                        title="عرض وتعديل ملف الطالب"
+                      >
+                        {fullName}
+                      </button>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-lg bg-white/15 border border-white/25 text-[10px] font-black shrink-0">
+                      {std.currentGrade} ({std.section})
+                    </span>
+                  </div>
+
+                  {/* Real Fields Grid */}
+                  <div className="p-3.5 grid grid-cols-2 gap-2 text-[11px] bg-amber-50/30">
+                    <div className="bg-white rounded-xl p-2 border border-slate-200">
+                      <div className="text-[10px] text-slate-500 font-bold">رقم القيد</div>
+                      <div className={`font-mono font-black mt-0.5 ${isUnknownFieldValue(std.recordNumber) ? 'text-amber-700' : 'text-blue-900'}`}>
+                        {recDisplay}
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-xl p-2 border border-slate-200">
+                      <div className="text-[10px] text-slate-500 font-bold">اسم الأم</div>
+                      <div className={`font-black mt-0.5 truncate ${isUnknownFieldValue(std.motherName) ? 'text-amber-700' : 'text-purple-900'}`}>
+                        {motherDisplay}
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-xl p-2 border border-slate-200">
+                      <div className="text-[10px] text-slate-500 font-bold">البطاقة الموحدة</div>
+                      <div className={`font-mono font-black mt-0.5 truncate ${isUnknownFieldValue(std.nationalCardNumber) ? 'text-amber-700' : 'text-slate-900'}`}>
+                        {natDisplay}
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-xl p-2 border border-slate-200">
+                      <div className="text-[10px] text-slate-500 font-bold">هاتف ولي الأمر</div>
+                      <div className={`font-mono font-black mt-0.5 truncate ${isUnknownFieldValue(std.guardianPhone) ? 'text-amber-700' : 'text-emerald-900'}`}>
+                        {phoneDisplay}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Footer Actions */}
+                  <div className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+                    <span className={`px-2 py-0.5 rounded-full font-black text-[10.5px] border ${
+                      (std.absencesCount || 0) === 0
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                        : 'bg-rose-100 text-rose-800 border-rose-300'
+                    }`}>
+                      الغيابات: {std.absencesCount || 0}
+                    </span>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onSelectTranscript(std)}
+                        className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-black text-[10.5px] flex items-center gap-1 cursor-pointer"
+                      >
+                        <Award className="w-3 h-3" />
+                        <span>{marksCount > 0 ? `${marksCount} مادة` : 'الدرجات'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectDetail(std)}
+                        title="تعديل ملف الطالب"
+                        className="p-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectPrint(std)}
+                        title="طباعة"
+                        className="p-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-600 text-emerald-900 hover:text-white cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                      </button>
+                      {onDeleteStudent && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteStudent(std.id, `${std.firstName} ${std.secondName}`)}
+                          title="حذف"
+                          className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="data-grid-shell bg-white rounded-2xl border-2 border-slate-400 shadow-xl overflow-hidden">
       <div id="students-roster-scroll-container" className="w-full">
@@ -38,6 +169,7 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                 <th className="py-2.5 px-1.5 border-r border-slate-700 w-20 text-center whitespace-nowrap">الصف</th>
                 <th className="py-2.5 px-1 border-r border-slate-700 w-12 text-center whitespace-nowrap">الشعبة</th>
                 <th className="py-2.5 px-2 border-r border-slate-700 text-right whitespace-nowrap text-white">اسم الطالب الرباعي</th>
+                <th className="py-2.5 px-1.5 border-r border-slate-700 text-right whitespace-nowrap text-emerald-200">اسم الأم</th>
                 <th className="py-2.5 px-1 border-r border-slate-700 text-center whitespace-nowrap w-20 bg-slate-800 text-amber-200">النتيجة</th>
                 <th className="py-2.5 px-1.5 border-r border-slate-700 text-center whitespace-nowrap w-20">الدرجات</th>
                 <th className="py-2.5 px-1 border-r border-slate-700 text-center whitespace-nowrap w-16 text-rose-300">الغيابات</th>
@@ -47,7 +179,7 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
             <tbody className="divide-y-2 divide-slate-300 text-xs font-bold">
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-500 font-bold">
+                  <td colSpan={11} className="py-12 text-center text-slate-500 font-bold">
                     لا يوجد طلاب مستمرون مطابقون لخيارات البحث أو الفلترة.
                   </td>
                 </tr>
@@ -64,20 +196,25 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                       <td className="py-1 px-0.5 border-r-2 border-slate-300 font-mono font-black text-center whitespace-nowrap bg-blue-50/40">
                         <input
                           type="text"
-                          value={std.recordNumber || ''}
-                          onChange={(e) => onUpdateStudent && onUpdateStudent({ ...std, recordNumber: e.target.value })}
-                          className="w-14 text-center py-0.5 px-0.5 rounded font-mono font-black text-xs text-blue-950 bg-white border border-blue-300 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          title="تعديل رقم القيد المباشر"
+                          value={isUnknownFieldValue(std.recordNumber) ? '' : std.recordNumber}
+                          onChange={(e) => onUpdateStudent && onUpdateStudent({ ...std, recordNumber: e.target.value.trim() || UNKNOWN_FIELD_LABEL })}
+                          placeholder="لا يوجد"
+                          className={`w-16 text-center py-0.5 px-0.5 rounded font-mono font-black text-xs bg-white border focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                            isUnknownFieldValue(std.recordNumber) ? 'border-amber-300 text-amber-700 placeholder:text-amber-600/80' : 'border-blue-300 text-blue-950'
+                          }`}
+                          title="تعديل رقم القيد المباشر (فارغ = لا يوجد)"
                         />
                       </td>
                       <td className="py-1 px-0.5 border-r-2 border-slate-300 font-mono text-center whitespace-nowrap bg-emerald-50/60 font-black">
                         <input
                           type="text"
-                          value={std.registerPageNumber || ''}
-                          onChange={(e) => onUpdateStudent && onUpdateStudent({ ...std, registerPageNumber: e.target.value })}
-                          placeholder="ص"
-                          className="w-10 text-center py-0.5 px-0.5 rounded font-mono font-black text-xs text-emerald-950 bg-white border border-emerald-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                          title="تعديل رقم الصفحة المباشر"
+                          value={isUnknownFieldValue(std.registerPageNumber) ? '' : std.registerPageNumber}
+                          onChange={(e) => onUpdateStudent && onUpdateStudent({ ...std, registerPageNumber: e.target.value.trim() || UNKNOWN_FIELD_LABEL })}
+                          placeholder="لا يوجد"
+                          className={`w-14 text-center py-0.5 px-0.5 rounded font-mono font-black text-xs bg-white border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                            isUnknownFieldValue(std.registerPageNumber) ? 'border-amber-300 text-amber-700 placeholder:text-amber-600/80' : 'border-emerald-300 text-emerald-950'
+                          }`}
+                          title="تعديل رقم الصفحة المباشر (فارغ = لا يوجد)"
                         />
                       </td>
                       <td className="py-2 px-1 border-r-2 border-slate-300 font-black text-center whitespace-nowrap text-slate-850">
@@ -91,7 +228,16 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                         className="py-2 px-2 border-r-2 border-slate-300 font-black text-slate-950 text-right whitespace-nowrap text-xs cursor-pointer hover:text-blue-700 hover:bg-blue-50 transition-all"
                         title="انقر لعرض ملف ومعلومات الطالب المفصلة"
                       >
-                        {[std.firstName, std.secondName, std.thirdName, std.fourthName].filter(Boolean).join(' ')}
+                        {[std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName].filter(Boolean).join(' ')}
+                      </td>
+                      <td
+                        onClick={() => onSelectDetail(std)}
+                        className={`py-2 px-2 border-r-2 border-slate-300 text-right whitespace-nowrap text-xs cursor-pointer hover:bg-purple-50 transition-all ${
+                          isUnknownFieldValue(std.motherName) ? 'text-amber-700 font-bold' : 'text-purple-950 font-black'
+                        }`}
+                        title="انقر لتعديل اسم الأم وبيانات الطالب"
+                      >
+                        {displayOrUnknown(std.motherName)}
                       </td>
                       <td className="py-2 px-1 border-r-2 border-slate-300 text-center whitespace-nowrap">
                         <span className={`px-2 py-0.5 rounded-full font-black text-[11px] shadow-xs ${
