@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { APP_EDITION_LABEL } from '../constants/version';
 import { 
   Key, 
   ShieldCheck, 
@@ -273,7 +274,7 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
         <div className="p-4 bg-slate-950 border-t border-slate-800 flex items-center justify-between text-xs text-slate-300 font-bold">
           <div className="flex items-center gap-2">
             <Laptop className="w-4 h-4 text-amber-400" />
-            <span className="text-white">The Principal Desktop v8.0.1 Super Edition</span>
+            <span className="text-white">The Principal Desktop {APP_EDITION_LABEL}</span>
           </div>
           {!forceLock && (
             <button 

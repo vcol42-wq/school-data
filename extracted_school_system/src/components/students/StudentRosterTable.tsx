@@ -1,5 +1,5 @@
 import React from 'react';
-import { Maximize2, Printer, RotateCcw, FileText, Award, Edit2, Phone, MapPin, Building2, BookOpen, Trash2, User } from 'lucide-react';
+import { Maximize2, Printer, RotateCcw, FileText, Award, Edit2, Phone, MapPin, Building2, BookOpen, Trash2, User, Smartphone } from 'lucide-react';
 import { Student } from '../../types';
 import { UNKNOWN_FIELD_LABEL, isUnknownFieldValue } from '../../utils/syncEngine';
 
@@ -7,6 +7,7 @@ interface StudentRosterTableProps {
   activeTab: 'active' | 'archive';
   viewMode?: 'table' | 'cards';
   filteredStudents: Student[];
+  recentPhoneChangesByStudent?: Record<string, { oldName?: string; type: string; timestamp: number }>;
   onSelectDetail: (student: Student) => void;
   onSelectPrint: (student: Student) => void;
   onRestore: (studentId: string) => void;
@@ -20,6 +21,7 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
   activeTab,
   viewMode = 'table',
   filteredStudents,
+  recentPhoneChangesByStudent,
   onSelectDetail,
   onSelectPrint,
   onRestore,
@@ -46,11 +48,14 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
               const natDisplay = displayOrUnknown(std.nationalCardNumber);
               const phoneDisplay = displayOrUnknown(std.guardianPhone);
               const marksCount = std.marksHistory ? std.marksHistory.length : 0;
+              const phoneChange = recentPhoneChangesByStudent?.[std.id] || (std.recordNumber ? recentPhoneChangesByStudent?.[std.recordNumber] : undefined);
 
               return (
                 <div
                   key={std.id}
-                  className="bg-white rounded-2xl border-2 border-slate-300 hover:border-emerald-500 shadow-md hover:shadow-lg transition-all overflow-hidden flex flex-col justify-between"
+                  className={`bg-white rounded-2xl border-2 shadow-md hover:shadow-lg transition-all overflow-hidden flex flex-col justify-between ${
+                    phoneChange ? 'border-emerald-500 ring-2 ring-emerald-200' : 'border-slate-300 hover:border-emerald-500'
+                  }`}
                 >
                   {/* Top Bar */}
                   <div className="bg-gradient-to-l from-emerald-700 to-emerald-800 text-white px-3.5 py-2.5 flex items-center justify-between gap-2">
@@ -62,14 +67,25 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                         type="button"
                         onClick={() => onSelectDetail(std)}
                         className="font-black text-xs text-right truncate hover:text-amber-300 cursor-pointer"
-                        title="عرض وتعديل ملف الطالب"
+                        title={phoneChange?.oldName ? `عُدّل من الهاتف — الاسم السابق: ${phoneChange.oldName}` : 'عرض وتعديل ملف الطالب'}
                       >
                         {fullName}
                       </button>
                     </div>
-                    <span className="px-2 py-0.5 rounded-lg bg-white/15 border border-white/25 text-[10px] font-black shrink-0">
-                      {std.currentGrade} ({std.section})
-                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {phoneChange && (
+                        <span
+                          className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9.5px] font-black flex items-center gap-0.5"
+                          title={phoneChange.oldName ? `الاسم السابق: ${phoneChange.oldName}` : 'جديد من هاتف المدير'}
+                        >
+                          <Smartphone className="w-3 h-3" />
+                          <span>{phoneChange.type === 'added' ? 'جديد' : 'مُعدّل'}</span>
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 rounded-lg bg-white/15 border border-white/25 text-[10px] font-black">
+                        {std.currentGrade} ({std.section})
+                      </span>
+                    </div>
                   </div>
 
                   {/* Real Fields Grid */}
@@ -187,9 +203,10 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                 filteredStudents.map((std, idx) => {
                   const marksCount = std.marksHistory ? std.marksHistory.length : 0;
                   const currentRes = std.currentResult || (std.marksHistory && std.marksHistory.length > 0 ? (std.marksHistory.every(m => (m.finalGrade || 0) >= 50) ? 'ناجح' : 'مكمل') : 'مستمر');
+                  const phoneChange = recentPhoneChangesByStudent?.[std.id] || (std.recordNumber ? recentPhoneChangesByStudent?.[std.recordNumber] : undefined);
 
                   return (
-                    <tr key={std.id} className="hover:bg-amber-50/70 transition-colors border-b border-slate-300">
+                    <tr key={std.id} className={`transition-colors border-b border-slate-300 ${phoneChange ? 'bg-emerald-50/75 hover:bg-emerald-100/80' : 'hover:bg-amber-50/70'}`}>
                       <td className="py-2 px-1 font-mono font-black text-slate-950 border-r-2 border-slate-300 text-center whitespace-nowrap bg-slate-100">
                         {idx + 1}
                       </td>
@@ -226,9 +243,20 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                       <td
                         onClick={() => onSelectDetail(std)}
                         className="py-2 px-2 border-r-2 border-slate-300 font-black text-slate-950 text-right whitespace-nowrap text-xs cursor-pointer hover:text-blue-700 hover:bg-blue-50 transition-all"
-                        title="انقر لعرض ملف ومعلومات الطالب المفصلة"
+                        title={phoneChange?.oldName ? `عُدّل من الهاتف — الاسم السابق: ${phoneChange.oldName}` : 'انقر لعرض ملف ومعلومات الطالب المفصلة'}
                       >
-                        {[std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName].filter(Boolean).join(' ')}
+                        <div className="flex items-center gap-1.5 justify-start">
+                          <span>{[std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName].filter(Boolean).join(' ')}</span>
+                          {phoneChange && (
+                            <span
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9.5px] font-black shadow-2xs"
+                              title={phoneChange.oldName ? `الاسم السابق: ${phoneChange.oldName}` : 'تمت إضافته من هاتف المدير'}
+                            >
+                              <Smartphone className="w-2.5 h-2.5" />
+                              <span>{phoneChange.type === 'added' ? 'جديد من الهاتف' : 'عُدّل من الهاتف'}</span>
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td
                         onClick={() => onSelectDetail(std)}

@@ -1,6 +1,16 @@
 package com.school.system.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import com.school.system.utils.EmbeddedImageHelper
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -489,8 +499,37 @@ fun CreateAssignmentDialog(
             }
         },
         text = {
+            val context = LocalContext.current
+            var hwImageDataUrl by remember { mutableStateOf<String?>(null) }
+            var hwImageKb by remember { mutableStateOf(0) }
+            val hwImageBitmap = remember(hwImageDataUrl) {
+                val b64 = hwImageDataUrl?.substringAfter("base64,", "")
+                EmbeddedImageHelper.decodeBase64ToImageBitmap(b64)
+            }
+            val hwImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) {
+                    val res = EmbeddedImageHelper.compressUriToDataUrl(context, uri)
+                    if (res != null) {
+                        hwImageDataUrl = res.first
+                        hwImageKb = res.second
+                        description = EmbeddedImageHelper.packTextWithImage(
+                            EmbeddedImageHelper.splitTextAndImageBase64(description).first,
+                            res.first
+                        )
+                    } else {
+                        Toast.makeText(context, "تعذر تجهيز الصورة المختارة", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            val visibleDescText = remember(description) {
+                EmbeddedImageHelper.splitTextAndImageBase64(description).first
+            }
+
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -543,15 +582,64 @@ fun CreateAssignmentDialog(
                 )
 
                 OutlinedTextField(
-                    value = description,
-                    onValueChange = { 
-                        description = it
-                        saveDraft(title, it, dueDate)
+                    value = visibleDescText,
+                    onValueChange = { newText ->
+                        val packed = EmbeddedImageHelper.packTextWithImage(newText, hwImageDataUrl)
+                        description = packed
+                        saveDraft(title, newText, dueDate)
                     },
                     label = { Text("تفاصيل وملاحظات إضافية") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2
                 )
+
+                // إرفاق صورة للتحضير / السبورة / الواجب
+                OutlinedButton(
+                    onClick = { hwImagePicker.launch("image/*") },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFF059669)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Image, contentDescription = null, tint = Color(0xFF047857), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (hwImageDataUrl != null) "تغيير صورة التحضير (${hwImageKb} KB) 📷" else "إرفاق صورة للتحضير أو الواجب 📷",
+                        color = Color(0xFF047857),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+
+                if (hwImageBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, Color(0xFF10B981), RoundedCornerShape(10.dp))
+                            .background(Color.White)
+                    ) {
+                        Image(
+                            bitmap = hwImageBitmap,
+                            contentDescription = "معاينة صورة التحضير",
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp)
+                        )
+                        Surface(
+                            color = Color(0xDDDC2626),
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .clickable {
+                                    hwImageDataUrl = null
+                                    hwImageKb = 0
+                                    description = visibleDescText
+                                }
+                        ) {
+                            Text("✕", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                        }
+                    }
+                }
 
                 OutlinedTextField(
                     value = dueDate,

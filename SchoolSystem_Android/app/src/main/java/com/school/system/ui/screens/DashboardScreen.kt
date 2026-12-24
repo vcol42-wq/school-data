@@ -3,6 +3,10 @@ package com.school.system.ui.screens
 import android.content.Context
 import android.content.res.Configuration
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.layout.ContentScale
+import com.school.system.utils.EmbeddedImageHelper
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -2798,10 +2802,28 @@ fun SupervisorDirectivesDialog(
     onSendDirective: (title: String, content: String, targetRole: String) -> Unit,
     onDeleteDirective: (directiveId: String) -> Unit
 ) {
+    val context = LocalContext.current
     var title by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
-    var targetRole by remember { mutableStateOf("teacher") }
+    var targetRole by remember { mutableStateOf("all") }
     var isSending by remember { mutableStateOf(false) }
+    var attachedImageDataUrl by remember { mutableStateOf<String?>(null) }
+    var attachedImageKb by remember { mutableStateOf(0) }
+    val attachedBitmap = remember(attachedImageDataUrl) {
+        val base64 = attachedImageDataUrl?.substringAfter("base64,", "")
+        EmbeddedImageHelper.decodeBase64ToImageBitmap(base64)
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val res = EmbeddedImageHelper.compressUriToDataUrl(context, uri)
+            if (res != null) {
+                attachedImageDataUrl = res.first
+                attachedImageKb = res.second
+            } else {
+                Toast.makeText(context, "تعذر تجهيز الصورة المختارة", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2870,35 +2892,71 @@ fun SupervisorDirectivesDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("الفئة المستهدفة:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF78350F))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Surface(
-                                    color = if (targetRole == "teacher") Color(0xFFD97706) else Color(0xFFFEF3C7),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
-                                    modifier = Modifier.clickable { targetRole = "teacher" }
-                                ) {
-                                    Text(
-                                        text = "الأساتذة",
-                                        color = if (targetRole == "teacher") Color.White else Color(0xFF92400E),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
+                            Text("الفئة:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF78350F))
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                listOf(
+                                    "students" to "الطلاب 🎓",
+                                    "teacher" to "الأساتذة",
+                                    "all" to "الجميع"
+                                ).forEach { (roleKey, label) ->
+                                    Surface(
+                                        color = if (targetRole == roleKey) Color(0xFFD97706) else Color(0xFFFEF3C7),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
+                                        modifier = Modifier.clickable { targetRole = roleKey }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (targetRole == roleKey) Color.White else Color(0xFF92400E),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                        )
+                                    }
                                 }
+                            }
+                        }
+
+                        // إرفاق صورة (جدول / تحضير)
+                        OutlinedButton(
+                            onClick = { imagePicker.launch("image/*") },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0xFF059669)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Image, contentDescription = null, tint = Color(0xFF047857), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (attachedImageDataUrl != null) "تغيير الصورة المرفقة (${attachedImageKb} KB) 📷" else "إرفاق صورة جدول أو تحضير 📷",
+                                color = Color(0xFF047857),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        if (attachedBitmap != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, Color(0xFF10B981), RoundedCornerShape(10.dp))
+                                    .background(Color.White)
+                            ) {
+                                Image(
+                                    bitmap = attachedBitmap,
+                                    contentDescription = "معاينة الصورة المرفقة",
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp)
+                                )
                                 Surface(
-                                    color = if (targetRole == "all") Color(0xFFD97706) else Color(0xFFFEF3C7),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
-                                    modifier = Modifier.clickable { targetRole = "all" }
+                                    color = Color(0xDDDC2626),
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .clickable { attachedImageDataUrl = null; attachedImageKb = 0 }
                                 ) {
-                                    Text(
-                                        text = "الجميع",
-                                        color = if (targetRole == "all") Color.White else Color(0xFF92400E),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
+                                    Text("✕", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
                                 }
                             }
                         }
@@ -2906,12 +2964,15 @@ fun SupervisorDirectivesDialog(
                         Button(
                             onClick = {
                                 isSending = true
-                                onSendDirective(title, content, targetRole)
+                                val packedContent = EmbeddedImageHelper.packTextWithImage(content, attachedImageDataUrl)
+                                onSendDirective(title, packedContent, targetRole)
                                 title = ""
                                 content = ""
+                                attachedImageDataUrl = null
+                                attachedImageKb = 0
                                 isSending = false
                             },
-                            enabled = !isSending && title.isNotBlank() && content.isNotBlank(),
+                            enabled = !isSending && title.isNotBlank() && (content.isNotBlank() || attachedImageDataUrl != null),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()

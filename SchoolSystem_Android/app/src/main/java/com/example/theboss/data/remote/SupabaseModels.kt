@@ -83,7 +83,34 @@ data class DirectiveDto(
     @SerializedName("target_role") val targetRole: String = "all",
     @SerializedName("is_active") val isActive: Boolean = true,
     @SerializedName("created_at") val createdAt: String? = null
-)
+) {
+    fun hasEmbeddedImage(): Boolean {
+        return content.contains("[IMG_DATA]") && content.contains("[/IMG_DATA]")
+    }
+
+    fun extractImageBase64(): String? {
+        val startTag = "[IMG_DATA]"
+        val endTag = "[/IMG_DATA]"
+        val start = content.indexOf(startTag)
+        val end = content.indexOf(endTag)
+        if (start == -1 || end <= start) return null
+        val raw = content.substring(start + startTag.length, end).trim()
+        if (raw.isBlank()) return null
+        val commaIdx = raw.indexOf("base64,")
+        return if (commaIdx != -1) raw.substring(commaIdx + 7).trim() else raw
+    }
+
+    fun cleanTextForDisplay(): String {
+        val startTag = "[IMG_DATA]"
+        val endTag = "[/IMG_DATA]"
+        val start = content.indexOf(startTag)
+        val end = content.indexOf(endTag)
+        if (start == -1 || end <= start) return content.trim()
+        val before = content.substring(0, start).trim()
+        val after = content.substring(end + endTag.length).trim()
+        return listOf(before, after).filter { it.isNotBlank() }.joinToString("\n").trim()
+    }
+}
 
 data class DailyAssignmentDto(
     @SerializedName("id") val id: String? = null,

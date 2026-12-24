@@ -3,19 +3,19 @@
 
 @layer base {
   :root {
-    --theme-bg: #fff8ed;
-    --theme-card: #fffdf8;
-    --theme-card-border: #eadbc6;
-    --theme-text-main: #3d2b22;
-    --theme-text-muted: #806b5f;
-    --theme-primary: #b45309;
-    --theme-primary-hover: #92400e;
+    --theme-bg: #f4f8ff;
+    --theme-card: #ffffff;
+    --theme-card-border: #dbeafe;
+    --theme-text-main: #0f172a;
+    --theme-text-muted: #475569;
+    --theme-primary: #2563eb;
+    --theme-primary-hover: #1d4ed8;
     --theme-primary-text: #ffffff;
-    --theme-accent: #eab308;
-    --theme-accent-light: #fef3c7;
-    --theme-header-bg: #7c2d12;
-    --theme-header-text: #fffaf0;
-    --theme-glow: rgba(180, 83, 9, .18);
+    --theme-accent: #f59e0b;
+    --theme-accent-light: #eff6ff;
+    --theme-header-bg: #1e3a8a;
+    --theme-header-text: #ffffff;
+    --theme-glow: rgba(37, 99, 235, .14);
     --font-family: 'Tajawal', sans-serif;
   }
 
@@ -29,10 +29,10 @@
 
   /* Theme worlds: each one changes the material, contrast and ambient light. */
   .theme-cream, .theme-cream body {
-    --theme-bg: #fff8ed; --theme-card: rgba(255,253,248,.9); --theme-card-border: #eadbc6;
-    --theme-text-main: #3d2b22; --theme-text-muted: #806b5f; --theme-primary: #b45309;
-    --theme-primary-hover: #92400e; --theme-accent: #eab308; --theme-accent-light: #fef3c7;
-    --theme-header-bg: #7c2d12; --theme-header-text: #fffaf0; --theme-glow: rgba(180,83,9,.18);
+    --theme-bg: #f4f8ff; --theme-card: rgba(255,255,255,.96); --theme-card-border: #dbeafe;
+    --theme-text-main: #0f172a; --theme-text-muted: #475569; --theme-primary: #2563eb;
+    --theme-primary-hover: #1d4ed8; --theme-accent: #f59e0b; --theme-accent-light: #eff6ff;
+    --theme-header-bg: #1e3a8a; --theme-header-text: #ffffff; --theme-glow: rgba(56,189,248,.18);
   }
   .theme-burgundy, .theme-burgundy body {
     --theme-bg: #210d19; --theme-card: rgba(57,18,37,.88); --theme-card-border: #76304d;

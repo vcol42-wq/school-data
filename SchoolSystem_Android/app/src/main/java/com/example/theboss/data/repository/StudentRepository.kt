@@ -844,10 +844,12 @@ class StudentRepository @Inject constructor(
                 val seen = prefs.getStringSet("seen_directive_ids", emptySet()).orEmpty().toMutableSet()
 
                 directives.filter { it.id !in seen }.forEach { directive ->
+                    val cleanMsg = directive.cleanTextForDisplay().ifBlank { "مرفق صورة رسمية (جدول / تحضير)" }
+                    val notifMsg = if (directive.hasEmbeddedImage()) "$cleanMsg 📷" else cleanMsg
                     com.example.theboss.utils.NotificationHelper.showBroadcastNotification(
                         context = context,
                         title = directive.title,
-                        message = directive.content,
+                        message = notifMsg,
                         priority = "للطلبة"
                     )
                     seen += directive.id

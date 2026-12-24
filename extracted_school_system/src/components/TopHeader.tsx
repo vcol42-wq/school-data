@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { APP_EDITION_LABEL } from '../constants/version';
 import { AppConfig, ActiveView, DayScheduleMap } from '../types';
 import { bellAudio } from '../utils/audio';
 import { computeActiveTimelineState } from '../utils/timingHelper';
@@ -609,7 +610,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <div className="p-4 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-indigo-500" />
-                <span className="font-bold text-slate-700">إصدار المنظومة v8.0.1 Super Edition</span>
+                <span className="font-bold text-slate-700">إصدار المنظومة {APP_EDITION_LABEL}</span>
               </div>
               <span className="text-indigo-600 font-bold font-mono text-[10px] bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200">The Principal</span>
             </div>

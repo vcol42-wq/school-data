@@ -27,10 +27,13 @@ import {
   Megaphone,
   Send,
   Clock,
-  QrCode
+  QrCode,
+  ImagePlus,
+  X
 } from 'lucide-react';
 import { DirectivesModal } from './DirectivesModal';
-import { sendDirective } from '../utils/syncService';
+import { sendDirective, compressImageForDirective } from '../utils/syncService';
+import { APP_EDITION_LABEL } from '../constants/version';
 
 interface MainLauncherProps {
   setActiveView: (view: ActiveView) => void;
@@ -62,25 +65,50 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
   const [quickDirectiveTitle, setQuickDirectiveTitle] = useState('');
   const [quickDirectiveContent, setQuickDirectiveContent] = useState('');
   const [quickDirectiveRole, setQuickDirectiveRole] = useState<'all' | 'teachers' | 'students'>('all');
+  const [quickDirectiveImage, setQuickDirectiveImage] = useState<{ dataUrl: string; sizeKb: number; name?: string } | null>(null);
+  const [isQuickCompressing, setIsQuickCompressing] = useState(false);
+  const quickImageInputRef = React.useRef<HTMLInputElement>(null);
   const [isQuickSending, setIsQuickSending] = useState(false);
   const [quickDirectiveFeedback, setQuickDirectiveFeedback] = useState<{ success: boolean; text: string } | null>(null);
 
   const activeSchoolId = config?.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
 
+  const handleQuickImageSelect = async (file?: File | Blob | null, labelName?: string) => {
+    if (!file) return;
+    setIsQuickCompressing(true);
+    setQuickDirectiveFeedback(null);
+    try {
+      const compressed = await compressImageForDirective(file);
+      setQuickDirectiveImage({ ...compressed, name: labelName || (file instanceof File ? file.name : 'صورة ملصوقة') });
+    } catch (err: any) {
+      setQuickDirectiveFeedback({ success: false, text: err?.message || 'تعذر تجهيز الصورة' });
+    } finally {
+      setIsQuickCompressing(false);
+      if (quickImageInputRef.current) quickImageInputRef.current.value = '';
+    }
+  };
+
   const handleQuickSendDirective = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!quickDirectiveTitle.trim() || !quickDirectiveContent.trim()) {
-      setQuickDirectiveFeedback({ success: false, text: 'يرجى كتابة موضوع ونص التوجيه' });
+    if (!quickDirectiveTitle.trim() || (!quickDirectiveContent.trim() && !quickDirectiveImage)) {
+      setQuickDirectiveFeedback({ success: false, text: 'يرجى كتابة موضوع التوجيه مع النص أو إرفاق صورة' });
       return;
     }
     setIsQuickSending(true);
     setQuickDirectiveFeedback(null);
-    const res = await sendDirective(activeSchoolId, quickDirectiveTitle, quickDirectiveContent, quickDirectiveRole);
+    const res = await sendDirective(
+      activeSchoolId,
+      quickDirectiveTitle,
+      quickDirectiveContent,
+      quickDirectiveRole,
+      quickDirectiveImage?.dataUrl || null
+    );
     setIsQuickSending(false);
     if (res.success) {
       setQuickDirectiveFeedback({ success: true, text: res.message });
       setQuickDirectiveTitle('');
       setQuickDirectiveContent('');
+      setQuickDirectiveImage(null);
       setTimeout(() => setQuickDirectiveFeedback(null), 4000);
     } else {
       setQuickDirectiveFeedback({ success: false, text: res.message });
@@ -265,38 +293,41 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
   return (
     <div className="max-w-6xl mx-auto px-4 py-6 md:py-8">
       
-      {/* Light Announcement Banner Container with Indigo Border */}
+      {/* Radiant Daylight Announcement Banner */}
       <div 
-        className="relative overflow-hidden mb-8 rounded-2xl bg-white text-slate-900 p-5 border-3 border-indigo-600 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl"
+        className="relative overflow-hidden mb-6 rounded-3xl bg-gradient-to-l from-blue-600 via-indigo-600 to-sky-600 text-white p-5 md:p-6 border border-white/25 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl shadow-blue-900/15"
       >
+        <div className="pointer-events-none absolute -top-16 -left-16 w-56 h-56 rounded-full bg-white/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-16 right-1/3 w-48 h-48 rounded-full bg-amber-300/20 blur-3xl" />
+
         <div className="flex items-center gap-3.5 relative z-10">
-          <div className="p-3 rounded-2xl bg-indigo-600 text-white shadow-lg border border-indigo-500 shrink-0">
-            <LayoutGrid className="w-6 h-6 text-white animate-pulse" />
+          <div className="p-3 rounded-2xl bg-white/15 backdrop-blur-md text-white shadow-lg border border-white/25 shrink-0">
+            <LayoutGrid className="w-6 h-6 text-amber-300" />
           </div>
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-black border border-indigo-200 mb-1">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>منظومة The Principal الموحدة v8.0.1 Super Edition</span>
+            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/15 backdrop-blur-xs text-amber-200 text-[11px] font-black border border-white/25 mb-1">
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <span>منظومة The Principal الموحدة {APP_EDITION_LABEL}</span>
             </div>
-            <h2 className="text-xl md:text-2xl font-black text-slate-900 tracking-wide">
+            <h2 className="text-xl md:text-2xl font-black text-white tracking-wide drop-shadow-xs">
               لوحة التحكم والإدارة المدرسية الشاملة
             </h2>
-            <p className="text-xs text-slate-500 font-bold mt-0.5">
+            <p className="text-xs text-blue-100 font-bold mt-0.5">
               منصة القيادة المركزية وإدارة السجلات وتوزيع المناهج والمزامنة السحابية اللحظية
             </p>
           </div>
         </div>
 
         {/* Middle Compact Ribbon: Voice Assistant, Pairing Code, Counts */}
-        <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-1.5 rounded-xl border border-slate-200 relative z-10 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 bg-white/15 backdrop-blur-md p-2 rounded-2xl border border-white/25 relative z-10 shrink-0">
           {/* Voice Assistant Button */}
           {onOpenVoiceModal && (
             <button
               onClick={onOpenVoiceModal}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-black text-xs hover:bg-indigo-700 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-indigo-700 font-black text-xs hover:bg-blue-50 transition-all shadow-sm cursor-pointer whitespace-nowrap"
               title="تفعيل الأوامر الصوتية باللغة العربية"
             >
-              <Mic className="w-3.5 h-3.5 text-white animate-pulse" />
+              <Mic className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
               <span>المساعد الصوتي AI</span>
             </button>
           )}
@@ -306,20 +337,20 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
             type="button"
             onClick={() => setActiveView('sync_center')}
             title="عرض باركود وأكواد الربط الثلاثية (المدرس • الطالب • المدير)"
-            className="flex items-center gap-1.5 bg-gradient-to-r from-amber-400 to-amber-300 text-slate-950 px-3 py-1.5 rounded-lg border border-amber-500 shadow-xs cursor-pointer hover:scale-102 transition-all font-black text-xs"
+            className="flex items-center gap-1.5 bg-gradient-to-r from-amber-300 to-yellow-300 text-slate-950 px-3 py-1.5 rounded-xl border border-amber-200 shadow-sm cursor-pointer hover:brightness-105 transition-all font-black text-xs"
           >
             <QrCode className="w-4 h-4 text-indigo-950" />
-            <span className="text-[11px] font-black text-slate-900">باركود الربط (3 أدوار):</span>
+            <span className="text-[11px] font-black text-slate-900">باركود الربط:</span>
             <span className="font-mono bg-indigo-950 text-amber-300 px-1.5 py-0.5 rounded text-[11px]">
               {config?.pairingCode || '112233'}
             </span>
           </button>
 
           {/* Quick Counts Pill */}
-          <div className="flex items-center gap-2 text-xs font-black bg-white px-2.5 py-1 rounded-lg text-slate-700 border border-slate-200">
-            <span className="text-indigo-600 font-mono">{studentsCount} طالب</span>
+          <div className="flex items-center gap-2 text-xs font-black bg-white/95 px-2.5 py-1.5 rounded-xl text-slate-800 shadow-2xs">
+            <span className="text-blue-700 font-mono">{studentsCount} طالب</span>
             <span className="text-slate-300">|</span>
-            <span className="text-indigo-600 font-mono">{staffCount} كادر</span>
+            <span className="text-emerald-700 font-mono">{staffCount} كادر</span>
           </div>
         </div>
       </div>
@@ -373,16 +404,33 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
         </div>
 
         {/* Quick broadcast form */}
-        <form onSubmit={handleQuickSendDirective} className="space-y-3">
+        <form
+          onSubmit={handleQuickSendDirective}
+          onPaste={(e) => {
+            const items = e.clipboardData?.items;
+            if (!items) return;
+            for (let i = 0; i < items.length; i++) {
+              if (items[i].type.startsWith('image/')) {
+                const blob = items[i].getAsFile();
+                if (blob) {
+                  e.preventDefault();
+                  handleQuickImageSelect(blob, 'لقطة شاشة ملصوقة');
+                  break;
+                }
+              }
+            }
+          }}
+          className="space-y-3"
+        >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
             
             {/* Title */}
-            <div className="md:col-span-4">
+            <div className="md:col-span-3">
               <input
                 type="text"
                 value={quickDirectiveTitle}
                 onChange={e => setQuickDirectiveTitle(e.target.value)}
-                placeholder="موضوع التوجيه (مثال: اجتماع طارئ / عطلة رسمية)..."
+                placeholder="موضوع التبليغ (مثال: جدول الامتحانات / تحضير)..."
                 className="w-full px-3.5 py-2 rounded-xl bg-white border border-amber-300/80 text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500 shadow-inner"
               />
             </div>
@@ -392,7 +440,7 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickDirectiveRole('all')}
-                className={`flex-1 py-1 text-center rounded-lg transition-all text-[11px] font-black ${
+                className={`flex-1 py-1 text-center rounded-lg transition-all text-[11px] font-black cursor-pointer ${
                   quickDirectiveRole === 'all' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -401,7 +449,7 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickDirectiveRole('teachers')}
-                className={`flex-1 py-1 text-center rounded-lg transition-all text-[11px] font-black ${
+                className={`flex-1 py-1 text-center rounded-lg transition-all text-[11px] font-black cursor-pointer ${
                   quickDirectiveRole === 'teachers' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -410,7 +458,7 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickDirectiveRole('students')}
-                className={`flex-1 py-1 text-center rounded-lg transition-all text-[11px] font-black ${
+                className={`flex-1 py-1 text-center rounded-lg transition-all text-[11px] font-black cursor-pointer ${
                   quickDirectiveRole === 'students' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -418,19 +466,40 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
               </button>
             </div>
 
-            {/* Content & Submit */}
-            <div className="md:col-span-5 flex items-center gap-2">
+            {/* Content, Image Attach & Submit */}
+            <div className="md:col-span-6 flex items-center gap-2">
               <input
                 type="text"
                 value={quickDirectiveContent}
                 onChange={e => setQuickDirectiveContent(e.target.value)}
-                placeholder="نص التوجيه أو التعليمات..."
+                placeholder="نص التوجيه أو لصق صورة بـ Ctrl+V..."
                 className="flex-1 px-3.5 py-2 rounded-xl bg-white border border-amber-300/80 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500 shadow-inner"
               />
+              <input
+                ref={quickImageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={e => handleQuickImageSelect(e.target.files?.[0])}
+              />
+              <button
+                type="button"
+                disabled={isQuickCompressing}
+                onClick={() => quickImageInputRef.current?.click()}
+                title="إرفاق صورة جدول أو تحضير لإرسالها إلى نافذة الطلاب"
+                className={`px-3 py-2 rounded-xl font-black text-xs shadow-xs transition-all flex items-center gap-1 shrink-0 cursor-pointer border ${
+                  quickDirectiveImage
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
+                    : 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-800'
+                }`}
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span>{isQuickCompressing ? '...' : quickDirectiveImage ? 'صورة ✓' : 'صورة 📷'}</span>
+              </button>
               <button
                 type="submit"
                 disabled={isQuickSending}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white font-black text-xs shadow-md transition-all flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer"
               >
                 {isQuickSending ? (
                   <Sparkles className="w-3.5 h-3.5 animate-spin" />
@@ -442,6 +511,30 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
             </div>
 
           </div>
+
+          {quickDirectiveImage && (
+            <div className="flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={quickDirectiveImage.dataUrl}
+                  alt="معاينة الصورة"
+                  className="w-12 h-10 object-cover rounded-lg border border-emerald-400 bg-white shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-emerald-950 truncate">{quickDirectiveImage.name || 'صورة مرفقة جاهزة للإرسال'}</div>
+                  <div className="text-[10.5px] font-bold text-emerald-700">مضغوطة تلقائياً ({quickDirectiveImage.sizeKb} KB) • ستصل فوراً لهواتف الفئة المحددة</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickDirectiveImage(null)}
+                className="p-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 cursor-pointer shrink-0"
+                title="إزالة الصورة"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
           {quickDirectiveFeedback && (
             <div className={`p-2.5 rounded-xl text-xs font-bold flex items-center gap-2 animate-in fade-in ${
@@ -456,22 +549,24 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
 
       {/* Desktop App Icons Container */}
       <div 
-        className="theme-launcher-panel relative overflow-hidden bg-white border-4 theme-accent-border rounded-3xl p-6 md:p-8 shadow-xl transition-colors duration-300"
+        className="theme-launcher-panel relative overflow-hidden bg-white/95 backdrop-blur-md border border-blue-200/80 rounded-3xl p-6 md:p-8 shadow-xl shadow-blue-900/5 transition-colors duration-300"
       >
-        <div className="flex items-center justify-between mb-6 pb-3 border-b-2 border-slate-100">
-          <div className="flex items-center gap-2">
-            <LayoutGrid className="w-5 h-5 text-indigo-600" />
+        <div className="flex items-center justify-between mb-6 pb-3.5 border-b border-blue-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+              <LayoutGrid className="w-4 h-4" />
+            </div>
             <h2 className="text-base md:text-lg font-black text-slate-900">
               أقسام النظام الأساسية
             </h2>
           </div>
-          <span className="text-xs font-black text-indigo-600 bg-indigo-50 border border-indigo-100 px-3 py-1 rounded-xl shadow-xs">
-            اضغط على أي قسم للفتح الفوري 🚀
+          <span className="text-xs font-black text-blue-700 bg-blue-50 border border-blue-200/70 px-3 py-1 rounded-xl shadow-2xs">
+            اضغط على أي قسم للفتح الفوري ✨
           </span>
         </div>
 
         {/* Desktop Launcher Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6 md:gap-8 justify-items-center">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5 md:gap-6 justify-items-center">
           {launcherItems.map((item) => {
             const IconComponent = item.icon;
             
@@ -485,7 +580,7 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
                     setActiveView(item.id as ActiveView);
                   }
                 }}
-                className="group flex flex-col items-center text-center cursor-pointer transition-all duration-200 transform hover:-translate-y-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 rounded-2xl p-2 w-full max-w-[130px]"
+                className="group flex flex-col items-center text-center cursor-pointer transition-all duration-200 transform hover:-translate-y-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500/40 rounded-2xl p-3 w-full max-w-[150px] bg-white/75 hover:bg-white border border-transparent hover:border-blue-200/80 hover:shadow-lg hover:shadow-blue-900/10"
               >
                 {/* Icon Box */}
                 <div 

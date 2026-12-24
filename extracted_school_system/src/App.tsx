@@ -763,9 +763,22 @@ export default function App() {
 
       {/* Subtle Non-Blocking Toast for Silent Android Principal Auto-Merge */}
       {principalMergeNotice && (
-        <div className="fixed bottom-6 left-6 z-50 max-w-md bg-emerald-950/95 text-emerald-50 border border-emerald-400/50 px-4 py-3 rounded-2xl shadow-2xl text-xs font-bold flex items-center gap-3 dir-rtl backdrop-blur-md">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-          <span className="leading-relaxed">{principalMergeNotice}</span>
+        <div className="fixed bottom-6 left-6 z-50 max-w-lg bg-emerald-950/95 text-emerald-50 border-2 border-emerald-400/60 px-4 py-3 rounded-2xl shadow-2xl text-xs font-bold flex items-center justify-between gap-3 dir-rtl backdrop-blur-md">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <span className="leading-relaxed">{principalMergeNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('students');
+              setPrincipalMergeNotice(null);
+              setTimeout(() => window.dispatchEvent(new Event('open_phone_change_log')), 150);
+            }}
+            className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] shrink-0 cursor-pointer"
+          >
+            عرض التغييرات
+          </button>
         </div>
       )}
 

@@ -2394,6 +2394,8 @@ fun StudentTimetableScreen(
                         HorizontalDivider(color = Color(0xFFE2E8F0))
 
                         val allTasks = assignments
+                        var zoomedTaskBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+                        var zoomedTaskTitle by remember { mutableStateOf("") }
 
                         if (allTasks.isNotEmpty()) {
                             LazyColumn(
@@ -2401,6 +2403,12 @@ fun StudentTimetableScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(allTasks) { assign ->
+                                    val (cleanDesc, taskImgB64) = remember(assign.id, assign.description) {
+                                        com.school.system.utils.EmbeddedImageHelper.splitTextAndImageBase64(assign.description)
+                                    }
+                                    val taskBitmap = remember(assign.id, taskImgB64) {
+                                        com.school.system.utils.EmbeddedImageHelper.decodeBase64ToImageBitmap(taskImgB64)
+                                    }
                                     Card(
                                         shape = RoundedCornerShape(16.dp),
                                         colors = CardDefaults.cardColors(
@@ -2412,23 +2420,59 @@ fun StudentTimetableScreen(
                                         ),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp).fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(assign.subjectName, fontWeight = FontWeight.Black, fontSize = 14.sp, color = if (assign.isCompleted) Color(0xFF166534) else Color(0xFFB45309))
-                                                Text(assign.title, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF0F172A))
-                                                if (assign.description.isNotBlank()) {
-                                                    Text(assign.description, fontSize = 12.sp, color = Color(0xFF475569))
+                                        Column(modifier = Modifier.padding(14.dp).fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(assign.subjectName, fontWeight = FontWeight.Black, fontSize = 14.sp, color = if (assign.isCompleted) Color(0xFF166534) else Color(0xFFB45309))
+                                                    Text(assign.title, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF0F172A))
+                                                    if (cleanDesc.isNotBlank()) {
+                                                        Text(cleanDesc, fontSize = 12.sp, color = Color(0xFF475569))
+                                                    }
                                                 }
+
+                                                Checkbox(
+                                                    checked = assign.isCompleted,
+                                                    onCheckedChange = { viewModel.toggleAssignment(assign) }
+                                                )
                                             }
 
-                                            Checkbox(
-                                                checked = assign.isCompleted,
-                                                onCheckedChange = { viewModel.toggleAssignment(assign) }
-                                            )
+                                            if (taskBitmap != null) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = 8.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .border(1.dp, Color(0xFF0284C7).copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                                        .clickable {
+                                                            zoomedTaskBitmap = taskBitmap
+                                                            zoomedTaskTitle = assign.title
+                                                        }
+                                                ) {
+                                                    androidx.compose.foundation.Image(
+                                                        bitmap = taskBitmap,
+                                                        contentDescription = assign.title,
+                                                        contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+                                                        modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp)
+                                                    )
+                                                    Surface(
+                                                        color = Color(0xCC0F172A),
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "🔍 اضغط لتكبير الصورة",
+                                                            color = Color(0xFF38BDF8),
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Black,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -2439,6 +2483,43 @@ fun StudentTimetableScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text("لا توجد مهام دراسية مسجلة حالياً.", fontSize = 13.sp, color = Color.Gray)
+                            }
+                        }
+
+                        if (zoomedTaskBitmap != null) {
+                            androidx.compose.ui.window.Dialog(
+                                onDismissRequest = { zoomedTaskBitmap = null },
+                                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                            ) {
+                                Surface(
+                                    color = Color(0xF2020617),
+                                    modifier = Modifier.fillMaxSize().clickable { zoomedTaskBitmap = null }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                                        verticalArrangement = Arrangement.Center,
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(zoomedTaskTitle.ifBlank { "صورة التحضير" }, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                            Button(onClick = { zoomedTaskBitmap = null }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))) {
+                                                Text("إغلاق ✕", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                                            }
+                                        }
+                                        Surface(shape = RoundedCornerShape(14.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+                                            androidx.compose.foundation.Image(
+                                                bitmap = zoomedTaskBitmap!!,
+                                                contentDescription = zoomedTaskTitle,
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(4.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 

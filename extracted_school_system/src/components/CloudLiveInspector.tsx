@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { APP_EDITION_LABEL } from '../constants/version';
 import { 
   Cloud, 
   RefreshCw, 
@@ -427,7 +428,7 @@ export const CloudLiveInspector: React.FC<CloudLiveInspectorProps> = ({
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-black border border-emerald-400/30 mb-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                <span>نظام المزامنة والربط الشفاف Live v8.0.1 Super Edition</span>
+                <span>نظام المزامنة والربط الشفاف Live {APP_EDITION_LABEL}</span>
               </div>
               <h1 className="text-2xl font-black tracking-wide">
                 مركز المزامنة وفاحص السحابة المباشر

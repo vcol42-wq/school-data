@@ -418,37 +418,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
       
       {/* Title */}
-      <div className="bg-[var(--theme-card)] p-6 rounded-2xl border border-[var(--theme-card-border)] shadow-sm flex items-center justify-between">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 text-xs font-bold mb-2">
-            <ShieldCheck className="w-4 h-4" />
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold mb-1.5 border border-slate-200">
+            <ShieldCheck className="w-4 h-4 text-indigo-600" />
             <span>لوحة تحكم إعدادات المدير والمبرمج</span>
           </div>
-          <h2 className="text-2xl font-black text-[var(--theme-text-main)]">
+          <h2 className="text-xl md:text-2xl font-black text-slate-900">
             إعدادات النظام، التوقيتات، والرموز الأمنية
           </h2>
         </div>
 
         <button
           onClick={() => setIsAuthenticated(false)}
-          className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100"
+          className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 text-xs font-black transition-colors cursor-pointer"
         >
           قفل الإعدادات 🔒
         </button>
       </div>
 
       {/* Cloud School Status & Direct Cloud Restore Bar */}
-      <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50 to-emerald-50 dark:from-indigo-950/30 dark:to-emerald-950/30 border border-indigo-200 dark:border-indigo-800 flex flex-wrap items-center justify-between gap-3">
+      <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-indigo-600 text-white rounded-xl shadow-md">
+          <div className="p-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl">
             <Building2 className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-black text-slate-800 dark:text-slate-100">
+            <div className="text-xs font-black text-slate-900">
               {formConfig.schoolName ? `المدرسة النشطة: ${formConfig.schoolName}` : 'لم يتم تحديد مدرسة بعد'}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-              معرف المدرسة: <span className="font-bold text-indigo-600 dark:text-indigo-400">{formConfig.schoolId || 'غير محدد'}</span>
+            <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+              معرف المدرسة: <span className="font-bold text-indigo-700">{formConfig.schoolId || 'غير محدد'}</span>
               {formConfig.adminEmail && <span> • {formConfig.adminEmail}</span>}
             </div>
           </div>
@@ -458,29 +458,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             onClick={() => setIsSupervisorMessageModalOpen(true)}
-            className="px-4 py-2 bg-gradient-to-r from-purple-700 to-indigo-800 hover:from-purple-800 hover:to-indigo-900 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center gap-2 cursor-pointer"
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black shadow-xs transition-all flex items-center gap-2 cursor-pointer"
           >
-            <MessageSquare className="w-4 h-4 text-purple-200" />
-            <span>طلب تعديل ملاك / مراسلة الإشراف ✉️</span>
+            <MessageSquare className="w-4 h-4 text-slate-200" />
+            <span>مراسلة الإشراف ✉️</span>
           </button>
 
           <button
             type="button"
             onClick={() => { setCloudSearchQuery(''); setCloudSearchResults([]); setHasCloudSearched(false); setShowCloudSearchModal(true); }}
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center gap-2 cursor-pointer"
+            className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-xs transition-all flex items-center gap-2 cursor-pointer"
           >
             <Search className="w-4 h-4" />
-            <span>استعادة / تبديل المدرسة من السحابة (بالاسم/البريد/الرمز) ☁️</span>
+            <span>استعادة / تبديل المدرسة من السحابة ☁️</span>
           </button>
         </div>
       </div>
 
-      <form onSubmit={handleSaveConfig} className="space-y-6">
+      <form onSubmit={handleSaveConfig} className="space-y-5">
         
         {/* Section 1: School & Manager Details */}
-        <div className="bg-[var(--theme-card)] p-6 rounded-2xl border border-[var(--theme-card-border)] shadow-sm space-y-4">
-          <h3 className="text-base font-bold text-[var(--theme-text-main)] border-b pb-2 flex items-center gap-2">
-            <UserCheck className="w-5 h-5 text-amber-500" />
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <h3 className="text-base font-black text-slate-900 border-b border-slate-100 pb-2.5 flex items-center gap-2">
+            <UserCheck className="w-5 h-5 text-indigo-600" />
             <span>1. بيانات المدرسة والمدير والمديرية</span>
           </h3>
 
@@ -542,14 +542,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {/* 3-Role Pairing Codes Section */}
-            <div className="col-span-full pt-4 mt-2 border-t border-slate-200 dark:border-slate-800">
-              <h4 className="text-xs font-black text-slate-800 dark:text-slate-200 mb-3 flex items-center gap-1.5">
+            <div className="col-span-full pt-4 mt-2 border-t border-slate-100">
+              <h4 className="text-xs font-black text-slate-800 mb-3 flex items-center gap-1.5">
                 <span>🔐 أكواد الاقتران والربط السحابي الثلاثية (للتطبيق الموحد)</span>
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* Teacher Code */}
-                <div className="p-3 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 rounded-xl space-y-1.5">
-                  <span className="block text-[11px] font-black text-indigo-700 dark:text-indigo-300">
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                  <span className="block text-[11px] font-black text-slate-700">
                     👨‍🏫 كود المدرس والمشرف:
                   </span>
                   <input
@@ -557,35 +557,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={formConfig.pairingCode || ''}
                     placeholder="مثال: TCH-4819"
                     onChange={e => setFormConfig(p => ({ ...p, pairingCode: e.target.value }))}
-                    className="w-full p-2 rounded-lg border bg-white text-center font-mono font-black text-sm text-indigo-700 tracking-widest"
+                    className="w-full p-2 rounded-lg border border-slate-300 bg-white text-center font-mono font-black text-sm text-indigo-700 tracking-widest"
                   />
                 </div>
 
                 {/* Student Code */}
-                <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 rounded-xl space-y-1.5">
-                  <span className="block text-[11px] font-black text-emerald-700 dark:text-emerald-300">
-                    🎓 كود الطالب وولي الأمر (مبسط 4 أرقام):
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                  <span className="block text-[11px] font-black text-slate-700">
+                    🎓 كود الطالب وولي الأمر (4 أرقام):
                   </span>
                   <input
                     type="text"
                     value={formConfig.studentPairingCode || ''}
                     placeholder="مثال: 5821"
                     onChange={e => setFormConfig(p => ({ ...p, studentPairingCode: e.target.value }))}
-                    className="w-full p-2 rounded-lg border bg-white text-center font-mono font-black text-sm text-emerald-700 tracking-widest"
+                    className="w-full p-2 rounded-lg border border-slate-300 bg-white text-center font-mono font-black text-sm text-emerald-700 tracking-widest"
                   />
                 </div>
 
                 {/* Principal Code */}
-                <div className="p-3 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 rounded-xl space-y-1.5">
-                  <span className="block text-[11px] font-black text-amber-800 dark:text-amber-300">
-                    👑 كود وبوابة المدير (ثلاثي المقاطع):
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                  <span className="block text-[11px] font-black text-slate-700">
+                    👑 كود وبوابة المدير:
                   </span>
                   <input
                     type="text"
                     value={formConfig.principalPairingCode || ''}
                     placeholder="مثال: ADM-7821-X9"
                     onChange={e => setFormConfig(p => ({ ...p, principalPairingCode: e.target.value }))}
-                    className="w-full p-2 rounded-lg border bg-white text-center font-mono font-black text-sm text-amber-700 tracking-widest"
+                    className="w-full p-2 rounded-lg border border-slate-300 bg-white text-center font-mono font-black text-sm text-slate-900 tracking-widest"
                   />
                 </div>
               </div>
@@ -593,15 +593,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Section 1.5: Supervisory & Planning Data (البيانات الميدانية المطلوبة للإشراف التربوي والاختصاصي) */}
-        <div className="bg-gradient-to-br from-purple-50/50 to-white dark:from-purple-950/20 dark:to-slate-900 p-6 rounded-2xl border-2 border-purple-200 dark:border-purple-800 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-purple-200 dark:border-purple-800 pb-3">
+        {/* Section 1.5: Supervisory & Planning Data */}
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 text-[11px] font-black mb-1">
-                <Building2 className="w-3.5 h-3.5" />
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold mb-1">
+                <Building2 className="w-3.5 h-3.5 text-indigo-600" />
                 <span>الربط الميداني مع بوابة الإشراف والتخطيط التربوي</span>
               </div>
-              <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
+              <h3 className="text-base font-black text-slate-900">
                 بيانات الملاك الميدانية، الصفوف الخالية، والكوادر الإدارية
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -612,8 +612,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
             {/* Total Classrooms */}
-            <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
-              <label className="block font-black text-slate-800 dark:text-slate-200">
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+              <label className="block font-black text-slate-800">
                 إجمالي قاعات وصفوف البناية:
               </label>
               <input
@@ -621,14 +621,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 min={1}
                 value={formConfig.totalClassrooms ?? 14}
                 onChange={e => setFormConfig(p => ({ ...p, totalClassrooms: Number(e.target.value) }))}
-                className="w-full p-2.5 rounded-lg border bg-white dark:bg-slate-900 font-black text-slate-900 dark:text-slate-100 text-center text-sm"
+                className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900 text-center text-sm"
               />
-              <span className="text-[10px] text-slate-400 block">جميع الغرف الصالحة كصفوف</span>
+              <span className="text-[10px] text-slate-500 block">جميع الغرف الصالحة كصفوف</span>
             </div>
 
             {/* Vacant Classrooms */}
-            <div className="p-3 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200 dark:border-emerald-800 space-y-1">
-              <label className="block font-black text-emerald-900 dark:text-emerald-300">
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+              <label className="block font-black text-slate-800">
                 عدد الصفوف الخالية الصالحة للتدريس:
               </label>
               <input
@@ -636,14 +636,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 min={0}
                 value={formConfig.vacantClassrooms ?? 2}
                 onChange={e => setFormConfig(p => ({ ...p, vacantClassrooms: Number(e.target.value) }))}
-                className="w-full p-2.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 font-black text-emerald-700 dark:text-emerald-400 text-center text-sm"
+                className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-emerald-700 text-center text-sm"
               />
-              <span className="text-[10px] text-emerald-600 block">معيار رئيسي لقرار شطر الشعب أو استقبال روافد</span>
+              <span className="text-[10px] text-slate-500 block">معيار رئيسي لقرار شطر الشعب أو استقبال روافد</span>
             </div>
 
             {/* Vice Principals */}
-            <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
-              <label className="block font-black text-slate-800 dark:text-slate-200">
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+              <label className="block font-black text-slate-800">
                 عدد المعاونين الحاليين:
               </label>
               <input
@@ -651,14 +651,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 min={0}
                 value={formConfig.vicePrincipalsCount ?? 2}
                 onChange={e => setFormConfig(p => ({ ...p, vicePrincipalsCount: Number(e.target.value) }))}
-                className="w-full p-2.5 rounded-lg border bg-white dark:bg-slate-900 font-black text-slate-900 dark:text-slate-100 text-center text-sm"
+                className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900 text-center text-sm"
               />
-              <span className="text-[10px] text-slate-400 block">حسب النظام الوزاري المعتمد</span>
+              <span className="text-[10px] text-slate-500 block">حسب النظام الوزاري المعتمد</span>
             </div>
 
             {/* Clerks */}
-            <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
-              <label className="block font-black text-slate-800 dark:text-slate-200">
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+              <label className="block font-black text-slate-800">
                 عدد الموظفين الإداريين (الكتّاب):
               </label>
               <input
@@ -666,14 +666,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 min={0}
                 value={formConfig.clerksCount ?? 1}
                 onChange={e => setFormConfig(p => ({ ...p, clerksCount: Number(e.target.value) }))}
-                className="w-full p-2.5 rounded-lg border bg-white dark:bg-slate-900 font-black text-slate-900 dark:text-slate-100 text-center text-sm"
+                className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900 text-center text-sm"
               />
-              <span className="text-[10px] text-slate-400 block">وفق استحقاق كادر المدرسة</span>
+              <span className="text-[10px] text-slate-500 block">وفق استحقاق كادر المدرسة</span>
             </div>
 
             {/* Service Workers */}
-            <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
-              <label className="block font-black text-slate-800 dark:text-slate-200">
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+              <label className="block font-black text-slate-800">
                 عدد موظفي الخدمة والحراس:
               </label>
               <input
@@ -681,21 +681,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 min={0}
                 value={formConfig.serviceWorkersCount ?? 2}
                 onChange={e => setFormConfig(p => ({ ...p, serviceWorkersCount: Number(e.target.value) }))}
-                className="w-full p-2.5 rounded-lg border bg-white dark:bg-slate-900 font-black text-slate-900 dark:text-slate-100 text-center text-sm"
+                className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900 text-center text-sm"
               />
-              <span className="text-[10px] text-slate-400 block">خدمة وحراسة المدرسة</span>
+              <span className="text-[10px] text-slate-500 block">خدمة وحراسة المدرسة</span>
             </div>
 
             {/* Shift & Gender */}
-            <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
-              <label className="block font-black text-slate-800 dark:text-slate-200">
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+              <label className="block font-black text-slate-800">
                 نوع الدوام وجنس المدرسة:
               </label>
               <div className="grid grid-cols-2 gap-1.5">
                 <select
                   value={formConfig.schoolShift || 'morning'}
                   onChange={e => setFormConfig(p => ({ ...p, schoolShift: e.target.value as any }))}
-                  className="p-2 rounded-lg border bg-white dark:bg-slate-900 font-bold text-xs"
+                  className="p-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold text-xs"
                 >
                   <option value="morning">دوام صباحي</option>
                   <option value="evening">دوام مسائي</option>
@@ -703,65 +703,65 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <select
                   value={formConfig.schoolGender || 'boys'}
                   onChange={e => setFormConfig(p => ({ ...p, schoolGender: e.target.value as any }))}
-                  className="p-2 rounded-lg border bg-white dark:bg-slate-900 font-bold text-xs"
+                  className="p-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold text-xs"
                 >
                   <option value="boys">بنين</option>
                   <option value="girls">بنات</option>
                   <option value="mixed">مختلط</option>
                 </select>
               </div>
-              <span className="text-[10px] text-slate-400 block">يحدد ضوابط حركة الملاك والتسوية</span>
+              <span className="text-[10px] text-slate-500 block">يحدد ضوابط حركة الملاك والتسوية</span>
             </div>
           </div>
         </div>
 
         {/* Section 2: Schedule & Bell Timings */}
-        <div className="bg-[var(--theme-card)] p-6 rounded-2xl border border-[var(--theme-card-border)] shadow-sm space-y-4">
-          <h3 className="text-base font-bold text-[var(--theme-text-main)] border-b pb-2 flex items-center gap-2">
-            <Clock className="w-5 h-5 text-blue-500" />
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <h3 className="text-base font-black text-slate-900 border-b border-slate-100 pb-2.5 flex items-center gap-2">
+            <Clock className="w-5 h-5 text-indigo-600" />
             <span>2. ضبط أوقات جدول الحصص والمنبه</span>
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div>
-              <label className="block font-bold mb-1">المدة الافتراضية للدرس (بالدقائق):</label>
+              <label className="block font-bold text-slate-700 mb-1">المدة الافتراضية للدرس (بالدقائق):</label>
               <input
                 type="number"
                 min={20}
                 max={90}
                 value={formConfig.lessonDurationMinutes}
                 onChange={e => setFormConfig(p => ({ ...p, lessonDurationMinutes: Number(e.target.value) }))}
-                className="w-full p-2.5 rounded-xl border bg-white font-bold text-blue-600"
+                className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"
               />
             </div>
 
             <div>
-              <label className="block font-bold mb-1">المدة الافتراضية للفرصة (بالدقائق):</label>
+              <label className="block font-bold text-slate-700 mb-1">المدة الافتراضية للفرصة (بالدقائق):</label>
               <input
                 type="number"
                 min={0}
                 max={40}
                 value={formConfig.breakDurationMinutes}
                 onChange={e => setFormConfig(p => ({ ...p, breakDurationMinutes: Number(e.target.value) }))}
-                className="w-full p-2.5 rounded-xl border bg-white font-bold text-amber-600"
+                className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"
               />
             </div>
 
             <div>
-              <label className="block font-bold mb-1">ساعة بداية الدوام الرسمي:</label>
+              <label className="block font-bold text-slate-700 mb-1">ساعة بداية الدوام الرسمي:</label>
               <input
                 type="time"
                 value={formConfig.schoolStartHour}
                 onChange={e => setFormConfig(p => ({ ...p, schoolStartHour: e.target.value }))}
-                className="w-full p-2.5 rounded-xl border bg-white font-bold text-emerald-600"
+                className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"
               />
             </div>
           </div>
 
           {/* Individual Lesson Durations */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+          <div className="pt-3 border-t border-slate-100 space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-black text-slate-800 dark:text-slate-200">
+              <label className="text-xs font-black text-slate-800">
                 تخصيص مدة كل درس على حدة (الدرس الأول 30د، الثاني 40د، إلخ):
               </label>
               <span className="text-[10px] text-slate-500">بالدقائق لكل حصة</span>
@@ -771,8 +771,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 const idx = lessonNum - 1;
                 const currentDur = formConfig.customLessonDurations?.[idx] ?? formConfig.lessonDurationMinutes ?? 45;
                 return (
-                  <div key={lessonNum} className="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
-                    <span className="block text-[11px] font-bold text-blue-600 mb-1">الدرس {lessonNum}:</span>
+                  <div key={lessonNum} className="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                    <span className="block text-[11px] font-bold text-slate-700 mb-1">الدرس {lessonNum}:</span>
                     <input
                       type="number"
                       min={15}
@@ -788,7 +788,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           return { ...p, customLessonDurations: base };
                         });
                       }}
-                      className="w-full p-1.5 rounded-lg border bg-white font-black text-center text-xs"
+                      className="w-full p-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 font-black text-center text-xs"
                     />
                   </div>
                 );
@@ -797,20 +797,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* Individual Break Durations (With 0 min Merged Support) */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+          <div className="pt-3 border-t border-slate-100 space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-black text-amber-900 dark:text-amber-200">
+              <label className="text-xs font-black text-slate-800">
                 تخصيص مدة الفرص بين الدروس (وضع 0 دقيقة يعني دمج الدرسين معاً بدون فرصة):
               </label>
-              <span className="text-[10px] text-amber-600">0 دقيقة = دمج</span>
+              <span className="text-[10px] text-slate-500">0 دقيقة = دمج</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               {[1, 2, 3, 4, 5].map(bNum => {
                 const bIdx = bNum - 1;
                 const currentBDur = formConfig.customBreakDurations?.[bIdx] ?? formConfig.breakDurationMinutes ?? 10;
                 return (
-                  <div key={bNum} className={`p-2 rounded-xl border ${currentBDur === 0 ? 'bg-amber-100/80 border-amber-400' : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'}`}>
-                    <span className="block text-[11px] font-bold text-pink-700 dark:text-pink-300 mb-1">
+                  <div key={bNum} className={`p-2 rounded-xl border ${currentBDur === 0 ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}`}>
+                    <span className="block text-[11px] font-bold text-slate-700 mb-1">
                       فرصة {bNum} (بين {bNum} و {bNum + 1}):
                     </span>
                     <div className="flex items-center gap-1">
@@ -856,86 +856,86 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Section 3: Passcodes */}
-        <div className="bg-[var(--theme-card)] p-6 rounded-2xl border border-[var(--theme-card-border)] shadow-sm space-y-4">
-          <h3 className="text-base font-bold text-[var(--theme-text-main)] border-b pb-2 flex items-center gap-2">
-            <Key className="w-5 h-5 text-purple-500" />
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <h3 className="text-base font-black text-slate-900 border-b border-slate-100 pb-2.5 flex items-center gap-2">
+            <Key className="w-5 h-5 text-indigo-600" />
             <span>3. تغيير رموز الحماية للدخول (رمز المدير ورمز المبرمج)</span>
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div>
-              <label className="block font-bold mb-1">رمز المدير للدخول للإعدادات:</label>
+              <label className="block font-bold text-slate-700 mb-1">رمز المدير للدخول للإعدادات:</label>
               <input
                 type="text"
                 value={formConfig.passcode}
                 onChange={e => setFormConfig(p => ({ ...p, passcode: e.target.value }))}
-                className="w-full p-2.5 rounded-xl border bg-white font-mono font-bold"
+                className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-mono font-bold"
               />
             </div>
 
             <div>
-              <label className="block font-bold mb-1">رمز المبرمج الرئيسي (Developer Code):</label>
+              <label className="block font-bold text-slate-700 mb-1">رمز المبرمج الرئيسي (Developer Code):</label>
               <input
                 type="text"
                 value={formConfig.developerCode}
                 onChange={e => setFormConfig(p => ({ ...p, developerCode: e.target.value }))}
-                className="w-full p-2.5 rounded-xl border bg-white font-mono font-bold text-purple-600"
+                className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-mono font-bold text-indigo-700"
               />
             </div>
           </div>
         </div>
 
         {/* Section 4: Splash Screen & Screensaver photos */}
-        <div className="bg-[var(--theme-card)] p-6 rounded-2xl border border-[var(--theme-card-border)] shadow-sm space-y-4">
-          <h3 className="text-base font-bold text-[var(--theme-text-main)] border-b pb-2 flex items-center gap-2">
-            <ImageIcon className="w-5 h-5 text-teal-500" />
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <h3 className="text-base font-black text-slate-900 border-b border-slate-100 pb-2.5 flex items-center gap-2">
+            <ImageIcon className="w-5 h-5 text-indigo-600" />
             <span>4. صور واجهة الافتتاح وواجهة السكون</span>
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div>
-              <label className="block font-bold mb-1">رابط صورة واجهة الافتتاح (Splash Image):</label>
+              <label className="block font-bold text-slate-700 mb-1">رابط صورة واجهة الافتتاح (Splash Image):</label>
               <input
                 type="text"
                 value={formConfig.splashImageUrl || ''}
                 onChange={e => setFormConfig(p => ({ ...p, splashImageUrl: e.target.value }))}
                 placeholder="https://..."
-                className="w-full p-2.5 rounded-xl border bg-white text-xs font-mono"
+                className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-xs font-mono"
               />
               <button
                 type="button"
                 onClick={onTriggerSplash}
-                className="mt-2 text-[11px] text-teal-600 font-bold hover:underline"
+                className="mt-2 text-[11px] text-indigo-700 font-bold hover:underline cursor-pointer"
               >
                 معاينة واجهة الافتتاح الآن 🖼️
               </button>
             </div>
 
             <div>
-              <label className="block font-bold mb-1">رابط صورة واجهة السكون (Screensaver Image):</label>
+              <label className="block font-bold text-slate-700 mb-1">رابط صورة واجهة السكون (Screensaver Image):</label>
               <input
                 type="text"
                 value={formConfig.screensaverImageUrl || ''}
                 onChange={e => setFormConfig(p => ({ ...p, screensaverImageUrl: e.target.value }))}
                 placeholder="https://..."
-                className="w-full p-2.5 rounded-xl border bg-white text-xs font-mono"
+                className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-xs font-mono"
               />
               <button
                 type="button"
                 onClick={onTriggerScreensaver}
-                className="mt-2 text-[11px] text-amber-600 font-bold hover:underline"
+                className="mt-2 text-[11px] text-indigo-700 font-bold hover:underline cursor-pointer"
               >
                 تشغيل واجهة السكون والتوقف يدويًا 💤
               </button>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
             <div>
-              <span className="block text-xs font-bold text-[var(--theme-text-main)]">
+              <span className="block text-xs font-bold text-slate-800">
                 تفعيل شاشة التوقف التلقائية عند خمول النظام (Screensaver):
               </span>
-              <span className="text-[11px] text-[var(--theme-text-muted)]">
+              <span className="text-[11px] text-slate-500">
                 (تم إيقافها تلقائياً لتفادي إزعاج العمل أثناء الاستخدام)
               </span>
             </div>
@@ -946,15 +946,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={e => setFormConfig(p => ({ ...p, enableScreensaver: e.target.checked }))}
                 className="sr-only peer"
               />
-              <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:right-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+              <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:right-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
             </label>
           </div>
         </div>
 
         {/* Section 4.5: Administration Email and Gemini Key */}
-        <div className="bg-[var(--theme-card)] p-6 rounded-2xl border border-[var(--theme-card-border)] shadow-sm space-y-4">
-          <h3 className="text-base font-bold text-[var(--theme-text-main)] border-b pb-2 flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-indigo-500" />
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <h3 className="text-base font-black text-slate-900 border-b border-slate-100 pb-2.5 flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-indigo-600" />
             <span>5. إعدادات حساب إدارة المدرسة والذكاء الاصطناعي</span>
           </h3>
 

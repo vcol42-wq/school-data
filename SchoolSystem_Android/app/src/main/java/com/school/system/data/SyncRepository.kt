@@ -310,6 +310,7 @@ interface SupabaseApi {
         @Query("on_conflict") onConflict: String = "school_id,record_number"
     ): Response<Void>
 
+    @Headers("Prefer: return=representation")
     @PATCH("rest/v1/students")
     suspend fun patchStudentInCloud(
         @Header("apikey") apiKey: String,
@@ -318,7 +319,7 @@ interface SupabaseApi {
         @Query("school_id") schoolFilter: String,
         @Query("record_number") recordFilter: String,
         @Body body: Map<String, @JvmSuppressWildcards Any>
-    ): Response<Void>
+    ): Response<List<SupabaseStudentDto>>
 
     @DELETE("rest/v1/students")
     suspend fun deleteStudentFromCloud(
@@ -4133,8 +4134,8 @@ class SyncRepository @Inject constructor(
                     recordFilter = "eq.$cleanRec",
                     body = patchBody
                 )
-                if (!patchResp.isSuccessful) {
-                    // Fallback to upsert if PATCH was rejected
+                if (!patchResp.isSuccessful || patchResp.body().isNullOrEmpty()) {
+                    // Fallback to upsert if PATCH was rejected OR matched 0 rows in Supabase!
                     val upsertResp = api.upsertStudents(
                         apiKey = apiKey,
                         auth = authHeader,

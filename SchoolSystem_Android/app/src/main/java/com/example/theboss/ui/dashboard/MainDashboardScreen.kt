@@ -42,7 +42,15 @@ import com.example.theboss.data.local.GradeEntity
 import com.example.theboss.data.local.SubjectEntity
 import com.example.theboss.data.repository.StudentRepository
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.theboss.data.remote.DirectiveDto
 import com.example.theboss.data.remote.TodayAttendanceSnapshot
 import com.example.theboss.data.remote.StudentReportCardRow
@@ -915,6 +923,24 @@ private fun UnifiedStudentReportCard(
     }
 }
 
+private fun decodeDirectiveImageBitmap(base64Str: String?): ImageBitmap? {
+    if (base64Str.isNullOrBlank()) return null
+    return try {
+        val bytes = Base64.decode(base64Str, Base64.DEFAULT)
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+        var sampleSize = 1
+        val maxSide = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+        while (maxSide / sampleSize > 1200) {
+            sampleSize *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)?.asImageBitmap()
+    } catch (_: Throwable) {
+        null
+    }
+}
+
 /**
  * Directives & Instructions Card (توجيهات الإدارة المدرسية المعتمدة المبنية حديثاً تحت الجدول)
  */
@@ -923,6 +949,8 @@ private fun StudentDirectivesCard(directives: List<DirectiveDto>) {
     if (directives.isEmpty()) return
     val context = androidx.compose.ui.platform.LocalContext.current
     var isExpanded by remember { mutableStateOf(false) }
+    var zoomedBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var zoomedTitle by remember { mutableStateOf("") }
 
     val eligibleDirectives = remember(directives) {
         com.example.theboss.data.DirectiveDisplayManager.filterForAutoDisplay(context, directives)
@@ -1030,13 +1058,17 @@ private fun StudentDirectivesCard(directives: List<DirectiveDto>) {
                     HorizontalDivider(color = Color(0xFF334155))
 
                     directives.forEachIndexed { idx, directive ->
+                        val cleanText = remember(directive.id, directive.content) { directive.cleanTextForDisplay() }
+                        val imageBitmap = remember(directive.id, directive.content) {
+                            decodeDirectiveImageBitmap(directive.extractImageBase64())
+                        }
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = Color(0xFF1E293B),
                             border = androidx.compose.foundation.BorderStroke(1.dp, if (idx == 0) Color(0xFF38BDF8) else Color(0xFF334155)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1048,8 +1080,8 @@ private fun StudentDirectivesCard(directives: List<DirectiveDto>) {
                                         border = androidx.compose.foundation.BorderStroke(0.8.dp, if (idx == 0) Color(0xFF38BDF8) else Color(0xFF64748B))
                                     ) {
                                         Text(
-                                            text = if (idx == 0) "⭐ أحدث تعميم" else "تعميم مدرسي",
-                                            color = if (idx == 0) Color(0xFF38BDF8) else Color(0xFF94A3B8),
+                                            text = if (imageBitmap != null) "📷 صورة مرفقة" else if (idx == 0) "⭐ أحدث تعميم" else "تعميم مدرسي",
+                                            color = if (imageBitmap != null) Color(0xFF34D399) else if (idx == 0) Color(0xFF38BDF8) else Color(0xFF94A3B8),
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1064,14 +1096,117 @@ private fun StudentDirectivesCard(directives: List<DirectiveDto>) {
                                     )
                                 }
 
-                                Text(
-                                    text = directive.content,
-                                    fontSize = 12.sp,
-                                    color = Color(0xFFCBD5E1),
-                                    lineHeight = 18.sp
-                                )
+                                if (cleanText.isNotBlank()) {
+                                    Text(
+                                        text = cleanText,
+                                        fontSize = 12.sp,
+                                        color = Color(0xFFCBD5E1),
+                                        lineHeight = 18.sp
+                                    )
+                                }
+
+                                if (imageBitmap != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 4.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .border(1.5.dp, Color(0xFF38BDF8).copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                            .background(Color.White)
+                                            .clickable {
+                                                zoomedBitmap = imageBitmap
+                                                zoomedTitle = directive.title
+                                            }
+                                    ) {
+                                        Image(
+                                            bitmap = imageBitmap,
+                                            contentDescription = directive.title,
+                                            contentScale = ContentScale.FillWidth,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 260.dp)
+                                        )
+                                        Surface(
+                                            color = Color(0xCC0F172A),
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "🔍 اضغط لتكبير الصورة",
+                                                color = Color(0xFF38BDF8),
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if (zoomedBitmap != null) {
+        Dialog(
+            onDismissRequest = { zoomedBitmap = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                color = Color(0xF2020617),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { zoomedBitmap = null }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = zoomedTitle.ifBlank { "معاينة الصورة المرفقة" },
+                            color = Color.White,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = { zoomedBitmap = null },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("إغلاق ✕", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Image(
+                            bitmap = zoomedBitmap!!,
+                            contentDescription = zoomedTitle,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 560.dp)
+                                .padding(4.dp)
+                        )
                     }
                 }
             }
@@ -1160,7 +1295,16 @@ fun UrgentHomeworkCenter(
             Spacer(Modifier.height(12.dp))
 
             // Carousel or List of Hot Assignments
+            var zoomedHwBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+            var zoomedHwTitle by remember { mutableStateOf("") }
+
             assignments.take(3).forEach { assignment ->
+                val (cleanDesc, hwImgBase64) = remember(assignment.id, assignment.description) {
+                    com.school.system.utils.EmbeddedImageHelper.splitTextAndImageBase64(assignment.description)
+                }
+                val hwBitmap = remember(assignment.id, hwImgBase64) {
+                    com.school.system.utils.EmbeddedImageHelper.decodeBase64ToImageBitmap(hwImgBase64)
+                }
                 Surface(
                     color = Color.White,
                     shape = RoundedCornerShape(14.dp),
@@ -1169,64 +1313,151 @@ fun UrgentHomeworkCenter(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    color = if (assignment.isPrivateTutoring) Color(0xFF8B5CF6) else Color(0xFF059669),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        color = if (assignment.isPrivateTutoring) Color(0xFF8B5CF6) else Color(0xFF059669),
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (assignment.isPrivateTutoring) "تقوية خاصة ⭐" else assignment.subjectName.ifEmpty { "واجب مدرسي" },
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = if (assignment.isPrivateTutoring) "تقوية خاصة ⭐" else assignment.subjectName.ifEmpty { "واجب مدرسي" },
-                                        color = Color.White,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        text = "تسليم: ${assignment.dueDateString.ifEmpty { "اليوم" }}",
+                                        fontSize = 11.sp,
+                                        color = Color(0xFFD97706),
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = "تسليم: ${assignment.dueDateString.ifEmpty { "اليوم" }}",
-                                    fontSize = 11.sp,
-                                    color = Color(0xFFD97706),
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = assignment.title,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 14.sp,
-                                color = Color(0xFF0F172A),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (assignment.description.isNotBlank()) {
-                                Text(
-                                    text = assignment.description,
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF475569),
-                                    maxLines = 1,
+                                    text = assignment.title,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF0F172A),
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                                if (cleanDesc.isNotBlank()) {
+                                    Text(
+                                        text = cleanDesc,
+                                        fontSize = 11.5.sp,
+                                        color = Color(0xFF475569),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { onToggleComplete(assignment) },
+                                colors = IconButtonDefaults.iconButtonColors(contentColor = Color(0xFF10B981))
+                            ) {
+                                Icon(
+                                    Icons.Default.CheckCircleOutline,
+                                    contentDescription = "إنجاز الواجب",
+                                    modifier = Modifier.size(26.dp)
                                 )
                             }
                         }
 
-                        IconButton(
-                            onClick = { onToggleComplete(assignment) },
-                            colors = IconButtonDefaults.iconButtonColors(contentColor = Color(0xFF10B981))
+                        if (hwBitmap != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, Color(0xFF10B981).copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        zoomedHwBitmap = hwBitmap
+                                        zoomedHwTitle = assignment.title
+                                    }
+                            ) {
+                                Image(
+                                    bitmap = hwBitmap,
+                                    contentDescription = assignment.title,
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 200.dp)
+                                )
+                                Surface(
+                                    color = Color(0xCC064E3B),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(6.dp)
+                                ) {
+                                    Text(
+                                        text = "🔍 اضغط لتكبير صورة التحضير",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (zoomedHwBitmap != null) {
+                Dialog(
+                    onDismissRequest = { zoomedHwBitmap = null },
+                    properties = DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    Surface(
+                        color = Color(0xF2020617),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { zoomedHwBitmap = null }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(
-                                Icons.Default.CheckCircleOutline,
-                                contentDescription = "إنجاز الواجب",
-                                modifier = Modifier.size(26.dp)
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = zoomedHwTitle.ifBlank { "صورة التحضير" },
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = { zoomedHwBitmap = null },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("إغلاق ✕", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                                }
+                            }
+                            Surface(shape = RoundedCornerShape(14.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+                                Image(
+                                    bitmap = zoomedHwBitmap!!,
+                                    contentDescription = zoomedHwTitle,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(4.dp)
+                                )
+                            }
                         }
                     }
                 }

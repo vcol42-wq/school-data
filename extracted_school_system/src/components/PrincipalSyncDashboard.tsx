@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { APP_EDITION_LABEL } from '../constants/version';
 import { Student, DayScheduleMap } from '../types';
 import {
   Cloud, CloudUpload, RefreshCw, Users, BookOpen, CheckCircle2, ShieldCheck,
@@ -559,7 +560,7 @@ export const PrincipalSyncDashboard: React.FC<PrincipalSyncDashboardProps> = ({ 
               </div>
               <div>
                 <h1 className="text-3xl font-black text-white tracking-tight">مركز القيادة والمزامنة السحابية</h1>
-                <p className="text-blue-100 font-bold mt-1 opacity-80">النسخة المحدثة v8.0.1 Super Edition (تخصيص حصري وسقف 60 طالباً)</p>
+                <p className="text-blue-100 font-bold mt-1 opacity-80">النسخة المحدثة {APP_EDITION_LABEL} (تخصيص حصري وسقف 60 طالباً)</p>
               </div>
             </div>
 

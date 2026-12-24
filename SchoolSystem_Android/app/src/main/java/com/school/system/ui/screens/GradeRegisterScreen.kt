@@ -1734,6 +1734,26 @@ fun GradeRegisterScreen(
                 saveCurrentDraft(hwTitle, hwDesc, newDue)
             }
 
+            var hwImageDataUrl by remember { mutableStateOf<String?>(null) }
+            var hwImageKb by remember { mutableStateOf(0) }
+            val hwImageBitmap = remember(hwImageDataUrl) {
+                val b64 = hwImageDataUrl?.substringAfter("base64,", "")
+                com.school.system.utils.EmbeddedImageHelper.decodeBase64ToImageBitmap(b64)
+            }
+            val hwImagePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.GetContent()
+            ) { uri ->
+                if (uri != null) {
+                    val res = com.school.system.utils.EmbeddedImageHelper.compressUriToDataUrl(context, uri)
+                    if (res != null) {
+                        hwImageDataUrl = res.first
+                        hwImageKb = res.second
+                    } else {
+                        Toast.makeText(context, "تعذر تجهيز الصورة المختارة", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
             AlertDialog(
                 onDismissRequest = { 
                     saveCurrentDraft(hwTitle, hwDesc, hwDueDate)
@@ -1828,6 +1848,51 @@ fun GradeRegisterScreen(
                             maxLines = 4
                         )
 
+                        // إرفاق صورة للتحضير / السبورة / جدول
+                        OutlinedButton(
+                            onClick = { hwImagePicker.launch("image/*") },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0xFF059669)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Image, contentDescription = null, tint = Color(0xFF047857), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (hwImageDataUrl != null) "تغيير صورة التحضير (${hwImageKb} KB) 📷" else "إرفاق صورة للتحضير أو السبورة 📷",
+                                color = Color(0xFF047857),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        if (hwImageBitmap != null) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, Color(0xFF10B981)),
+                                color = Color.White,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    androidx.compose.foundation.Image(
+                                        bitmap = hwImageBitmap,
+                                        contentDescription = "معاينة صورة التحضير",
+                                        contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp)
+                                    )
+                                    Surface(
+                                        color = Color(0xDDDC2626),
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .clickable { hwImageDataUrl = null; hwImageKb = 0 }
+                                    ) {
+                                        Text("✕", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                                    }
+                                }
+                            }
+                        }
+
                         // Due Date Input & Multi-Select Quick Preset Chips
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(
@@ -1912,7 +1977,8 @@ fun GradeRegisterScreen(
                             if (hwTitle.isNotBlank()) {
                                 isSendingHw = true
                                 saveCurrentDraft(hwTitle, hwDesc, hwDueDate)
-                                viewModel.publishDailyHomework(grade, section, subject, hwTitle, hwDesc, hwDueDate) { success, msg ->
+                                val packedHwDesc = com.school.system.utils.EmbeddedImageHelper.packTextWithImage(hwDesc, hwImageDataUrl)
+                                viewModel.publishDailyHomework(grade, section, subject, hwTitle, packedHwDesc, hwDueDate) { success, msg ->
                                     isSendingHw = false
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                     if (success) {

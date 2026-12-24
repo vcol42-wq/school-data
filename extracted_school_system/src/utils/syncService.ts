@@ -10,7 +10,9 @@ import {
   generateUniqueStudentId,
   sanitizeStudents,
   buildUniqueStudentsCloudPayload,
-  fetchAllCloudStudentsPaginated
+  fetchAllCloudStudentsPaginated,
+  isUnknownFieldValue,
+  UNKNOWN_FIELD_LABEL
 } from './syncEngine';
 
 // Helper to normalize Arabic characters for comparison
@@ -30,6 +32,7 @@ export function normalizeArabic(str: string): string {
 // Tombstone Tracking & Android Principal Silent Auto-Merge
 // ============================================================================
 const DELETED_RECORDS_STORAGE_PREFIX = 'diyala_desktop_deleted_records_';
+const PRINCIPAL_CHANGE_LOG_PREFIX = 'diyala_principal_change_log_';
 
 export interface AndroidPrincipalChangeTicket {
   id: string;
@@ -38,6 +41,22 @@ export interface AndroidPrincipalChangeTicket {
   source?: string;
   record_numbers?: string[];
   summary?: string;
+}
+
+export interface PrincipalChangeLogEntry {
+  id: string;
+  type: 'updated' | 'added' | 'deleted' | 'schedule';
+  recordNumber?: string;
+  studentId?: string;
+  oldName?: string;
+  newName?: string;
+  oldGrade?: string;
+  newGrade?: string;
+  oldSection?: string;
+  newSection?: string;
+  timestamp: number;
+  source: string;
+  seen?: boolean;
 }
 
 export interface AndroidPrincipalMergeResult {
@@ -50,6 +69,48 @@ export interface AndroidPrincipalMergeResult {
   deletedCount: number;
   scheduleUpdated: boolean;
   summary: string;
+  changes: PrincipalChangeLogEntry[];
+}
+
+export function getPrincipalChangeLog(schoolId: string): PrincipalChangeLogEntry[] {
+  if (typeof window === 'undefined' || !schoolId) return [];
+  try {
+    const raw = localStorage.getItem(`${PRINCIPAL_CHANGE_LOG_PREFIX}${schoolId.trim()}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+export function appendPrincipalChangeLog(schoolId: string, entries: PrincipalChangeLogEntry[]): void {
+  if (typeof window === 'undefined' || !schoolId || !entries.length) return;
+  try {
+    const existing = getPrincipalChangeLog(schoolId);
+    const merged = [...entries, ...existing].slice(0, 120);
+    localStorage.setItem(`${PRINCIPAL_CHANGE_LOG_PREFIX}${schoolId.trim()}`, JSON.stringify(merged));
+    window.dispatchEvent(new Event('principal_changes_updated'));
+  } catch (_) {}
+}
+
+export function markPrincipalChangeLogSeen(schoolId: string): void {
+  if (typeof window === 'undefined' || !schoolId) return;
+  try {
+    const existing = getPrincipalChangeLog(schoolId);
+    if (!existing.length) return;
+    const updated = existing.map(item => ({ ...item, seen: true }));
+    localStorage.setItem(`${PRINCIPAL_CHANGE_LOG_PREFIX}${schoolId.trim()}`, JSON.stringify(updated));
+    window.dispatchEvent(new Event('principal_changes_updated'));
+  } catch (_) {}
+}
+
+export function clearPrincipalChangeLog(schoolId: string): void {
+  if (typeof window === 'undefined' || !schoolId) return;
+  try {
+    localStorage.removeItem(`${PRINCIPAL_CHANGE_LOG_PREFIX}${schoolId.trim()}`);
+    window.dispatchEvent(new Event('principal_changes_updated'));
+  } catch (_) {}
 }
 
 export function getDesktopDeletedRecords(schoolId: string): Set<string> {
@@ -1226,13 +1287,88 @@ export async function sendPairingRequest(payload: {
 
 /**
  * Sends an administrative directive (instruction) to all teachers/staff and students
- * via Supabase 'directives' table.
+export const DIRECTIVE_IMG_START = '[IMG_DATA]';
+export const DIRECTIVE_IMG_END = '[/IMG_DATA]';
+
+/**
+ * Splits a directive's raw content into clean readable text and optional embedded image data URL.
+ */
+export function parseDirectiveContent(raw: string): { text: string; imageDataUrl: string | null } {
+  if (!raw || typeof raw !== 'string') return { text: '', imageDataUrl: null };
+  const startIdx = raw.indexOf(DIRECTIVE_IMG_START);
+  const endIdx = raw.indexOf(DIRECTIVE_IMG_END);
+  if (startIdx !== -1 && endIdx > startIdx) {
+    const imageDataUrl = raw.slice(startIdx + DIRECTIVE_IMG_START.length, endIdx).trim();
+    const before = raw.slice(0, startIdx).trim();
+    const after = raw.slice(endIdx + DIRECTIVE_IMG_END.length).trim();
+    const text = [before, after].filter(Boolean).join('\n').trim();
+    return { text, imageDataUrl: imageDataUrl || null };
+  }
+  return { text: raw.trim(), imageDataUrl: null };
+}
+
+/**
+ * Compresses an image File/Blob cleanly on the client so timetable/homework photos stay crisp
+ * and legible while keeping payload size lightweight (~80-200 KB) for Supabase Free Tier & mobile apps.
+ */
+export async function compressImageForDirective(file: Blob): Promise<{ dataUrl: string; sizeKb: number }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('تعذر قراءة ملف الصورة'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('الملف المحدد ليس صورة صالحة'));
+      img.onload = () => {
+        try {
+          const maxDim = 1150;
+          let width = img.naturalWidth || img.width;
+          let height = img.naturalHeight || img.height;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.max(1, Math.round(width * scale));
+            height = Math.max(1, Math.round(height * scale));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('تعذر تهيئة معالج ضغط الصور'));
+            return;
+          }
+          // Fill white background so transparent PNG timetables stay clean and readable
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+
+          let quality = 0.80;
+          let dataUrl = canvas.toDataURL('image/jpeg', quality);
+          while (dataUrl.length > 320_000 && quality > 0.45) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL('image/jpeg', quality);
+          }
+          const sizeKb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+          resolve({ dataUrl, sizeKb });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Sends an administrative directive (instruction + optional timetable/homework image)
+ * to all teachers/staff and students via Supabase 'directives' table.
  */
 export async function sendDirective(
   schoolId: string,
   title: string,
   content: string,
-  targetRole: 'teachers' | 'students' | 'all' = 'all'
+  targetRole: 'teachers' | 'students' | 'all' = 'all',
+  imageDataUrl?: string | null
 ): Promise<{ success: boolean; message: string; directive?: any }> {
   try {
     let cleanSchoolId = schoolId?.trim();
@@ -1266,10 +1402,15 @@ export async function sendDirective(
       console.warn('Pre-upsert school note:', upsertErr);
     }
 
+    const cleanText = (content || '').trim() || (imageDataUrl ? 'مرفق صورة رسمية (جدول / تحضير)' : '');
+    const packedContent = imageDataUrl
+      ? `${cleanText}\n${DIRECTIVE_IMG_START}${imageDataUrl}${DIRECTIVE_IMG_END}`
+      : cleanText;
+
     const payload = {
       school_id: cleanSchoolId,
       title: title.trim(),
-      content: content.trim(),
+      content: packedContent,
       target_role: targetRole,
       created_at: new Date().toISOString(),
       is_active: true
@@ -1283,7 +1424,9 @@ export async function sendDirective(
     if (error) throw error;
     return { 
       success: true, 
-      message: 'تم إرسال وبث التوجيه الإداري بنجاح لجميع الأجهزة والسحابة! 🚀', 
+      message: imageDataUrl
+        ? 'تم إرسال التبليغ والصورة بنجاح إلى هواتف الطلاب والسحابة! 📷🚀'
+        : 'تم إرسال وبث التوجيه الإداري بنجاح لجميع الأجهزة والسحابة! 🚀', 
       directive: data?.[0] 
     };
   } catch (error: any) {
@@ -1504,7 +1647,8 @@ export async function syncStudentDeletions(
 export async function syncAndMergeAndroidPrincipalChanges(
   schoolId: string,
   currentStudents: Student[],
-  currentScheduleMap?: DayScheduleMap
+  currentScheduleMap?: DayScheduleMap,
+  options?: { forceCloudOverrides?: boolean }
 ): Promise<AndroidPrincipalMergeResult> {
   const emptyResult: AndroidPrincipalMergeResult = {
     success: true,
@@ -1514,13 +1658,15 @@ export async function syncAndMergeAndroidPrincipalChanges(
     updatedCount: 0,
     deletedCount: 0,
     scheduleUpdated: false,
-    summary: ''
+    summary: '',
+    changes: []
   };
 
   try {
     const cleanSchoolId = (schoolId || '').trim();
     if (!cleanSchoolId || cleanSchoolId === 'school_01') return emptyResult;
 
+    const forceCloudOverrides = Boolean(options?.forceCloudOverrides);
     const client = getSupabase(cleanSchoolId);
     const existingConfig = await readCloudSchoolConfig(client, cleanSchoolId);
     const tickets: AndroidPrincipalChangeTicket[] = Array.isArray(existingConfig.android_principal_changes)
@@ -1566,34 +1712,61 @@ export async function syncAndMergeAndroidPrincipalChanges(
     let addedCount = 0;
     let updatedCount = 0;
     let deletedCount = 0;
+    const changeEntries: PrincipalChangeLogEntry[] = [];
+    const nowTs = Date.now();
+
+    // Helper: derive all possible cloud record keys for a local Desktop student
+    const getLocalStudentCloudKeys = (s: Student): string[] => {
+      const keys: string[] = [];
+      const rec = String(s.recordNumber || '').trim();
+      if (rec && !isUnknownFieldValue(rec)) keys.push(rec);
+      const cleanId = String(s.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(-12);
+      if (cleanId) keys.push(`AUTO-${cleanId}`);
+      if (s.id) keys.push(String(s.id).trim());
+      return keys;
+    };
 
     // 1. Apply DELETE_STUDENT tickets first
     let workingStudents: Student[] = [];
     currentStudents.forEach(std => {
-      const rec = String(std.recordNumber || '').trim();
-      if (rec && deleteRecs.has(rec)) {
+      const keys = getLocalStudentCloudKeys(std);
+      if (keys.some(k => deleteRecs.has(k))) {
         deletedCount++;
+        const prevFullName = (std.fullName || [std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName].filter(Boolean).join(' ')).trim();
+        changeEntries.push({
+          id: `del_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
+          type: 'deleted',
+          recordNumber: std.recordNumber,
+          studentId: std.id,
+          oldName: prevFullName,
+          oldGrade: std.currentGrade,
+          oldSection: std.section,
+          timestamp: nowTs,
+          source: 'تطبيق المدير (الهاتف)',
+          seen: false
+        });
         return;
       }
       workingStudents.push(std);
     });
 
-    // 2. Build lookup indexes on workingStudents
+    // 2. Build lookup indexes on workingStudents (supports real recordNumber, AUTO-<id>, and id)
     const indexByRec = new Map<string, number>();
     const existingNameKeys = new Set<string>();
     workingStudents.forEach((s, idx) => {
-      const rec = String(s.recordNumber || '').trim();
-      if (rec) indexByRec.set(rec, idx);
-      const nKey = `${normalizeArabic(s.fullName || `${s.firstName} ${s.secondName}`)}_${standardizeGradeName(s.currentGrade)}_${standardizeSectionName(s.section)}`;
+      getLocalStudentCloudKeys(s).forEach(k => {
+        if (!indexByRec.has(k)) indexByRec.set(k, idx);
+      });
+      const nKey = `${normalizeArabic(s.fullName || [s.firstName, s.secondName, s.thirdName, s.fourthName].filter(Boolean).join(' '))}_${standardizeGradeName(s.currentGrade)}_${standardizeSectionName(s.section)}`;
       existingNameKeys.add(nKey);
     });
 
-    // 3. Apply UPDATE_STUDENT and ADD_STUDENTS (plus any unmerged cloud student not locally deleted)
+    // 3. Apply UPDATE_STUDENT and ADD_STUDENTS (plus forceCloudOverrides diff-sync when requested by user)
     (cloudStudents || []).forEach(cs => {
       const csRec = String(cs.record_number || '').trim();
       if (!csRec || desktopDeleted.has(csRec) || deleteRecs.has(csRec)) return;
 
-      const rawName = (cs.full_name || [cs.first_name, cs.second_name, cs.third_name, cs.fourth_name].filter(Boolean).join(' ')).trim();
+      const rawName = (cs.full_name || [cs.first_name, cs.second_name, cs.third_name, cs.fourth_name, cs.title_name].filter(Boolean).join(' ')).trim();
       if (!rawName || /^طالب\s*\(/.test(rawName) || /^[0-9١-٩\s\.\-_]+$/.test(rawName)) return;
 
       const cleanName = rawName
@@ -1607,41 +1780,72 @@ export async function syncAndMergeAndroidPrincipalChanges(
       const stdSection = standardizeSectionName(cs.section || 'أ');
       const parts = cleanName.split(/\s+/);
 
-      const existingIdx = indexByRec.get(csRec);
+      let existingIdx = indexByRec.get(csRec);
+      if (existingIdx === undefined && cs.id) {
+        existingIdx = indexByRec.get(String(cs.id).trim());
+      }
+
       if (existingIdx !== undefined) {
-        if (updateRecs.has(csRec)) {
+        if (updateRecs.has(csRec) || forceCloudOverrides) {
           const prev = workingStudents[existingIdx];
-          const prevName = (prev.fullName || [prev.firstName, prev.secondName, prev.thirdName, prev.fourthName].filter(Boolean).join(' ')).trim();
+          const prevName = (prev.fullName || [prev.firstName, prev.secondName, prev.thirdName, prev.fourthName, prev.titleName].filter(Boolean).join(' ')).trim();
           const prevGrade = standardizeGradeName(prev.currentGrade);
           const prevSection = standardizeSectionName(prev.section);
           if (normalizeArabic(prevName) !== normalizeArabic(cleanName) || prevGrade !== stdGrade || prevSection !== stdSection) {
-            // Preserve marksHistory, id, absencesCount, and all local fields!
+            // Preserve marksHistory, id, absencesCount, motherName, and all local fields!
+            const resolvedFirstName = cs.first_name?.trim() || parts[0] || prev.firstName;
+            const resolvedSecondName = cs.second_name?.trim() || parts[1] || '';
+            const resolvedThirdName = cs.third_name?.trim() || parts[2] || '';
+            const resolvedFourthName = cs.fourth_name?.trim() || (parts.length > 3 ? parts[3] : '');
+            const resolvedTitleName = cs.title_name?.trim() || (parts.length > 4 ? parts.slice(4).join(' ') : '');
             workingStudents[existingIdx] = {
               ...prev,
-              firstName: cs.first_name?.trim() || parts[0] || prev.firstName,
-              secondName: cs.second_name?.trim() ?? parts[1] ?? '',
-              thirdName: cs.third_name?.trim() ?? parts[2] ?? '',
-              fourthName: cs.fourth_name?.trim() ?? (parts.length > 3 ? parts.slice(3).join(' ') : ''),
-              titleName: cs.title_name?.trim() ?? prev.titleName ?? '',
+              firstName: resolvedFirstName,
+              secondName: resolvedSecondName,
+              thirdName: resolvedThirdName,
+              fourthName: resolvedFourthName,
+              titleName: resolvedTitleName,
               fullName: cleanName,
               currentGrade: stdGrade,
               section: stdSection
             };
             updatedCount++;
+            changeEntries.push({
+              id: `upd_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
+              type: 'updated',
+              recordNumber: isUnknownFieldValue(prev.recordNumber) ? UNKNOWN_FIELD_LABEL : prev.recordNumber,
+              studentId: prev.id,
+              oldName: prevName,
+              newName: cleanName,
+              oldGrade: prevGrade,
+              newGrade: stdGrade,
+              oldSection: prevSection,
+              newSection: stdSection,
+              timestamp: nowTs,
+              source: forceCloudOverrides && !updateRecs.has(csRec) ? 'مقارنة السحابة (الهاتف)' : 'تطبيق المدير (الهاتف)',
+              seen: false
+            });
           }
         }
-      } else if (addRecs.has(csRec) || currentStudents.length > 0) {
+      } else if (addRecs.has(csRec) || forceCloudOverrides || currentStudents.length > 0) {
         const csNameKey = `${normalizeArabic(cleanName)}_${stdGrade}_${stdSection}`;
         if (!existingNameKeys.has(csNameKey)) {
+          const displayRec = csRec.startsWith('AUTO-') ? UNKNOWN_FIELD_LABEL : csRec;
+          const newId = cs.id || generateUniqueStudentId();
           const newStd: Student = {
-            id: cs.id || generateUniqueStudentId(),
-            recordNumber: csRec,
+            id: newId,
+            recordNumber: displayRec,
             firstName: cs.first_name ? String(cs.first_name).replace(/^[0-9١-٩]+[\.\-\s\)\/]+\s*/, '').trim() : (parts[0] || 'طالب'),
             secondName: cs.second_name || parts[1] || '',
             thirdName: cs.third_name || parts[2] || '',
-            fourthName: cs.fourth_name || (parts.length > 3 ? parts.slice(3).join(' ') : ''),
-            titleName: cs.title_name || '',
+            fourthName: cs.fourth_name || (parts.length > 3 ? parts[3] : ''),
+            titleName: cs.title_name || (parts.length > 4 ? parts.slice(4).join(' ') : ''),
             fullName: cleanName,
+            motherName: UNKNOWN_FIELD_LABEL,
+            nationalCardNumber: UNKNOWN_FIELD_LABEL,
+            registerPageNumber: UNKNOWN_FIELD_LABEL,
+            guardianPhone: UNKNOWN_FIELD_LABEL,
+            address: UNKNOWN_FIELD_LABEL,
             currentGrade: stdGrade,
             section: stdSection,
             status: (cs.status as any) || 'مستمر',
@@ -1655,6 +1859,18 @@ export async function syncAndMergeAndroidPrincipalChanges(
           existingNameKeys.add(csNameKey);
           workingStudents.push(newStd);
           addedCount++;
+          changeEntries.push({
+            id: `add_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
+            type: 'added',
+            recordNumber: displayRec,
+            studentId: newId,
+            newName: cleanName,
+            newGrade: stdGrade,
+            newSection: stdSection,
+            timestamp: nowTs,
+            source: 'تطبيق المدير (الهاتف)',
+            seen: false
+          });
         }
       }
     });
@@ -1695,6 +1911,14 @@ export async function syncAndMergeAndroidPrincipalChanges(
             }
             mergedSchedule = cleanNextSchedule;
             scheduleUpdated = true;
+            changeEntries.push({
+              id: `sch_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
+              type: 'schedule',
+              newName: 'تم تحديث الجدول الأسبوعي من تطبيق المدير (الهاتف)',
+              timestamp: nowTs,
+              source: 'تطبيق المدير (الهاتف)',
+              seen: false
+            });
           }
         }
       } catch (schedErr) {
@@ -1728,18 +1952,26 @@ export async function syncAndMergeAndroidPrincipalChanges(
     if (deletedCount > 0) summaryParts.push(`حذف ${deletedCount} طالب`);
     if (scheduleUpdated) summaryParts.push('تحديث الجدول الأسبوعي');
 
+    if (changeEntries.length > 0) {
+      appendPrincipalChangeLog(cleanSchoolId, changeEntries);
+    }
+
+    // CRITICAL FIX: sanitizeStudents returns { sanitized, hasRepairs }, NEVER return the wrapper object!
+    const finalMergedStudents = hasChanges ? sanitizeStudents(workingStudents).sanitized : currentStudents;
+
     return {
       success: true,
       hasChanges,
-      mergedStudents: hasChanges ? sanitizeStudents(workingStudents) : currentStudents,
+      mergedStudents: finalMergedStudents,
       mergedSchedule,
       addedCount,
       updatedCount,
       deletedCount,
       scheduleUpdated,
       summary: summaryParts.length > 0
-        ? `📱 تم دمج تعديلات بوابة المدير (أندرويد) تلقائياً: ${summaryParts.join(' • ')}`
-        : ''
+        ? `📱 تم دمج تعديلات الهاتف تلقائياً: ${summaryParts.join(' • ')}`
+        : '',
+      changes: changeEntries
     };
   } catch (e: any) {
     console.warn('syncAndMergeAndroidPrincipalChanges notice:', e?.message || e);

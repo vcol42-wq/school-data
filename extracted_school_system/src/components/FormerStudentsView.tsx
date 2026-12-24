@@ -145,7 +145,7 @@ export const FormerStudentsView: React.FC<FormerStudentsViewProps> = ({
                         #{std.recordNumber}
                       </td>
                       <td className="py-2 px-2 text-center font-mono font-black text-amber-900 border-r border-slate-200">
-                        ص {std.registerPageNumber || '1'}
+                        ص {std.registerPageNumber || 'لا يوجد'}
                       </td>
                       <td className="py-2 px-3 font-black text-slate-950 text-right border-r border-slate-200 text-xs">
                         {[std.firstName, std.secondName, std.thirdName, std.fourthName].filter(Boolean).join(' ')}

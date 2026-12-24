@@ -1,4 +1,5 @@
 import React from 'react';
+import { APP_VERSION_TAG } from '../constants/version';
 
 interface AppLogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
@@ -38,7 +39,7 @@ export const AppLogo: React.FC<AppLogoProps> = ({
       {showText && (
         <div className="flex items-center select-none shrink-0 relative z-30">
           <span className="font-mono font-black text-xs md:text-sm px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-xs shrink-0 whitespace-nowrap" title="رقم الإصدار">
-            v8.0.1
+            {APP_VERSION_TAG}
           </span>
         </div>
       )}
