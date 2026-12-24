@@ -1,6 +1,7 @@
 import { getSupabase } from './supabaseClient';
-import { Student, StaffMember, StudentMark, DayScheduleMap } from '../types';
+import { Student, StaffMember, StudentMark, DayScheduleMap, AppConfig } from '../types';
 import { canonicalSubject } from './subjectHelper';
+import { buildCloudStaffingSnapshot } from './directorateCloudSync';
 
 export interface SyncStepInfo {
   id: string;
@@ -765,6 +766,15 @@ export async function exportSchoolDataWithProgress(
       : [];
     const hasPendingAndroidScheduleUpdate = pendingPrincipalTickets.some((t: any) => t?.type === 'UPDATE_SCHEDULE');
 
+    let staffingSnapshot: any = undefined;
+    try {
+      const savedCfgRaw = typeof window !== 'undefined' ? localStorage.getItem('diyala_school_config') : null;
+      const parsedCfg: AppConfig = savedCfgRaw
+        ? { ...JSON.parse(savedCfgRaw), schoolName: schoolName || JSON.parse(savedCfgRaw).schoolName }
+        : ({ schoolName, managerName: '', directorateName: '', sectionName: '', passcode: '', developerCode: '', lessonDurationMinutes: 45, breakDurationMinutes: 10, schoolStartHour: '08:00', enableBellSound: true } as AppConfig);
+      staffingSnapshot = buildCloudStaffingSnapshot(schoolId, parsedCfg, staff, students, scheduleMap);
+    } catch (_) {}
+
     const schoolPayload = [
       {
         id: schoolId,
@@ -776,6 +786,7 @@ export async function exportSchoolDataWithProgress(
           ...timingConfig,
           student_pairing_code: studentPairingCode,
           principal_pairing_code: principalPairingCode,
+          ...(staffingSnapshot ? { staffing_snapshot: staffingSnapshot } : {}),
           ...(pendingPrincipalTickets.length > 0 ? { android_principal_changes: pendingPrincipalTickets } : {})
         }
       }

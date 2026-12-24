@@ -8,8 +8,20 @@ enum class ProductType(
 ) {
     THE_PRINCIPAL_DESKTOP(
         code = "BOSS",
-        titleAr = "ترخيص برنامج الحاسوب The Principal v6.3 (سوق مايكروسوفت)",
+        titleAr = "ترخيص إدارة مدرسة — The Principal v8.0.5 (BOSS-L1)",
         defaultTier = "L1",
+        downloadUrl = "https://apps.microsoft.com/detail/9P0SWQHDT4H5"
+    ),
+    DIRECTORATE_PRIMARY_STAFFING(
+        code = "MLK",
+        titleAr = "مفتاح بوابة ملاك التعليم الابتدائي (ثابت • معزول MLK-PRI)",
+        defaultTier = "PRI",
+        downloadUrl = "https://apps.microsoft.com/detail/9P0SWQHDT4H5"
+    ),
+    DIRECTORATE_SECONDARY_STAFFING(
+        code = "MLK",
+        titleAr = "مفتاح بوابة ملاك التعليم الثانوي الموحد (ثابت • معزول MLK-SEC)",
+        defaultTier = "SEC",
         downloadUrl = "https://apps.microsoft.com/detail/9P0SWQHDT4H5"
     ),
     PRINCIPAL_COMPOSITE_CODE(

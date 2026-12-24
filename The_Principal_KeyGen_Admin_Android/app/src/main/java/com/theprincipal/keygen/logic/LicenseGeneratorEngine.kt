@@ -34,6 +34,12 @@ object LicenseGeneratorEngine {
             com.theprincipal.keygen.model.ProductType.THE_PRINCIPAL_DESKTOP -> {
                 generateUnifiedLicense("BOSS", "L1")
             }
+            com.theprincipal.keygen.model.ProductType.DIRECTORATE_PRIMARY_STAFFING -> {
+                generateUnifiedLicense("MLK", "PRI")
+            }
+            com.theprincipal.keygen.model.ProductType.DIRECTORATE_SECONDARY_STAFFING -> {
+                generateUnifiedLicense("MLK", "SEC")
+            }
             com.theprincipal.keygen.model.ProductType.PRINCIPAL_COMPOSITE_CODE -> {
                 val p1 = (1000..9999).random()
                 val suffix = ('A'..'Z').random().toString() + (1..9).random()

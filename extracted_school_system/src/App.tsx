@@ -53,8 +53,17 @@ import { DirectoratePortalView } from './components/DirectoratePortalView';
 import { MobilePrincipalDashboard } from './components/MobilePrincipalDashboard';
 import { TeacherAuthorityHub } from './components/TeacherAuthorityHub';
 import { StudentAccessCodesHub } from './components/StudentAccessCodesHub';
+import { DesktopRoleGatewayModal } from './components/DesktopRoleGatewayModal';
+import { DesktopTeacherView } from './components/DesktopTeacherView';
+import { SimpleCloudDirectorateView } from './components/SimpleCloudDirectorateView';
 import { LicenseModal } from './components/LicenseModal';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Eye, ShieldCheck, LogOut } from 'lucide-react';
+import {
+  DesktopRoleSession,
+  loadDesktopRoleSession,
+  saveDesktopRoleSession,
+  clearDesktopRoleSession
+} from './utils/desktopRoleSession';
 import { exportSchoolData, importGradesAndAttendance, purgeSchoolDataFromCloud, syncAndMergeAndroidPrincipalChanges } from './utils/syncService';
 import { getSupabase } from './utils/supabaseClient';
 import { sanitizeStudents } from './utils/syncEngine';
@@ -214,9 +223,83 @@ export default function App() {
   const isAndroidMergeInFlightRef = useRef<boolean>(false);
   const [principalMergeNotice, setPrincipalMergeNotice] = useState<string | null>(null);
 
-  // Automatic Background Cloud Sync for School, Students, Staff, and Classes
+  // Four-Role Isolated Desktop Session (Admin / Directorate Staffing / School Supervisor Read-Only / Teacher Isolated)
+  const [roleSession, setRoleSession] = useState<DesktopRoleSession | null>(() => {
+    try {
+      const savedCfg = localStorage.getItem('diyala_school_config');
+      const sid = savedCfg ? JSON.parse(savedCfg)?.schoolId : localStorage.getItem('diyala_school_id');
+      return loadDesktopRoleSession(sid || 'directorate_global');
+    } catch {
+      return null;
+    }
+  });
+
+  const isDirectorateIsolated = roleSession?.role === 'directorate';
+  const isSupervisorReadOnly = roleSession?.role === 'supervisor';
+  const isTeacherIsolated = roleSession?.role === 'teacher';
+
+  const handleRoleAuthenticated = (nextSession: DesktopRoleSession) => {
+    const sid = (config.schoolId || localStorage.getItem('diyala_school_id') || 'directorate_global').trim();
+    saveDesktopRoleSession(sid, nextSession);
+    setRoleSession(nextSession);
+    if (nextSession.role === 'directorate' && nextSession.directoratePool) {
+      setSupervisorPortalMode(nextSession.directoratePool);
+    } else if (nextSession.role === 'supervisor' || nextSession.role === 'admin') {
+      setActiveView('launcher');
+    }
+  };
+
+  const handleSwitchDesktopRole = () => {
+    const sid = (config.schoolId || localStorage.getItem('diyala_school_id') || 'directorate_global').trim();
+    clearDesktopRoleSession(sid);
+    clearDesktopRoleSession('directorate_global');
+    setRoleSession(null);
+    setActiveView('launcher');
+  };
+
+  const notifySupervisorReadOnly = () => {
+    setPrincipalMergeNotice('👁️ وضع المشرف التربوي للمشاهدة والتصفح والطباعة فقط — التعديل غير متاح.');
+    setTimeout(() => setPrincipalMergeNotice(null), 4000);
+  };
+
+  const safeSetStudents: React.Dispatch<React.SetStateAction<Student[]>> = isSupervisorReadOnly
+    ? (() => { notifySupervisorReadOnly(); }) as any
+    : setStudents;
+  const safeSetStaffList: React.Dispatch<React.SetStateAction<StaffMember[]>> = isSupervisorReadOnly
+    ? (() => { notifySupervisorReadOnly(); }) as any
+    : setStaffList;
+  const safeSetScheduleMap: React.Dispatch<React.SetStateAction<DayScheduleMap>> = isSupervisorReadOnly
+    ? (() => { notifySupervisorReadOnly(); }) as any
+    : setScheduleMap;
+  const safeSetConfig: React.Dispatch<React.SetStateAction<AppConfig>> = isSupervisorReadOnly
+    ? (() => { notifySupervisorReadOnly(); }) as any
+    : setConfig;
+  const safeSetDocuments: React.Dispatch<React.SetStateAction<OfficialDocument[]>> = isSupervisorReadOnly
+    ? (() => { notifySupervisorReadOnly(); }) as any
+    : setDocuments;
+
+  const SUPERVISOR_BLOCKED_VIEWS: ActiveView[] = [
+    'settings',
+    'sync_center',
+    'smart_schedule',
+    'teacher_authority',
+    'student_codes',
+    'directorate_portal'
+  ];
+
+  const safeSetActiveView = (nextView: ActiveView) => {
+    if (isSupervisorReadOnly && SUPERVISOR_BLOCKED_VIEWS.includes(nextView)) {
+      notifySupervisorReadOnly();
+      return;
+    }
+    setActiveView(nextView);
+  };
+
+  // Automatic Background Cloud Sync for School, Students, Staff, and Classes (ADMIN ROLE ONLY!)
   useEffect(() => {
     if (!isAutoSyncEnabled) return;
+    // STRICT ISOLATION: Supervisor (Read-Only) and Teacher sessions NEVER push admin data to cloud!
+    if (roleSession?.role !== 'admin') return;
     if (!config.schoolId || !config.schoolName || config.schoolName === 'مدرستي النموذجية') return;
     const isPairedSchool = config.schoolId === 'SCH-KAB2-5055' || config.schoolId.startsWith('SCH-');
     if (!isDesktopActivated() && !isPairedSchool) {
@@ -479,6 +562,61 @@ export default function App() {
   // Icon Shape state
   const [iconShape, setIconShape] = useState<'squircle' | 'round'>('squircle');
 
+  // 1. Four-Role Isolated Gateway (works both on fresh Directorate PCs and configured School PCs)
+  if (!roleSession) {
+    return (
+      <DesktopRoleGatewayModal
+        config={config}
+        onAuthenticated={handleRoleAuthenticated}
+      />
+    );
+  }
+
+  // 2. Strictly Isolated Directorate Staffing Shell (MLK-PRI / MLK-SEC ONLY — ZERO access to school administration!)
+  if (isDirectorateIsolated && roleSession) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#f4f8ff] text-slate-900" dir="rtl">
+        <div className="bg-slate-900 text-white px-4 py-2.5 border-b border-slate-800 shadow-sm no-print">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-black">
+              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>{roleSession.displayName} — معزولة كلياً عن إدارات المدارس (الشواغر والنصاب فقط)</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleSwitchDesktopRole}
+              className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>تبديل البوابة / خروج</span>
+            </button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto">
+          <SimpleCloudDirectorateView
+            initialPoolMode={roleSession.directoratePool || 'secondary'}
+            initialPoolPin={roleSession.directoratePoolKey}
+            onBackToApp={handleSwitchDesktopRole}
+            isStandaloneDirectorate={true}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // 3. Strictly Isolated Teacher Shell (Assigned Classes/Subjects in THIS school ONLY!)
+  if (config.schoolId && isTeacherIsolated && roleSession) {
+    return (
+      <DesktopTeacherView
+        session={roleSession}
+        students={students}
+        setStudents={setStudents}
+        config={config}
+        onSwitchRole={handleSwitchDesktopRole}
+      />
+    );
+  }
+
   return (
     <div className={`h-screen flex flex-col theme-${theme} font-${font} transition-colors duration-300 overflow-hidden bg-[var(--theme-bg)] text-[var(--theme-text-main)]`}>
       
@@ -486,19 +624,43 @@ export default function App() {
       <TopHeader
         config={config}
         activeView={activeView}
-        setActiveView={setActiveView}
+        setActiveView={safeSetActiveView}
         scheduleMap={scheduleMap}
-        onOpenPasscode={() => setActiveView('settings')}
+        onOpenPasscode={() => safeSetActiveView('settings')}
         onOpenVoiceModal={() => setShowVoiceModal(true)}
         studentsCount={students.length}
         staffCount={staffList.length}
         iconShape={iconShape}
         setIconShape={setIconShape}
-        isAutoSyncEnabled={isAutoSyncEnabled}
-        onToggleAutoSync={handleToggleAutoSync}
+        isAutoSyncEnabled={isSupervisorReadOnly ? false : isAutoSyncEnabled}
+        onToggleAutoSync={isSupervisorReadOnly ? notifySupervisorReadOnly : handleToggleAutoSync}
         supervisorPortalMode={supervisorPortalMode}
         setSupervisorPortalMode={setSupervisorPortalMode}
+        roleSession={roleSession}
+        onSwitchRole={handleSwitchDesktopRole}
       />
+
+      {/* Persistent Read-Only Banner for Supervisor Mode */}
+      {isSupervisorReadOnly && (
+        <div className="bg-emerald-800 text-white px-4 py-2 border-b border-emerald-900 shadow-sm no-print" dir="rtl">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-black">
+              <Eye className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>{roleSession?.displayName || 'وضع المشرف التربوي'} — تصفح ومشاهدة وطباعة فقط (كافة التعديلات والرفع السحابي معطّلة 🔒)</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSwitchDesktopRole}
+                className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] flex items-center gap-1 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>تبديل الدور</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Scrollable Main View Area - FORCED SCROLL FIX */}
       <div className="flex-1 overflow-y-auto custom-scrollbar relative">
@@ -513,6 +675,17 @@ export default function App() {
                     if (restoredTeachers) setStaffList(restoredTeachers);
                     if (restoredSchedule) setScheduleMap(restoredSchedule);
                     setIsActivated(isDesktopActivated());
+                    // First onboarding automatically enters as Admin
+                    if (onboardConfig.schoolId) {
+                      const initSession: DesktopRoleSession = {
+                        role: 'admin',
+                        displayName: onboardConfig.managerName ? `الإدارة — ${onboardConfig.managerName}` : 'إدارة المدرسة',
+                        remembered: true,
+                        authenticatedAt: Date.now()
+                      };
+                      saveDesktopRoleSession(onboardConfig.schoolId, initSession);
+                      setRoleSession(initSession);
+                    }
                   }}
                 />
             </div>
@@ -520,56 +693,56 @@ export default function App() {
             <>
             {activeView === 'launcher' && (
               <MainLauncher
-                setActiveView={setActiveView}
+                setActiveView={safeSetActiveView}
                 studentsCount={students.length}
                 staffCount={staffList.length}
                 onOpenVoiceModal={() => setShowVoiceModal(true)}
                 students={students}
-                setStudents={setStudents}
+                setStudents={safeSetStudents}
                 scheduleMap={scheduleMap}
                 config={config}
-                onResetData={handleResetData}
+                onResetData={isSupervisorReadOnly ? notifySupervisorReadOnly : handleResetData}
               />
             )}
 
             {activeView === 'schedule' && (
               <ScheduleView
                 scheduleMap={scheduleMap}
-                setScheduleMap={setScheduleMap}
+                setScheduleMap={safeSetScheduleMap}
                 config={config}
-                setConfig={setConfig}
+                setConfig={safeSetConfig}
                 staffList={staffList}
-                setStaffList={setStaffList}
+                setStaffList={safeSetStaffList}
                 students={students}
-                onOpenSmartGenerator={() => setActiveView('smart_schedule')}
+                onOpenSmartGenerator={isSupervisorReadOnly ? undefined : () => safeSetActiveView('smart_schedule')}
               />
             )}
 
-            {activeView === 'smart_schedule' && (
+            {activeView === 'smart_schedule' && !isSupervisorReadOnly && (
               <SmartScheduleGeneratorView
                 scheduleMap={scheduleMap}
-                setScheduleMap={setScheduleMap}
+                setScheduleMap={safeSetScheduleMap}
                 staffList={staffList}
-                setStaffList={setStaffList}
+                setStaffList={safeSetStaffList}
                 students={students}
                 config={config}
-                onBackToLauncher={() => setActiveView('launcher')}
+                onBackToLauncher={() => safeSetActiveView('launcher')}
               />
             )}
 
             {activeView === 'students' && (
               <StudentRegisterView
                 students={students}
-                setStudents={setStudents}
+                setStudents={safeSetStudents}
                 config={config}
-                onOpenStudentCodes={() => setActiveView('student_codes')}
+                onOpenStudentCodes={isSupervisorReadOnly ? undefined : () => safeSetActiveView('student_codes')}
               />
             )}
 
             {activeView === 'student_grades' && (
               <StudentGradesView
                 students={students}
-                setStudents={setStudents}
+                setStudents={safeSetStudents}
                 config={config}
               />
             )}
@@ -577,16 +750,16 @@ export default function App() {
             {activeView === 'attendance' && (
               <StudentAttendanceView
                 students={students}
-                setStudents={setStudents}
+                setStudents={safeSetStudents}
                 config={config}
-                onBackToMain={() => setActiveView('launcher')}
+                onBackToMain={() => safeSetActiveView('launcher')}
               />
             )}
 
             {activeView === 'former_students' && (
               <FormerStudentsView
                 students={students}
-                setStudents={setStudents}
+                setStudents={safeSetStudents}
                 config={config}
               />
             )}
@@ -594,34 +767,34 @@ export default function App() {
             {activeView === 'staff' && (
               <StaffRegisterView
                 staffList={staffList}
-                setStaffList={setStaffList}
+                setStaffList={safeSetStaffList}
                 config={config}
                 scheduleMap={scheduleMap}
               />
             )}
 
-            {activeView === 'teacher_authority' && (
+            {activeView === 'teacher_authority' && !isSupervisorReadOnly && (
               <TeacherAuthorityHub
                 staffList={staffList}
-                setStaffList={setStaffList}
+                setStaffList={safeSetStaffList}
                 config={config}
                 scheduleMap={scheduleMap}
-                onBackToMain={() => setActiveView('launcher')}
+                onBackToMain={() => safeSetActiveView('launcher')}
               />
             )}
 
-            {activeView === 'student_codes' && (
+            {activeView === 'student_codes' && !isSupervisorReadOnly && (
               <StudentAccessCodesHub
                 students={students}
                 config={config}
-                onBackToMain={() => setActiveView('launcher')}
+                onBackToMain={() => safeSetActiveView('launcher')}
               />
             )}
 
             {activeView === 'stats' && (
               <StatisticsView
                 staffList={staffList}
-                setStaffList={setStaffList}
+                setStaffList={safeSetStaffList}
                 students={students}
                 scheduleMap={scheduleMap}
               />
@@ -630,7 +803,7 @@ export default function App() {
             {activeView === 'print' && (
               <PrintingCenterView
                 documents={documents}
-                setDocuments={setDocuments}
+                setDocuments={safeSetDocuments}
                 config={config}
               />
             )}
@@ -654,7 +827,7 @@ export default function App() {
             {activeView === 'alarm' && (
               <AlarmTimerView
                 config={config}
-                setConfig={setConfig}
+                setConfig={safeSetConfig}
               />
             )}
 
@@ -664,17 +837,17 @@ export default function App() {
               />
             )}
 
-            {activeView === 'teacher_portal' && (
+            {activeView === 'teacher_portal' && !isSupervisorReadOnly && (
               <TeacherPortalView
                 students={students}
-                setStudents={setStudents}
+                setStudents={safeSetStudents}
                 staffList={staffList}
                 config={config}
-                onBackToMain={() => setActiveView('launcher')}
+                onBackToMain={() => safeSetActiveView('launcher')}
               />
             )}
 
-            {activeView === 'settings' && (
+            {activeView === 'settings' && !isSupervisorReadOnly && (
               <SettingsView
                 config={config}
                 setConfig={setConfig}
@@ -688,32 +861,32 @@ export default function App() {
               />
             )}
 
-            {activeView === 'approval_dashboard' && (
+            {activeView === 'approval_dashboard' && !isSupervisorReadOnly && (
               <ApprovalDashboard schoolId={config.schoolId || 'school_01'} />
             )}
 
-            {activeView === 'sync_center' && (
+            {activeView === 'sync_center' && !isSupervisorReadOnly && (
               <SyncCenterView
                 students={students}
                 setStudents={setStudents}
                 staffList={staffList}
                 config={config}
                 scheduleMap={scheduleMap}
-                onBackToMain={() => setActiveView('launcher')}
+                onBackToMain={() => safeSetActiveView('launcher')}
               />
             )}
 
             {activeView === 'management_tips' && (
               <ManagementTipsView
-                onBack={() => setActiveView('launcher')}
+                onBack={() => safeSetActiveView('launcher')}
               />
             )}
 
             {activeView === 'cloud_schedule' && (
               <CloudScheduleView
                 currentSchedule={scheduleMap}
-                onImport={(newSchedule) => setScheduleMap(newSchedule)}
-                onBack={() => setActiveView('launcher')}
+                onImport={isSupervisorReadOnly ? (() => notifySupervisorReadOnly()) : ((newSchedule) => setScheduleMap(newSchedule))}
+                onBack={() => safeSetActiveView('launcher')}
                 students={students}
                 staffList={staffList}
               />
@@ -725,14 +898,19 @@ export default function App() {
                 staffList={staffList}
                 schedule={scheduleMap}
                 schoolName={config.schoolName || 'مدرستنا'}
-                onBack={() => setActiveView('launcher')}
+                onBack={() => safeSetActiveView('launcher')}
               />
             )}
 
-            {activeView === 'directorate_portal' && (
+            {activeView === 'directorate_portal' && !isSupervisorReadOnly && (
               <DirectoratePortalView
                 portalMode={supervisorPortalMode}
-                onBackToApp={() => setActiveView('launcher')}
+                poolPin={roleSession?.directoratePoolKey}
+                onBackToApp={() => safeSetActiveView('launcher')}
+                localConfig={config}
+                localStaff={staffList}
+                localStudents={students}
+                localScheduleMap={scheduleMap}
               />
             )}
           </>
@@ -745,10 +923,10 @@ export default function App() {
         isOpen={showVoiceModal}
         onClose={() => setShowVoiceModal(false)}
         students={students}
-        setStudents={setStudents}
+        setStudents={safeSetStudents}
         staffList={staffList}
-        setStaffList={setStaffList}
-        setActiveView={setActiveView}
+        setStaffList={safeSetStaffList}
+        setActiveView={safeSetActiveView}
         setTheme={setTheme}
         config={config}
       />

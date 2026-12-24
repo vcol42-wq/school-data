@@ -1,5 +1,6 @@
 import { getSupabase } from './supabaseClient';
-import { Student, StaffMember, StudentMark, DayScheduleMap } from '../types';
+import { Student, StaffMember, StudentMark, DayScheduleMap, AppConfig } from '../types';
+import { buildCloudStaffingSnapshot } from './directorateCloudSync';
 import { 
   standardizeGradeName, 
   standardizeSectionName, 
@@ -321,9 +322,21 @@ export async function exportSchoolData(
     const pendingPrincipalTickets: AndroidPrincipalChangeTicket[] = Array.isArray(existingCloudConfig.android_principal_changes)
       ? existingCloudConfig.android_principal_changes
       : [];
+
+    // Build lightweight, privacy-safe staffing snapshot for Directorate Portal (ZERO student names/grades)
+    let staffingSnapshot: any = undefined;
+    try {
+      const savedCfgRaw = typeof window !== 'undefined' ? localStorage.getItem('diyala_school_config') : null;
+      const parsedCfg: AppConfig = savedCfgRaw
+        ? { ...JSON.parse(savedCfgRaw), schoolName: schoolName || JSON.parse(savedCfgRaw).schoolName }
+        : ({ schoolName, managerName: '', directorateName: '', sectionName: '', passcode: '', developerCode: '', lessonDurationMinutes: 45, breakDurationMinutes: 10, schoolStartHour: '08:00', enableBellSound: true } as AppConfig);
+      staffingSnapshot = buildCloudStaffingSnapshot(schoolId, parsedCfg, staff, students, scheduleMap);
+    } catch (_) {}
+
     const mergedSchoolConfig: Record<string, any> = {
       ...existingCloudConfig,
-      ...timingConfig
+      ...timingConfig,
+      ...(staffingSnapshot ? { staffing_snapshot: staffingSnapshot } : {})
     };
     if (pendingPrincipalTickets.length > 0) {
       mergedSchoolConfig.android_principal_changes = pendingPrincipalTickets;
@@ -1286,7 +1299,8 @@ export async function sendPairingRequest(payload: {
 }
 
 /**
- * Sends an administrative directive (instruction) to all teachers/staff and students
+ * Embedded image marker tokens for administrative directives & homework.
+ */
 export const DIRECTIVE_IMG_START = '[IMG_DATA]';
 export const DIRECTIVE_IMG_END = '[/IMG_DATA]';
 

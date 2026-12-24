@@ -44,13 +44,22 @@ function createWindow() {
   const initialWidth = Math.min(idealWidth, Math.max(768, Math.floor(workAreaWidth * 0.96)));
   const initialHeight = Math.min(idealHeight, Math.max(520, Math.floor(workAreaHeight * 0.94)));
 
+  let appVersion = '8.0.5';
+  try {
+    const pkgPath = path.join(__dirname, 'package.json');
+    if (fs.existsSync(pkgPath)) {
+      const pkgData = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
+      if (pkgData?.version) appVersion = pkgData.version;
+    }
+  } catch (_) {}
+
   const win = new BrowserWindow({
     width: initialWidth,
     height: initialHeight,
     minWidth: 720,
     minHeight: 480,
     center: true,
-    title: 'نظام الإدارة المدرسية المتكامل - The Principal v8.0.1 Super Edition',
+    title: `نظام الإدارة المدرسية المتكامل - The Principal v${appVersion} Super Edition`,
     icon: iconPath,
     backgroundColor: '#f8fafc',
     show: false,

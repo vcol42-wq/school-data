@@ -69,15 +69,67 @@ import {
   getSupervisorMessages, 
   updateSupervisorMessageStatus 
 } from '../utils/directorateMessaging';
+import { SimpleCloudDirectorateView } from './SimpleCloudDirectorateView';
+import { AppConfig, StaffMember, Student } from '../types';
 
 interface DirectoratePortalViewProps {
   portalMode?: SupervisorPortalMode; // 'primary' | 'secondary'
+  poolPin?: string;
   onBackToApp: () => void;
+  localConfig?: AppConfig;
+  localStaff?: StaffMember[];
+  localStudents?: Student[];
+  localScheduleMap?: DayScheduleMap;
 }
 
 export const DirectoratePortalView: React.FC<DirectoratePortalViewProps> = ({ 
   portalMode = 'secondary', 
-  onBackToApp 
+  poolPin,
+  onBackToApp,
+  localConfig,
+  localStaff,
+  localStudents,
+  localScheduleMap
+}) => {
+  const [showAdvancedLegacyMode, setShowAdvancedLegacyMode] = useState(false);
+
+  if (!showAdvancedLegacyMode) {
+    return (
+      <SimpleCloudDirectorateView
+        initialPoolMode={portalMode}
+        initialPoolPin={poolPin}
+        onBackToApp={onBackToApp}
+        onSwitchToAdvanced={() => setShowAdvancedLegacyMode(true)}
+        localConfig={localConfig}
+        localStaff={localStaff}
+        localStudents={localStudents}
+        localScheduleMap={localScheduleMap}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="max-w-7xl mx-auto px-4 pt-3 no-print" dir="rtl">
+        <button
+          type="button"
+          onClick={() => setShowAdvancedLegacyMode(false)}
+          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-sm cursor-pointer"
+        >
+          ← العودة إلى العرض السحابي المبسط للملاكين (النصاب والشواغر الحية)
+        </button>
+      </div>
+      <LegacyDirectoratePortalView portalMode={portalMode} onBackToApp={onBackToApp} />
+    </div>
+  );
+};
+
+const LegacyDirectoratePortalView: React.FC<{
+  portalMode?: SupervisorPortalMode;
+  onBackToApp: () => void;
+}> = ({
+  portalMode = 'secondary',
+  onBackToApp
 }) => {
   // Is this portal Primary or Secondary?
   const isPrimary = portalMode === 'primary';

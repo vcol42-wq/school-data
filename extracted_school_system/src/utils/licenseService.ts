@@ -109,6 +109,45 @@ export function isValidUnifiedLicenseKey(key: string): boolean {
 }
 
 /**
+ * Checks whether a key is a valid School Admin license key issued by Master KeyGen (BOSS-L1-XXXX-XXXX-CC).
+ */
+export function isValidSchoolAdminKey(key: string): boolean {
+  const clean = (key || '').trim().toUpperCase();
+  if (!clean.startsWith('BOSS-')) return false;
+  return isValidUnifiedLicenseKey(clean);
+}
+
+/**
+ * Parses a valid Directorate Staffing Key issued by Master KeyGen:
+ * - MLK-PRI-XXXX-XXXX-CC -> 'primary' (ملاك التعليم الابتدائي المعزول)
+ * - MLK-SEC-XXXX-XXXX-CC -> 'secondary' (ملاك التعليم الثانوي الموحد)
+ * Returns null for any invalid, tampered, or non-staffing key.
+ */
+export function parseDirectoratePoolFromKey(key: string): 'primary' | 'secondary' | null {
+  const clean = (key || '').trim().toUpperCase();
+  if (!isValidUnifiedLicenseKey(clean)) return null;
+  if (clean.startsWith('MLK-PRI-')) return 'primary';
+  if (clean.startsWith('MLK-SEC-')) return 'secondary';
+  return null;
+}
+
+/**
+ * Saves a cryptographically verified KeyGen school license locally (used when activating offline or via Gate 1).
+ */
+export function saveVerifiedSchoolLicenseLocally(key: string, schoolName?: string): LicenseRecord {
+  const cleanKey = key.trim().toUpperCase();
+  const record: LicenseRecord = {
+    license_key: cleanKey,
+    school_name: (schoolName || 'مدرستي').trim(),
+    machine_fingerprint: getMachineFingerprint(),
+    is_activated: true,
+    activated_at: new Date().toISOString()
+  };
+  localStorage.setItem(LOCAL_LICENSE_STORAGE_KEY, JSON.stringify(record));
+  return record;
+}
+
+/**
  * Verify and activate a lifetime product license key in Supabase.
  */
 export async function activateDesktopLicense(

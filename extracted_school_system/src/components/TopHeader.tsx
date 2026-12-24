@@ -43,7 +43,9 @@ import { getSupabaseUrl, getSupabaseKey } from '../utils/supabaseClient';
 import { LicenseModal } from './LicenseModal';
 import { AndroidAppModal } from './AndroidAppModal';
 import { IntegrationGuideModal } from './IntegrationGuideModal';
-import { isDesktopActivated } from '../utils/licenseService';
+import { isDesktopActivated, parseDirectoratePoolFromKey } from '../utils/licenseService';
+import { DesktopRoleSession } from '../utils/desktopRoleSession';
+import { fetchCloudDirectorateStaffing } from '../utils/directorateCloudSync';
 
 interface TopHeaderProps {
   config: AppConfig;
@@ -60,6 +62,8 @@ interface TopHeaderProps {
   onToggleAutoSync?: () => void;
   supervisorPortalMode?: 'primary' | 'secondary';
   setSupervisorPortalMode?: (mode: 'primary' | 'secondary') => void;
+  roleSession?: DesktopRoleSession | null;
+  onSwitchRole?: () => void;
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
@@ -76,7 +80,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   isAutoSyncEnabled = true,
   onToggleAutoSync,
   supervisorPortalMode = 'secondary',
-  setSupervisorPortalMode
+  setSupervisorPortalMode,
+  roleSession,
+  onSwitchRole
 }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [showPairingModal, setShowPairingModal] = useState(false);
@@ -159,11 +165,36 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   const handleNavClick = (view: ActiveView) => {
     if (view === 'directorate_portal') {
       setIsSidebarOpen(false);
+      if (roleSession?.role === 'supervisor') {
+        setActiveView('directorate_portal');
+        return;
+      }
       setShowSupervisorModal(true);
       return;
     }
     setActiveView(view);
     setIsSidebarOpen(false);
+  };
+
+  const handleSubmitSupervisorPin = async () => {
+    const clean = supervisorPin.trim().toUpperCase();
+    const parsedPool = parseDirectoratePoolFromKey(clean);
+    if (!parsedPool) {
+      setSupervisorPinError(true);
+      return;
+    }
+    try {
+      const res = await fetchCloudDirectorateStaffing(clean);
+      if (res.authorized && res.pool) {
+        setSupervisorPortalMode?.(res.pool);
+        setActiveView('directorate_portal');
+        setShowSupervisorModal(false);
+        setSupervisorPin('');
+        setSupervisorPinError(false);
+        return;
+      }
+    } catch {}
+    setSupervisorPinError(true);
   };
 
   return (
@@ -303,6 +334,20 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </button>
           )}
 
+              {/* Switch Role / Sign Out Gateway Button */}
+              {onSwitchRole && (
+                <button
+                  onClick={onSwitchRole}
+                  title="تبديل الدور (الإدارة • المشرف • الأستاذ)"
+                  className="p-1 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 transition-all border border-blue-200 shrink-0 cursor-pointer shadow-2xs flex items-center gap-1"
+                >
+                  <Lock className="w-3.5 h-3.5 text-blue-700" />
+                  <span className="hidden lg:inline text-[11px] font-black">
+                    {roleSession?.role === 'supervisor' ? 'مشرف (تبديل)' : 'تبديل الدور'}
+                  </span>
+                </button>
+              )}
+
               {/* Supervisor Mode Direct Gateway Button */}
               <button
                 onClick={() => setShowSupervisorModal(true)}
@@ -313,14 +358,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 <span className="hidden xl:inline text-[11px] font-black">الإشراف</span>
               </button>
 
-              {/* Lock / Settings Trigger */}
-              <button
-                onClick={onOpenPasscode}
-                title="رمز الحماية والإعدادات"
-                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors border border-slate-200 shrink-0 cursor-pointer"
-              >
-                <Lock className="w-4 h-4" />
-              </button>
+              {/* Lock / Settings Trigger (hidden in Supervisor Read-Only mode) */}
+              {roleSession?.role !== 'supervisor' && (
+                <button
+                  onClick={onOpenPasscode}
+                  title="رمز الحماية والإعدادات"
+                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors border border-slate-200 shrink-0 cursor-pointer"
+                >
+                  <Lock className="w-4 h-4" />
+                </button>
+              )}
             </div>
 
           </div>
@@ -581,7 +628,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 صفحات وتطبيقات النظام
               </div>
 
-              {navMenuItems.map((item) => {
+              {navMenuItems
+                .filter((item) => {
+                  if (roleSession?.role === 'supervisor') {
+                    return !['settings', 'sync_center', 'student_codes', 'directorate_portal'].includes(item.id);
+                  }
+                  return true;
+                })
+                .map((item) => {
                 const IconComponent = item.icon;
                 const isActive = activeView === item.id;
                 return (
@@ -648,71 +702,42 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
             <div className="space-y-3">
               <p className="text-xs text-slate-600 leading-relaxed font-bold">
-                أدخل رمز المشرف للدخول للبوابة المعنية (الرمز هو من يحدد حوض الإشراف المعزول):
+                أدخل مفتاح إدارة الملاك المولّد من تطبيق المفاتيح (نوع المفتاح يحدد ملاك الابتدائي أو الثانوي تلقائياً):
               </p>
 
               <div className="grid grid-cols-2 gap-2 text-center text-[10.5px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => setSupervisorPin('1111')}
-                  className={`p-2 rounded-lg border transition ${
-                    supervisorPin === '1111' 
-                      ? 'bg-amber-100 border-amber-400 text-amber-900 ring-2 ring-amber-400/40' 
-                      : 'bg-amber-50/60 border-amber-200 text-amber-800 hover:bg-amber-100'
-                  }`}
-                >
-                  <span className="block font-black text-xs">إشراف الابتدائي</span>
-                  <span className="text-[10px] font-mono opacity-80">الرمز: 1111</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSupervisorPin('2222')}
-                  className={`p-2 rounded-lg border transition ${
-                    supervisorPin === '2222' || supervisorPin === '2026'
-                      ? 'bg-indigo-100 border-indigo-400 text-indigo-900 ring-2 ring-indigo-400/40' 
-                      : 'bg-indigo-50/60 border-indigo-200 text-indigo-800 hover:bg-indigo-100'
-                  }`}
-                >
-                  <span className="block font-black text-xs">إشراف الثانوي الموحد</span>
-                  <span className="text-[10px] font-mono opacity-80">الرمز: 2222 / 2026</span>
-                </button>
+                <div className="p-2 rounded-lg border bg-amber-50/70 border-amber-200 text-amber-900">
+                  <span className="block font-black text-xs">ملاك الابتدائي</span>
+                  <span className="text-[10px] font-mono opacity-80">MLK-PRI-...</span>
+                </div>
+                <div className="p-2 rounded-lg border bg-indigo-50/70 border-indigo-200 text-indigo-900">
+                  <span className="block font-black text-xs">ملاك الثانوي الموحد</span>
+                  <span className="text-[10px] font-mono opacity-80">MLK-SEC-...</span>
+                </div>
               </div>
 
               <div>
                 <input
-                  type="password"
-                  maxLength={6}
+                  type="text"
+                  dir="ltr"
+                  maxLength={32}
                   value={supervisorPin}
                   onChange={(e) => {
-                    setSupervisorPin(e.target.value);
+                    setSupervisorPin(e.target.value.toUpperCase());
                     setSupervisorPinError(false);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
-                      if (supervisorPin === '1111') {
-                        setSupervisorPortalMode?.('primary');
-                        setActiveView('directorate_portal');
-                        setShowSupervisorModal(false);
-                        setSupervisorPin('');
-                        setSupervisorPinError(false);
-                      } else if (supervisorPin === '2222' || supervisorPin === '2026') {
-                        setSupervisorPortalMode?.('secondary');
-                        setActiveView('directorate_portal');
-                        setShowSupervisorModal(false);
-                        setSupervisorPin('');
-                        setSupervisorPinError(false);
-                      } else {
-                        setSupervisorPinError(true);
-                      }
+                      handleSubmitSupervisorPin();
                     }
                   }}
-                  placeholder="أدخل رمز المشرف هنا"
-                  className="w-full text-center tracking-widest text-lg font-mono font-black py-2.5 rounded-xl border-2 border-slate-300 focus:border-indigo-600 focus:outline-hidden bg-slate-50 text-slate-900"
+                  placeholder="MLK-PRI-XXXX-XXXX-XX"
+                  className="w-full text-center tracking-widest text-sm font-mono font-black py-2.5 px-3 rounded-xl border-2 border-slate-300 focus:border-indigo-600 focus:outline-hidden bg-slate-50 text-slate-900"
                   autoFocus
                 />
                 {supervisorPinError && (
                   <p className="text-rose-600 text-xs font-bold mt-1 text-center">
-                    الرمز غير معتمد. استخدم (1111) للابتدائي، أو (2222 / 2026) للثانوي.
+                    المفتاح غير معتمد. يجب استخدام مفتاح ملاك صحيح مولّد من تطبيق توليد المفاتيح (MLK-PRI أو MLK-SEC).
                   </p>
                 )}
               </div>
@@ -732,23 +757,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (supervisorPin === '1111') {
-                    setSupervisorPortalMode?.('primary');
-                    setActiveView('directorate_portal');
-                    setShowSupervisorModal(false);
-                    setSupervisorPin('');
-                    setSupervisorPinError(false);
-                  } else if (supervisorPin === '2222' || supervisorPin === '2026') {
-                    setSupervisorPortalMode?.('secondary');
-                    setActiveView('directorate_portal');
-                    setShowSupervisorModal(false);
-                    setSupervisorPin('');
-                    setSupervisorPinError(false);
-                  } else {
-                    setSupervisorPinError(true);
-                  }
-                }}
+                onClick={handleSubmitSupervisorPin}
                 className="px-4 py-2 rounded-xl text-xs font-black bg-slate-900 hover:bg-slate-800 text-amber-400 transition cursor-pointer shadow-md flex items-center gap-1.5"
               >
                 <ShieldCheck className="w-4 h-4" />
