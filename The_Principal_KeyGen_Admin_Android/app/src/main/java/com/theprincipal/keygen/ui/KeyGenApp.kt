@@ -215,11 +215,64 @@ vcol42@gmail.com
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "⚡ توليد ترخيص جديد",
+                            text = "⚡ توليد ترخيص أو مفتاح ملاك جديد",
                             color = Color.White,
                             fontWeight = FontWeight.Black,
                             fontSize = 14.sp
                         )
+
+                        // Quick 3-Button Selector: School / Primary Staffing / Secondary Staffing
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val quickItems = listOf(
+                                Triple(ProductType.THE_PRINCIPAL_DESKTOP, "🏛️ مدرسة", Color(0xFF2563EB)),
+                                Triple(ProductType.DIRECTORATE_PRIMARY_STAFFING, "📘 ملاك ابتدائي", Color(0xFFD97706)),
+                                Triple(ProductType.DIRECTORATE_SECONDARY_STAFFING, "🎓 ملاك ثانوي", Color(0xFF7C3AED))
+                            )
+                            quickItems.forEach { (prod, label, accentColor) ->
+                                val isSel = selectedProduct == prod
+                                Surface(
+                                    onClick = {
+                                        selectedProduct = prod
+                                        if (clientName.isBlank() || clientName == "ملاك التعليم الابتدائي" || clientName == "ملاك التعليم الثانوي الموحد") {
+                                            if (prod == ProductType.DIRECTORATE_PRIMARY_STAFFING) {
+                                                clientName = "ملاك التعليم الابتدائي"
+                                            } else if (prod == ProductType.DIRECTORATE_SECONDARY_STAFFING) {
+                                                clientName = "ملاك التعليم الثانوي الموحد"
+                                            } else if (clientName == "ملاك التعليم الابتدائي" || clientName == "ملاك التعليم الثانوي الموحد") {
+                                                clientName = ""
+                                            }
+                                        }
+                                    },
+                                    color = if (isSel) accentColor.copy(alpha = 0.28f) else Color(0xFF1F2937),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) accentColor else Color(0xFF374151)),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = Color.White,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = if (prod == ProductType.THE_PRINCIPAL_DESKTOP) "BOSS-L1" else "${prod.code}-${prod.defaultTier}",
+                                            color = if (isSel) Color(0xFFFDE68A) else Color(0xFF9CA3AF),
+                                            fontSize = 9.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         // Product Selection Dropdown
                         Column {
