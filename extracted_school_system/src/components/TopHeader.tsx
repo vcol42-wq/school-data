@@ -142,6 +142,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     { id: 'launcher' as ActiveView, label: 'الشاشة الرئيسية (Home)', icon: Home, color: 'bg-amber-500' },
     { id: 'schedule' as ActiveView, label: '1. جدول الحصص والتوقيتات', icon: CalendarDays, color: 'bg-blue-600' },
     { id: 'students' as ActiveView, label: '2. الطلاب المستمرون والشعب', icon: GraduationCap, color: 'bg-emerald-600' },
+    { id: 'student_codes' as ActiveView, label: '2.1 أكواد وباركود الطلبة (QR)', icon: ShieldCheck, color: 'bg-sky-600' },
     { id: 'student_grades' as ActiveView, label: '3. سجل الدرجات والتقييمات', icon: ClipboardList, color: 'bg-orange-600' },
     { id: 'attendance' as ActiveView, label: '4. سجل ومتابعة الغيابات', icon: UserCheck, color: 'bg-rose-600' },
     { id: 'staff' as ActiveView, label: '5. سجل وتوزيع الكادر', icon: Users, color: 'bg-purple-600' },

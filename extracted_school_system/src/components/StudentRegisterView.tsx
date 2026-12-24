@@ -49,7 +49,8 @@ import {
   Clock,
   ChevronDown,
   ChevronUp,
-  ImagePlus
+  ImagePlus,
+  QrCode
 } from 'lucide-react';
 import { DirectivesModal } from './DirectivesModal';
 
@@ -90,12 +91,14 @@ interface StudentRegisterViewProps {
   students: Student[];
   setStudents: React.Dispatch<React.SetStateAction<Student[]>>;
   config: AppConfig;
+  onOpenStudentCodes?: () => void;
 }
 
 export const StudentRegisterView: React.FC<StudentRegisterViewProps> = ({
   students,
   setStudents,
-  config
+  config,
+  onOpenStudentCodes
 }) => {
   // Navigation Tabs: 'active' (مستمرون) vs 'archive' (أرشيف المتخرجين)
   const [activeTab, setActiveTab] = useState<'active' | 'archive'>('active');
@@ -975,6 +978,18 @@ ${targetSection ? `تم استيراد شعبة (${targetSection}) على حده
               <Award className="w-4 h-4 text-amber-600" />
               <span>الترفيع السنوي</span>
             </button>
+
+            {onOpenStudentCodes && (
+              <button
+                type="button"
+                onClick={onOpenStudentCodes}
+                className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                title="فتح بوابة توليد أكواد وباركود QR للطلبة وطباعة بطاقات A4"
+              >
+                <QrCode className="w-4 h-4" />
+                <span>أكواد وباركود الطلبة 🎫</span>
+              </button>
+            )}
 
             <button
               type="button"

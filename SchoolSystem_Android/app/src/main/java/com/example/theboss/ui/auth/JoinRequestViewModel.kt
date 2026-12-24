@@ -34,7 +34,12 @@ class JoinRequestViewModel @Inject constructor(
         schoolCode: String,
         schoolName: String,
         url: String,
-        apiKey: String
+        apiKey: String,
+        studentCode: String = "",
+        studentName: String = "",
+        recordNumber: String = "",
+        grade: String = "",
+        section: String = ""
     ) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -46,6 +51,15 @@ class JoinRequestViewModel @Inject constructor(
                 url = url.ifBlank { null },
                 apiKey = apiKey.ifBlank { null }
             )
+            if (studentCode.isNotBlank() || studentName.isNotBlank()) {
+                repository.bindStudentFromPersonalQr(
+                    studentCode = studentCode,
+                    studentName = studentName,
+                    recordNumber = recordNumber,
+                    grade = grade,
+                    section = section
+                )
+            }
             if (schoolId.isNotBlank() && schoolId != "independent_student" && schoolId != "school_01") {
                 com.school.system.utils.RoleManager.lockRole(context, com.school.system.utils.AppRole.STUDENT)
             }

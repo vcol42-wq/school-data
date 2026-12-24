@@ -1,4 +1,4 @@
-export type ActiveView = 
+export type ActiveView =
   | 'launcher'
   | 'schedule'
   | 'smart_schedule'
@@ -21,6 +21,7 @@ export type ActiveView =
   | 'cloud_schedule'
   | 'mobile_dashboard'
   | 'teacher_authority'
+  | 'student_codes'
   | 'directorate_portal';
 
 export type AppTheme = 'cream' | 'burgundy' | 'sky' | 'emerald' | 'night' | 'moon';
@@ -125,16 +126,16 @@ export interface StudentMark {
   finalExam?: number;     // امتحان آخر السنة
   secondRound?: number;   // امتحان الدور الثاني
   finalGrade?: number;    // الدرجة النهائية
-  
+
   // تفاصيل سجل اليومي والشهور (المبسطة للمدير)
   month1Daily?: number;    // مجم ش1
   month1Written?: number;  // تحر ش1
   month1?: number;         // ش1 = مجم + تحر
-  
+
   month2Daily?: number;    // مجم ش2
   month2Written?: number;  // تحر ش2
   month2?: number;         // ش2 = مجم + تحر
-  
+
   midtermDaily?: number;   // يومي نصف السنة (مجم)
   midtermWritten?: number; // تحريري نصف السنة (تحر)
 

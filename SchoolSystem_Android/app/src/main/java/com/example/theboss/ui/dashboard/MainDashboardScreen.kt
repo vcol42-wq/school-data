@@ -89,6 +89,20 @@ class DashboardViewModel @Inject constructor(
     val todayAttendance: StateFlow<TodayAttendanceSnapshot> = repository.todayAttendance
     val reportCardRows: StateFlow<List<StudentReportCardRow>> = repository.reportCardRows
     val totalCumulativeAbsences: StateFlow<Int> = repository.totalCumulativeAbsences
+    val requirePersonalCode: StateFlow<Boolean> = repository.requirePersonalCode
+    val verifiedStudentCode: StateFlow<String?> = repository.verifiedStudentCode
+
+    fun verifyPersonalCode(enteredCode: String, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val res = repository.verifyAndBindStudentPersonalCode(enteredCode)
+            if (res.isSuccess) {
+                onDone(true, res.getOrNull() ?: "تم التفعيل بنجاح ✓")
+                refreshData()
+            } else {
+                onDone(false, res.exceptionOrNull()?.message ?: "كود الطالب غير صحيح")
+            }
+        }
+    }
 
     val schoolName = repository.getSchoolName() ?: "ثانوية كعب بن مالك المسائية"
 
@@ -246,7 +260,16 @@ fun MainDashboardScreen(
     val todayAttendance by viewModel.todayAttendance.collectAsState()
     val reportCardRows by viewModel.reportCardRows.collectAsState()
     val totalCumulativeAbsences by viewModel.totalCumulativeAbsences.collectAsState()
+    val requirePersonalCode by viewModel.requirePersonalCode.collectAsState()
+    val verifiedStudentCode by viewModel.verifiedStudentCode.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+
+    val isPersonalDataLocked = requirePersonalCode && verifiedStudentCode.isNullOrBlank()
+    var showPersonalCodeDialog by remember { mutableStateOf(false) }
+    var personalCodeInput by remember { mutableStateOf("") }
+    var isVerifyingCode by remember { mutableStateOf(false) }
+    var personalCodeFeedback by remember { mutableStateOf<String?>(null) }
+    val dashContext = androidx.compose.ui.platform.LocalContext.current
 
     var currentTab by remember { mutableIntStateOf(0) }
     var compactAttendanceWidget by rememberSaveable { mutableStateOf(false) }
@@ -324,17 +347,19 @@ fun MainDashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // 0. بطاقة حالة الدوام المباشرة لولي الأمر (العلامة العامة + الحضور في الدرس الحالي + العداد التراكمي للغيابات)
-                        item(span = { GridItemSpan(2) }) {
-                            LiveTodayAttendanceBannerCard(
-                                snapshot = todayAttendance,
-                                attendanceList = attendance,
-                                cumulativeAbsencesCount = totalCumulativeAbsences,
-                                onOpenAttendanceLog = onParentAttendanceClick
-                            )
+                        // 0. بطاقة حالة الدوام المباشرة لولي الأمر (تُقفل فقط عند تفعيل قفل الكود الفريد وعدم التوثيق)
+                        if (!isPersonalDataLocked) {
+                            item(span = { GridItemSpan(2) }) {
+                                LiveTodayAttendanceBannerCard(
+                                    snapshot = todayAttendance,
+                                    attendanceList = attendance,
+                                    cumulativeAbsencesCount = totalCumulativeAbsences,
+                                    onOpenAttendanceLog = onParentAttendanceClick
+                                )
+                            }
                         }
 
-                        // 1. Class Timetable & Schedule Hub (جدول دروس الشعبة الأسبوعي في الأعلى تماماً)
+                        // 1. Class Timetable & Schedule Hub (جدول دروس الشعبة الأسبوعي مفتوح دائماً للجميع)
                         item(span = { GridItemSpan(2) }) {
                             StudentScheduleViewerCard(
                                 onClick = onScheduleClick,
@@ -343,15 +368,127 @@ fun MainDashboardScreen(
                             )
                         }
 
-                        // 1.5. بطاقة الدرجات التراكمية الشاملة لجميع الدروس (تحفظ الأشهر السابقة ولا تمحوها + إجمالي الغيابات التراكمي)
+                        // 1.5. بطاقة الدرجات التراكمية الشاملة أو بطاقة قفل الكود الشخصي
                         item(span = { GridItemSpan(2) }) {
-                            UnifiedStudentReportCard(
-                                rows = reportCardRows,
-                                attendanceList = attendance,
-                                cumulativeAbsencesCount = totalCumulativeAbsences,
-                                isRefreshing = isRefreshing,
-                                onRefresh = { viewModel.refreshData() }
-                            )
+                            if (isPersonalDataLocked) {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                                    border = BorderStroke(1.5.dp, Color(0xFFF59E0B)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Surface(
+                                            color = Color(0xFFFEF3C7),
+                                            shape = CircleShape,
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFFB45309), modifier = Modifier.size(26.dp))
+                                            }
+                                        }
+                                        Text(
+                                            text = "الدرجات والغيابات الشخصية محمية بالكود الفريد 🔒",
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 14.sp,
+                                            color = Color(0xFF78350F),
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = "الجدول الأسبوعي والتوجيهات والتحضيرات مفتوحة لك، ولعرض درجاتك وسجل غياباتك أدخل الكود الشخصي المطبوع على بطاقتك المدرسية (أو امسح الباركود من الإعدادات).",
+                                            fontSize = 11.5.sp,
+                                            color = Color(0xFF92400E),
+                                            textAlign = TextAlign.Center,
+                                            lineHeight = 17.sp
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Button(
+                                                onClick = {
+                                                    personalCodeFeedback = null
+                                                    showPersonalCodeDialog = true
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857)),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("إدخال الكود الشخصي", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                                            }
+                                            OutlinedButton(
+                                                onClick = onSettingsClick,
+                                                shape = RoundedCornerShape(12.dp),
+                                                border = BorderStroke(1.dp, Color(0xFFD97706))
+                                            ) {
+                                                Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = Color(0xFFB45309), modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("مسح QR", color = Color(0xFFB45309), fontWeight = FontWeight.Black, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    // شريط التوثيق الشخصي المختصر
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (!verifiedStudentCode.isNullOrBlank()) Color(0xFFECFDF5) else Color(0xFFEFF6FF),
+                                        border = BorderStroke(1.dp, if (!verifiedStudentCode.isNullOrBlank()) Color(0xFF6EE7B7) else Color(0xFFBFDBFE)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                                Icon(
+                                                    if (!verifiedStudentCode.isNullOrBlank()) Icons.Default.Verified else Icons.Default.Key,
+                                                    contentDescription = null,
+                                                    tint = if (!verifiedStudentCode.isNullOrBlank()) Color(0xFF059669) else Color(0xFF2563EB),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = if (!verifiedStudentCode.isNullOrBlank())
+                                                        "حساب الطالب موثّق بالكود: $verifiedStudentCode ✓"
+                                                    else
+                                                        "هل استلمت بطاقة الكود الشخصي من المدرسة؟",
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (!verifiedStudentCode.isNullOrBlank()) Color(0xFF065F46) else Color(0xFF1E40AF)
+                                                )
+                                            }
+                                            if (verifiedStudentCode.isNullOrBlank()) {
+                                                TextButton(
+                                                    onClick = {
+                                                        personalCodeFeedback = null
+                                                        showPersonalCodeDialog = true
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text("تفعيل الكود", fontSize = 11.5.sp, fontWeight = FontWeight.Black, color = Color(0xFF1D4ED8))
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    UnifiedStudentReportCard(
+                                        rows = reportCardRows,
+                                        attendanceList = attendance,
+                                        cumulativeAbsencesCount = totalCumulativeAbsences,
+                                        isRefreshing = isRefreshing,
+                                        onRefresh = { viewModel.refreshData() }
+                                    )
+                                }
+                            }
                         }
 
                         // 2. Directives & Instructions (بطاقة توجيهات الإدارة المدرسية تحت الجدول مباشرة)
@@ -372,13 +509,15 @@ fun MainDashboardScreen(
                         }
 
                         // 4. Parent Guardian Attendance Hub (متابعة ولي أمر الطالب)
-                        item(span = { GridItemSpan(2) }) {
-                            ParentGuardianAttendanceHubCard(
-                                attendanceList = attendance,
-                                onClick = onParentAttendanceClick,
-                                compact = compactAttendanceWidget,
-                                onToggleCompact = { compactAttendanceWidget = !compactAttendanceWidget }
-                            )
+                        if (!isPersonalDataLocked) {
+                            item(span = { GridItemSpan(2) }) {
+                                ParentGuardianAttendanceHubCard(
+                                    attendanceList = attendance,
+                                    onClick = onParentAttendanceClick,
+                                    compact = compactAttendanceWidget,
+                                    onToggleCompact = { compactAttendanceWidget = !compactAttendanceWidget }
+                                )
+                            }
                         }
 
                         // Smart Study Priority Advisor (المستشار الذكي ومؤشر التفوق)
@@ -494,6 +633,74 @@ fun MainDashboardScreen(
                 }
             }
         }
+    }
+
+    if (showPersonalCodeDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isVerifyingCode) showPersonalCodeDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Key, contentDescription = null, tint = Color(0xFF059669), modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("تفعيل الكود الشخصي للطالب 🔑", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "أدخل الرمز الفريد المطبوع على بطاقة الطالب الصادرة من إدارة المدرسة (مثال: K7M-492):",
+                        fontSize = 12.sp,
+                        color = Color(0xFF475569)
+                    )
+                    OutlinedTextField(
+                        value = personalCodeInput,
+                        onValueChange = { personalCodeInput = it.uppercase() },
+                        label = { Text("الكود الشخصي للطالب") },
+                        placeholder = { Text("K7M-492") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    if (!personalCodeFeedback.isNullOrBlank()) {
+                        Text(
+                            text = personalCodeFeedback!!,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (personalCodeFeedback!!.contains("✓")) Color(0xFF047857) else Color(0xFFDC2626)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isVerifyingCode && personalCodeInput.trim().length >= 4,
+                    onClick = {
+                        isVerifyingCode = true
+                        personalCodeFeedback = null
+                        viewModel.verifyPersonalCode(personalCodeInput) { ok, msg ->
+                            isVerifyingCode = false
+                            personalCodeFeedback = msg
+                            if (ok) {
+                                android.widget.Toast.makeText(dashContext, msg, android.widget.Toast.LENGTH_LONG).show()
+                                personalCodeInput = ""
+                                showPersonalCodeDialog = false
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                ) {
+                    Text(if (isVerifyingCode) "جاري التحقق..." else "تفعيل وفتح الدرجات ✓", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isVerifyingCode,
+                    onClick = { showPersonalCodeDialog = false }
+                ) {
+                    Text("إلغاء", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
 

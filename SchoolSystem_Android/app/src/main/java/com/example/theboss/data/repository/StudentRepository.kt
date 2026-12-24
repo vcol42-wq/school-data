@@ -57,6 +57,19 @@ class StudentRepository @Inject constructor(
     )
     val totalCumulativeAbsences: StateFlow<Int> = _totalCumulativeAbsences
 
+    private val _requirePersonalCode = MutableStateFlow<Boolean>(
+        context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+            .getBoolean("require_student_personal_code", false)
+    )
+    val requirePersonalCode: StateFlow<Boolean> = _requirePersonalCode
+
+    private val _verifiedStudentCode = MutableStateFlow<String?>(
+        context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+            .getString("verified_student_code", null)
+            ?.takeIf { it.isNotBlank() }
+    )
+    val verifiedStudentCode: StateFlow<String?> = _verifiedStudentCode
+
     private fun loadCachedReportCard(): List<StudentReportCardRow> {
         return try {
             val raw = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
@@ -971,6 +984,133 @@ class StudentRepository @Inject constructor(
     }
 
     /**
+     * تفعيل بطاقة الطالب مباشرةً بمسحة واحدة من باركود QR الشخصي الصادر عن المدرسة.
+     */
+    fun bindStudentFromPersonalQr(
+        studentCode: String,
+        studentName: String,
+        recordNumber: String,
+        grade: String,
+        section: String
+    ) {
+        val cleanCode = studentCode.trim().uppercase()
+        val cleanName = studentName.trim()
+        val cleanRec = recordNumber.trim()
+        val cleanGrade = grade.trim()
+        val cleanSec = standardizeSectionName(section)
+        val prefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        if (cleanCode.isNotBlank()) editor.putString("verified_student_code", cleanCode)
+        if (cleanName.isNotBlank()) {
+            editor.putString("student_name", cleanName)
+            editor.putString("matched_student_name", cleanName)
+        }
+        if (cleanRec.isNotBlank()) editor.putString("student_record_number", cleanRec)
+        if (cleanGrade.isNotBlank()) editor.putString("student_grade", cleanGrade)
+        if (cleanSec.isNotBlank()) editor.putString("student_section", cleanSec)
+        editor.apply()
+        if (cleanCode.isNotBlank()) {
+            _verifiedStudentCode.value = cleanCode
+        }
+    }
+
+    /**
+     * التحقق من كود الطالب الشخصي (مثل K7M-492) مقابل schools.config.student_access_codes
+     * وربط هوية الطالب ورقم قيده تلقائياً لفتح بطاقة الدرجات والغيابات.
+     */
+    suspend fun verifyAndBindStudentPersonalCode(
+        enteredCode: String,
+        schoolId: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val normalizedInput = enteredCode.trim().uppercase().replace(" ", "").replace("-", "")
+            if (normalizedInput.length < 4) {
+                return@withContext Result.failure(Exception("يرجى إدخال كود الطالب الشخصي الصحيح (مثال: K7M-492)"))
+            }
+            val cleanSchoolId = schoolId?.trim()?.takeIf { it.isNotBlank() } ?: getSchoolId()?.trim().orEmpty()
+            if (cleanSchoolId.isBlank() || cleanSchoolId == "independent_student") {
+                return@withContext Result.failure(Exception("يرجى ربط التطبيق بالمدرسة أولاً"))
+            }
+
+            val prefs = context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+            val gson = Gson()
+            var codesMap: Map<String, Any>? = null
+
+            // 1. Fetch fresh school config from Supabase
+            try {
+                val resp = api.getSchools(idFilter = "eq.$cleanSchoolId")
+                val cfg = if (resp.isSuccessful) resp.body()?.firstOrNull()?.config else null
+                if (cfg != null) {
+                    val rawCodes = cfg["student_access_codes"]
+                    if (rawCodes is Map<*, *>) {
+                        @Suppress("UNCHECKED_CAST")
+                        codesMap = rawCodes as? Map<String, Any>
+                        prefs.edit().putString("cached_student_access_codes", gson.toJson(rawCodes)).apply()
+                    }
+                    val reqLock = cfg["require_student_personal_code"] as? Boolean
+                    if (reqLock != null) {
+                        prefs.edit().putBoolean("require_student_personal_code", reqLock).apply()
+                        _requirePersonalCode.value = reqLock
+                    }
+                }
+            } catch (_: Exception) {}
+
+            // 2. Offline fallback to cached map
+            if (codesMap == null) {
+                val cachedRaw = prefs.getString("cached_student_access_codes", null)
+                if (!cachedRaw.isNullOrBlank()) {
+                    @Suppress("UNCHECKED_CAST")
+                    codesMap = try {
+                        gson.fromJson(cachedRaw, Map::class.java) as? Map<String, Any>
+                    } catch (_: Exception) { null }
+                }
+            }
+
+            if (codesMap.isNullOrEmpty()) {
+                return@withContext Result.failure(Exception("لم تقم إدارة المدرسة بمزامنة أكواد الطلبة مع السحابة بعد."))
+            }
+
+            // 3. Match code ignoring dashes/case
+            var matchedKey: String? = null
+            var matchedEntry: Map<*, *>? = null
+            for ((k, v) in codesMap) {
+                val normKey = k.trim().uppercase().replace(" ", "").replace("-", "")
+                if (normKey == normalizedInput && v is Map<*, *>) {
+                    matchedKey = k.trim().uppercase()
+                    matchedEntry = v
+                    break
+                }
+            }
+
+            if (matchedKey == null || matchedEntry == null) {
+                return@withContext Result.failure(Exception("كود الطالب غير صحيح — تأكد من الرمز المطبوع على بطاقتك المدرسية."))
+            }
+
+            val rec = matchedEntry["rec"]?.toString()?.trim().orEmpty()
+            val name = matchedEntry["name"]?.toString()?.trim().orEmpty()
+            val grade = matchedEntry["grade"]?.toString()?.trim().orEmpty()
+            val section = matchedEntry["section"]?.toString()?.trim().orEmpty()
+
+            bindStudentFromPersonalQr(
+                studentCode = matchedKey,
+                studentName = name,
+                recordNumber = rec,
+                grade = grade,
+                section = section
+            )
+
+            // Sync personal grades & attendance immediately after verification
+            syncRollCallAndPublishSettings(cleanSchoolId)
+            syncStudentGrades(cleanSchoolId, rec)
+            syncAttendance(cleanSchoolId, rec)
+
+            Result.success("تم تفعيل بطاقة الطالب: $name ($grade - $section) بنجاح ✓")
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "تعذر التحقق من الكود الشخصي، تأكد من اتصال الإنترنت"))
+        }
+    }
+
+    /**
      * المطابقة الذكية لاسم الطالب (بالاسم الثلاثي والرباعي وفك التشابه) مع سجل طلاب المدرسة
      */
     suspend fun matchAndBindStudentByName(
@@ -1093,6 +1233,13 @@ class StudentRepository @Inject constructor(
                     editor.putString("cached_published_grade_stages", gson.toJson(publishStages))
                 } else {
                     editor.putString("cached_published_grade_stages", "{}")
+                }
+                val requireLock = schoolCfg["require_student_personal_code"] as? Boolean ?: false
+                editor.putBoolean("require_student_personal_code", requireLock)
+                _requirePersonalCode.value = requireLock
+                val studentCodes = schoolCfg["student_access_codes"]
+                if (studentCodes is Map<*, *>) {
+                    editor.putString("cached_student_access_codes", gson.toJson(studentCodes))
                 }
                 editor.apply()
             }

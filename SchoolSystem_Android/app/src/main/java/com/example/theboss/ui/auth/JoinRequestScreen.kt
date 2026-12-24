@@ -59,6 +59,11 @@ fun JoinRequestScreen(
                     val sCode = jsonObj.optString("schoolId", jsonObj.optString("school_id", jsonObj.optString("id", ""))).trim()
                     val pCode = jsonObj.optString("studentPairingCode", jsonObj.optString("student_pairing_code", jsonObj.optString("pairingCode", jsonObj.optString("pairing_code", "")))).trim()
                     val sName = jsonObj.optString("schoolName", jsonObj.optString("school_name", jsonObj.optString("name", ""))).trim()
+                    val personalCode = jsonObj.optString("studentCode", jsonObj.optString("student_code", "")).trim()
+                    val personalName = jsonObj.optString("studentName", jsonObj.optString("student_name", "")).trim()
+                    val personalRec = jsonObj.optString("recordNumber", jsonObj.optString("record_number", "")).trim()
+                    val personalGrade = jsonObj.optString("grade", jsonObj.optString("current_grade", "")).trim()
+                    val personalSection = jsonObj.optString("section", "").trim()
                     
                     val cleanCode = when {
                         pCode.isNotBlank() && !pCode.contains("{") -> pCode
@@ -67,18 +72,31 @@ fun JoinRequestScreen(
                     }
                     schoolCode = cleanCode
                     pairedSchoolName = sName
+                    if (personalName.isNotBlank()) name = personalName
+                    if (personalGrade.isNotBlank()) grade = personalGrade
+                    if (personalSection.isNotBlank()) section = personalSection
                     
-                    // ربط مباشر بالسحابة وحفظ الجلسة فوراً
+                    // ربط مباشر بالسحابة وحفظ الجلسة وهوية الطالب فوراً
                     viewModel.pairDirectlyFromQr(
                         schoolId = sCode,
                         schoolCode = cleanCode,
                         schoolName = if (sName.isNotBlank()) sName else "المدرسة الذكية",
                         url = url,
-                        apiKey = apiKey
+                        apiKey = apiKey,
+                        studentCode = personalCode,
+                        studentName = personalName,
+                        recordNumber = personalRec,
+                        grade = personalGrade,
+                        section = personalSection
                     )
                     
-                    val nameMsg = if (sName.isNotBlank()) " ($sName)" else ""
-                    android.widget.Toast.makeText(context, "تم مسح باركود المدرسة وربطها بنجاح$nameMsg ✓", android.widget.Toast.LENGTH_SHORT).show()
+                    val toastMsg = if (personalCode.isNotBlank() && personalName.isNotBlank()) {
+                        "تم تفعيل بطاقة الطالب: $personalName ($personalGrade - $personalSection) بمسحة واحدة ✓"
+                    } else {
+                        val nameMsg = if (sName.isNotBlank()) " ($sName)" else ""
+                        "تم مسح باركود المدرسة وربطها بنجاح$nameMsg ✓"
+                    }
+                    android.widget.Toast.makeText(context, toastMsg, android.widget.Toast.LENGTH_LONG).show()
                 } else {
                     val rawClean = clean.takeWhile { it != '\n' && it != '\r' }.trim()
                     if (!rawClean.contains("{")) {

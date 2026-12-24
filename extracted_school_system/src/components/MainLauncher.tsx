@@ -205,8 +205,18 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
       subtitle: 'رموز رفع الدرجات السرية وقفل الشعب والمواد',
       icon: KeyRound,
       gradient: 'from-amber-600 via-orange-600 to-amber-900',
-      badge: 'أمان ورفع الدرجات 🔑',
+      badge: 'أكواد الكادر 🔑',
       badgeBg: 'bg-amber-100 text-amber-950 font-black'
+    },
+    // 5.2. بوابة أكواد وباركود الطلبة (المرحلة الثانية)
+    {
+      id: 'student_codes' as ActiveView,
+      title: 'أكواد وباركود الطلبة',
+      subtitle: 'رمز فريد وباركود QR وبطاقات A4 لكل طالب وشعبة',
+      icon: QrCode,
+      gradient: 'from-sky-500 via-blue-600 to-indigo-700',
+      badge: 'بطاقات QR 🎫',
+      badgeBg: 'bg-sky-100 text-sky-950 font-black'
     },
     // 6. الإحصاء والملاك الرسمي
     {

@@ -68,7 +68,12 @@ class StudentSettingsViewModel @Inject constructor(
         schoolCode: String,
         schoolName: String,
         url: String,
-        apiKey: String
+        apiKey: String,
+        studentCode: String = "",
+        studentName: String = "",
+        recordNumber: String = "",
+        grade: String = "",
+        section: String = ""
     ) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -80,11 +85,28 @@ class StudentSettingsViewModel @Inject constructor(
                     url = url.ifBlank { null },
                     apiKey = apiKey.ifBlank { null }
                 )
+                if (studentCode.isNotBlank() || studentName.isNotBlank()) {
+                    repository.bindStudentFromPersonalQr(
+                        studentCode = studentCode,
+                        studentName = studentName,
+                        recordNumber = recordNumber,
+                        grade = grade,
+                        section = section
+                    )
+                    if (studentName.isNotBlank()) this@StudentSettingsViewModel.studentName = studentName
+                    if (grade.isNotBlank()) this@StudentSettingsViewModel.studentGrade = grade
+                    if (section.isNotBlank()) this@StudentSettingsViewModel.studentSection = section
+                }
                 if (res.isSuccess) {
                     this@StudentSettingsViewModel.schoolId = schoolId
                     this@StudentSettingsViewModel.schoolCode = schoolCode
                     this@StudentSettingsViewModel.schoolName = schoolName
-                    _testStatus.value = "تم الاقتران بمدرسة ($schoolName) وتحديث الجداول بنجاح ✓"
+                    _testStatus.value = if (studentCode.isNotBlank() && studentName.isNotBlank()) {
+                        "تم تفعيل بطاقة الطالب ($studentName) وربط مدرسة ($schoolName) بنجاح ✓"
+                    } else {
+                        "تم الاقتران بمدرسة ($schoolName) وتحديث الجداول بنجاح ✓"
+                    }
+                    syncDataNow()
                 } else {
                     _testStatus.value = "فشل في حفظ بيانات الربط السحابي ❌"
                 }
@@ -315,6 +337,11 @@ fun StudentSettingsScreen(
                     val pCode = (data["studentPairingCode"] ?: data["student_pairing_code"] ?: data["pairingCode"])
                         ?.toString()?.trim()?.removeSurrounding("\"") ?: ""
                     val sName = (data["schoolName"] ?: data["name"])?.toString()?.trim()?.removeSurrounding("\"") ?: ""
+                    val personalCode = (data["studentCode"] ?: data["student_code"])?.toString()?.trim()?.removeSurrounding("\"") ?: ""
+                    val personalName = (data["studentName"] ?: data["student_name"])?.toString()?.trim()?.removeSurrounding("\"") ?: ""
+                    val personalRec = (data["recordNumber"] ?: data["record_number"])?.toString()?.trim()?.removeSurrounding("\"") ?: ""
+                    val personalGrade = (data["grade"] ?: data["current_grade"])?.toString()?.trim()?.removeSurrounding("\"") ?: ""
+                    val personalSection = (data["section"])?.toString()?.trim()?.removeSurrounding("\"") ?: ""
                     
                     val targetCode = if (pCode.isNotBlank()) pCode else sCode
                     val targetName = if (sName.isNotBlank()) sName else "المدرسة الذكية"
@@ -323,10 +350,20 @@ fun StudentSettingsScreen(
                         schoolCode = targetCode,
                         schoolName = targetName,
                         url = url,
-                        apiKey = apiKey
+                        apiKey = apiKey,
+                        studentCode = personalCode,
+                        studentName = personalName,
+                        recordNumber = personalRec,
+                        grade = personalGrade,
+                        section = personalSection
                     )
-                    val nameMsg = if (sName.isNotBlank()) " ($sName)" else ""
-                    Toast.makeText(context, "تم مسح باركود المدرسة وتحديث الربط بنجاح$nameMsg ✓", Toast.LENGTH_SHORT).show()
+                    val msg = if (personalCode.isNotBlank() && personalName.isNotBlank()) {
+                        "تم تفعيل بطاقة الطالب: $personalName ($personalGrade - $personalSection) ✓"
+                    } else {
+                        val nameMsg = if (sName.isNotBlank()) " ($sName)" else ""
+                        "تم مسح باركود المدرسة وتحديث الربط بنجاح$nameMsg ✓"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 } else {
                     viewModel.updateStudentAndSchool(viewModel.studentName, viewModel.studentGrade, viewModel.studentSection, clean)
                     Toast.makeText(context, "تم مسح كود المدرسة بنجاح: $clean ✓", Toast.LENGTH_SHORT).show()

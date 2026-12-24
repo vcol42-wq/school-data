@@ -52,6 +52,7 @@ import { CloudScheduleView } from './components/CloudScheduleView';
 import { DirectoratePortalView } from './components/DirectoratePortalView';
 import { MobilePrincipalDashboard } from './components/MobilePrincipalDashboard';
 import { TeacherAuthorityHub } from './components/TeacherAuthorityHub';
+import { StudentAccessCodesHub } from './components/StudentAccessCodesHub';
 import { LicenseModal } from './components/LicenseModal';
 import { Sparkles } from 'lucide-react';
 import { exportSchoolData, importGradesAndAttendance, purgeSchoolDataFromCloud, syncAndMergeAndroidPrincipalChanges } from './utils/syncService';
@@ -80,7 +81,7 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>(() => {
     try {
       const hash = window.location.hash.replace('#', '') as ActiveView;
-      if (hash && ['launcher', 'students', 'student_grades', 'attendance', 'schedule', 'smart_schedule', 'staff', 'stats', 'print', 'settings', 'sync_center', 'teacher_authority'].includes(hash)) {
+      if (hash && ['launcher', 'students', 'student_grades', 'attendance', 'schedule', 'smart_schedule', 'staff', 'stats', 'print', 'settings', 'sync_center', 'teacher_authority', 'student_codes'].includes(hash)) {
         return hash;
       }
     } catch {}
@@ -561,6 +562,7 @@ export default function App() {
                 students={students}
                 setStudents={setStudents}
                 config={config}
+                onOpenStudentCodes={() => setActiveView('student_codes')}
               />
             )}
 
@@ -604,6 +606,14 @@ export default function App() {
                 setStaffList={setStaffList}
                 config={config}
                 scheduleMap={scheduleMap}
+                onBackToMain={() => setActiveView('launcher')}
+              />
+            )}
+
+            {activeView === 'student_codes' && (
+              <StudentAccessCodesHub
+                students={students}
+                config={config}
                 onBackToMain={() => setActiveView('launcher')}
               />
             )}
