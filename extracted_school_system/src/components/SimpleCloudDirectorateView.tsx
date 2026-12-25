@@ -11,16 +11,17 @@ import {
   CheckCircle2,
   TrendingUp,
   ArrowRight,
-  SlidersHorizontal,
   Cloud,
-  Sparkles,
   BookOpen,
-  UserCheck
+  UserCheck,
+  X,
+  FlaskConical,
+  Layers
 } from 'lucide-react';
-import { AppConfig, DayScheduleMap, SchoolTier, StaffMember, Student } from '../types';
+import { SchoolTier } from '../types';
 import {
   CloudStaffingSnapshot,
-  buildCloudStaffingSnapshot,
+  buildSimulationStaffingPool,
   fetchCloudDirectorateStaffing
 } from '../utils/directorateCloudSync';
 import { printElement } from '../utils/printHelper';
@@ -31,22 +32,13 @@ interface SimpleCloudDirectorateViewProps {
   onBackToApp: () => void;
   onSwitchToAdvanced?: () => void;
   isStandaloneDirectorate?: boolean;
-  localConfig?: AppConfig;
-  localStaff?: StaffMember[];
-  localStudents?: Student[];
-  localScheduleMap?: DayScheduleMap;
 }
 
 export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProps> = ({
   initialPoolMode = 'secondary',
   initialPoolPin,
   onBackToApp,
-  onSwitchToAdvanced,
-  isStandaloneDirectorate = false,
-  localConfig,
-  localStaff,
-  localStudents,
-  localScheduleMap
+  isStandaloneDirectorate = true
 }) => {
   const defaultPin = (initialPoolPin || '').trim().toUpperCase();
   const [poolPin, setPoolPin] = useState<string>(defaultPin);
@@ -55,41 +47,53 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
 
   const [activePool, setActivePool] = useState<SchoolTier>(initialPoolMode);
   const [poolLabel, setPoolLabel] = useState<string>(
-    initialPoolMode === 'primary' ? 'ملاك التعليم الابتدائي المعزول' : 'ملاك التعليم الثانوي الموحد'
+    initialPoolMode === 'primary' ? 'الملاك الابتدائي المعزول' : 'الملاك الثانوي الموحد'
   );
-  const [schools, setSchools] = useState<CloudStaffingSnapshot[]>([]);
+  const [cloudSchools, setCloudSchools] = useState<CloudStaffingSnapshot[]>([]);
+  const [dataSourceMode, setDataSourceMode] = useState<'cloud' | 'simulation'>('cloud');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastFetchedAt, setLastFetchedAt] = useState<string>('');
-  const [dataSourceMode, setDataSourceMode] = useState<'cloud' | 'local_preview'>('cloud');
 
-  // 3 Simple Tabs
+  // 3 Clean Tabs
   const [activeTab, setActiveTab] = useState<'schools' | 'subjects' | 'teachers'>('schools');
 
-  // Clean Filters
+  // Click-through Selected School Detail Modal
+  const [selectedSchoolDetail, setSelectedSchoolDetail] = useState<CloudStaffingSnapshot | null>(null);
+
+  // Filters
   const [selectedSchoolId, setSelectedSchoolId] = useState<string>('all');
   const [selectedSubject, setSelectedSubject] = useState<string>('all');
   const [balanceFilter, setBalanceFilter] = useState<'all' | 'vacancy' | 'surplus' | 'balanced'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  const schools = useMemo<CloudStaffingSnapshot[]>(() => {
+    if (dataSourceMode === 'simulation') {
+      return buildSimulationStaffingPool(activePool);
+    }
+    return cloudSchools;
+  }, [dataSourceMode, cloudSchools, activePool]);
+
   const loadFromCloud = async (pinToUse: string) => {
-    const clean = (pinToUse || '').trim();
+    const clean = (pinToUse || '').trim().toUpperCase();
     if (!clean) return;
     setIsLoading(true);
     setErrorMsg(null);
     try {
       const res = await fetchCloudDirectorateStaffing(clean);
       if (!res.authorized) {
-        setErrorMsg(res.error || 'تعذر التحقق من رمز الملاك.');
-        setSchools([]);
+        setErrorMsg(res.error || 'تعذر التحقق من مفتاح الملاك.');
+        setCloudSchools([]);
         return;
       }
       setPoolPin(clean);
-      if (res.pool) setActivePool(res.pool);
-      if (res.label) setPoolLabel(res.label);
-      setSchools(res.schools);
-      setLastFetchedAt(res.fetchedAt || new Date().toISOString());
+      if (res.pool) {
+        setActivePool(res.pool);
+        setPoolLabel(res.pool === 'primary' ? 'الملاك الابتدائي المعزول' : 'الملاك الثانوي الموحد');
+      }
+      setCloudSchools(res.schools);
       setDataSourceMode('cloud');
+      setLastFetchedAt(res.fetchedAt || new Date().toISOString());
       setShowPinSwitch(false);
     } finally {
       setIsLoading(false);
@@ -101,27 +105,6 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
       loadFromCloud(defaultPin);
     }
   }, [defaultPin]);
-
-  const handleLoadLocalPreview = () => {
-    if (!localConfig) return;
-    const snap = buildCloudStaffingSnapshot(
-      localConfig.schoolId || 'local_school',
-      localConfig,
-      localStaff || [],
-      localStudents || [],
-      localScheduleMap
-    );
-    setSchools([snap]);
-    setActivePool(snap.tier);
-    setPoolLabel(
-      snap.tier === 'primary'
-        ? 'معاينة فورية — ملاك التعليم الابتدائي (المدرسة الحالية)'
-        : 'معاينة فورية — ملاك التعليم الثانوي الموحد (المدرسة الحالية)'
-    );
-    setDataSourceMode('local_preview');
-    setErrorMsg(null);
-    setLastFetchedAt(new Date().toISOString());
-  };
 
   // All flattened subject rows across schools
   const allSubjectRows = useMemo(() => {
@@ -182,7 +165,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
           schoolName: s.school_name,
           name: st.name,
           jobTitle: st.job_title,
-          subject: st.actual_subject || st.specialization,
+          subject: st.actual_subject || st.specialization || 'عام',
           assignedLessons: st.assigned_lessons,
           legalQuota: st.legal_quota,
           diffHours: st.diff_hours,
@@ -195,6 +178,44 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     return rows;
   }, [schools]);
 
+  // Overall Specialization Summary across the ENTIRE pool (Total teachers per specialization + surplus/vacancy counts)
+  const specializationTotals = useMemo(() => {
+    const map = new Map<
+      string,
+      { subject: string; teachersCount: number; surplusSchools: number; vacancySchools: number; totalAssigned: number }
+    >();
+
+    allTeacherRows.forEach((t) => {
+      const key = (t.subject || 'عام').trim();
+      const cur = map.get(key) || {
+        subject: key,
+        teachersCount: 0,
+        surplusSchools: 0,
+        vacancySchools: 0,
+        totalAssigned: 0
+      };
+      cur.teachersCount += 1;
+      cur.totalAssigned += t.assignedLessons;
+      map.set(key, cur);
+    });
+
+    allSubjectRows.forEach((r) => {
+      const key = (r.subject || 'عام').trim();
+      const cur = map.get(key) || {
+        subject: key,
+        teachersCount: 0,
+        surplusSchools: 0,
+        vacancySchools: 0,
+        totalAssigned: 0
+      };
+      if (r.status === 'surplus') cur.surplusSchools += 1;
+      if (r.status === 'vacancy') cur.vacancySchools += 1;
+      map.set(key, cur);
+    });
+
+    return Array.from(map.values()).sort((a, b) => b.teachersCount - a.teachersCount || a.subject.localeCompare(b.subject, 'ar'));
+  }, [allTeacherRows, allSubjectRows]);
+
   const distinctSubjects = useMemo(() => {
     const set = new Set<string>();
     allSubjectRows.forEach((r) => set.add(r.subject));
@@ -203,6 +224,17 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
   }, [allSubjectRows, allTeacherRows]);
+
+  const filteredSchools = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return schools;
+    return schools.filter(
+      (s) =>
+        s.school_name.toLowerCase().includes(q) ||
+        s.manager_name.toLowerCase().includes(q) ||
+        s.school_id.toLowerCase().includes(q)
+    );
+  }, [schools, searchQuery]);
 
   const filteredSubjectRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -248,7 +280,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
 
   return (
     <div className="p-4 sm:p-6 space-y-5 max-w-7xl mx-auto" dir="rtl">
-      {/* Header Banner */}
+      {/* Directorate Title & Controls Card (NEVER displays any single school name!) */}
       <div
         className={`rounded-3xl p-5 sm:p-6 border-2 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
           isPrimary
@@ -266,38 +298,53 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900">{poolLabel}</h1>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900">{poolLabel}</h2>
               <span
                 className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
                   dataSourceMode === 'cloud'
                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-purple-50 text-purple-800 border-purple-200'
                 }`}
               >
-                {dataSourceMode === 'cloud' ? '☁️ سحابة حية • قراءة فقط' : '👁️ معاينة المدرسة الحالية'}
+                {dataSourceMode === 'cloud' ? '☁️ سحابة حية • قراءة فقط' : '🧪 وضع المحاكاة التجريبية'}
               </span>
             </div>
             <p className="text-xs sm:text-sm font-bold text-slate-600 mt-1">
-              عرض مبسط لملاك المدارس المرتبطة بالسحابة: نصاب كل مدرس، عدد مدرسي المادة، والفائض والشاغر (بدون بيانات الطلاب).
+              اضغط على أي مدرسة لاستعراض قوائم مدرسيها واختصاصاتهم ونصابهم حسب جدول المدرسة • بدون أي وصول لبيانات الطلاب.
             </p>
-            {lastFetchedAt && (
+            {lastFetchedAt && dataSourceMode === 'cloud' && (
               <p className="text-[11px] font-bold text-slate-400 mt-1">
-                آخر تحديث: {new Date(lastFetchedAt).toLocaleString('ar-IQ')}
+                آخر سحب من السحابة: {new Date(lastFetchedAt).toLocaleString('ar-IQ')}
               </p>
             )}
           </div>
         </div>
 
-        {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2 no-print">
           <button
             type="button"
-            onClick={() => loadFromCloud(poolPin)}
+            onClick={() => {
+              setDataSourceMode('cloud');
+              if (poolPin) loadFromCloud(poolPin);
+            }}
             disabled={isLoading}
             className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>تحديث من السحابة</span>
+            <span>تحديث السحابة</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDataSourceMode((m) => (m === 'cloud' ? 'simulation' : 'cloud'))}
+            className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border cursor-pointer ${
+              dataSourceMode === 'simulation'
+                ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
+                : 'bg-purple-50 hover:bg-purple-100 text-purple-900 border-purple-200'
+            }`}
+          >
+            <FlaskConical className="w-4 h-4" />
+            <span>{dataSourceMode === 'simulation' ? 'العودة للبيانات الحقيقية' : 'محاكاة تجريبية واضحة'}</span>
           </button>
 
           <button
@@ -306,7 +353,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
             className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-black flex items-center gap-1.5 cursor-pointer"
           >
             <KeyRound className="w-4 h-4 text-amber-600" />
-            <span>دخول الملاك (ابتدائي / ثانوي)</span>
+            <span>تبديل مفتاح الملاك</span>
           </button>
 
           <button
@@ -318,39 +365,26 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
             <span>طباعة الكشف</span>
           </button>
 
-          {onSwitchToAdvanced && !isStandaloneDirectorate && (
+          {!isStandaloneDirectorate && (
             <button
               type="button"
-              onClick={onSwitchToAdvanced}
-              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              title="فتح نوافذ التحليل المتقدمة والتنسيب"
+              onClick={onBackToApp}
+              className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black flex items-center gap-1 cursor-pointer"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>الأدوات المتقدمة</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+              <span>رجوع</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={onBackToApp}
-            className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black flex items-center gap-1 cursor-pointer"
-          >
-            <ArrowRight className="w-3.5 h-3.5" />
-            <span>{isStandaloneDirectorate ? 'تبديل البوابة' : 'رجوع'}</span>
-          </button>
         </div>
       </div>
 
-      {/* KeyGen Two-Pool Key Switcher Bar (NO demo codes!) */}
+      {/* KeyGen Pool Switcher */}
       {showPinSwitch && (
         <div className="bg-white border-2 border-blue-200 rounded-2xl p-4 shadow-sm space-y-3 no-print">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-blue-600" />
-              <span>أدخل مفتاح الملاك المولّد من تطبيق المفاتيح (MLK-PRI-... للابتدائي أو MLK-SEC-... للثانوي)</span>
-            </h3>
-          </div>
-
+          <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-blue-600" />
+            <span>أدخل مفتاح الملاك المولّد من تطبيق المفاتيح (MLK-PRI للابتدائي أو MLK-SEC للثانوي)</span>
+          </h3>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -377,32 +411,14 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
         </div>
       )}
 
-      {/* Error / Setup Notice with Local Preview Option */}
       {errorMsg && (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-amber-950">
-            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-            <div className="text-xs font-bold leading-relaxed">
-              <p className="font-black text-sm">{errorMsg}</p>
-              <p className="mt-1 opacity-90">
-                يمكنك تجربة الحسابات الآن على بيانات مدرستك الحالية بالضغط على زر المعاينة الفورية، أو تشغيل سكريبت الملحق في Supabase لجلب جميع المدارس المرتبطة.
-              </p>
-            </div>
-          </div>
-          {localConfig && (
-            <button
-              type="button"
-              onClick={handleLoadLocalPreview}
-              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shrink-0 cursor-pointer flex items-center gap-1.5"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>معاينة ببيانات مدرستي الآن</span>
-            </button>
-          )}
+        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 flex items-start gap-2.5 text-amber-950 text-xs font-bold">
+          <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <p>{errorMsg}</p>
         </div>
       )}
 
-      {/* KPI Summary Cards */}
+      {/* 4 Overall KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center justify-between">
           <div>
@@ -416,8 +432,8 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold text-slate-500">إجمالي الكادر</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">{kpis.totalTeachers}</p>
+            <p className="text-xs font-bold text-slate-500">العدد الكلي للمدرسين</p>
+            <p className="text-2xl font-black text-indigo-700 mt-1">{kpis.totalTeachers}</p>
           </div>
           <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
             <Users className="w-6 h-6" />
@@ -445,7 +461,54 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
         </div>
       </div>
 
-      {/* 3 Simple Tabs + Clean Filters */}
+      {/* General Specialization Summary Card (Total Teachers Per Specialization Across All Schools!) */}
+      {specializationTotals.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-blue-600" />
+              <span>الملخص العام: العدد الكلي للمدرسين حسب كل اختصاص ({kpis.totalTeachers} مدرساً في {specializationTotals.length} اختصاصاً)</span>
+            </h3>
+            <span className="text-[11px] font-bold text-slate-500">
+              اضغط على أي اختصاص لاستعراض مدرسيه وموازنة شواغره
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+            {specializationTotals.map((spec) => (
+              <button
+                key={spec.subject}
+                type="button"
+                onClick={() => {
+                  setSelectedSubject(spec.subject);
+                  setSelectedSchoolId('all');
+                  setActiveTab('teachers');
+                }}
+                className="text-right p-3 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 transition-all cursor-pointer space-y-1"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-black text-slate-900 truncate">{spec.subject}</span>
+                  <span className="px-2 py-0.5 rounded-lg bg-blue-600 text-white text-xs font-black shrink-0">
+                    {spec.teachersCount}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                  {spec.surplusSchools > 0 && (
+                    <span className="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">فائض: {spec.surplusSchools}</span>
+                  )}
+                  {spec.vacancySchools > 0 && (
+                    <span className="text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">شاغر: {spec.vacancySchools}</span>
+                  )}
+                  {spec.surplusSchools === 0 && spec.vacancySchools === 0 && (
+                    <span className="text-slate-400">مكتفٍ / متوازن</span>
+                  )}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 3 Simple Tabs + Filters */}
       <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs space-y-3 no-print">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -458,7 +521,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
             }`}
           >
             <Building2 className="w-4 h-4" />
-            <span>1. ملخص المدارس ({schools.length})</span>
+            <span>1. قائمة المدارس ({schools.length})</span>
           </button>
 
           <button
@@ -486,121 +549,112 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
             <UserCheck className="w-4 h-4" />
             <span>3. كشف أنصبة المدرسين ({filteredTeacherRows.length})</span>
           </button>
-
-          {localConfig && dataSourceMode === 'cloud' && (
-            <button
-              type="button"
-              onClick={handleLoadLocalPreview}
-              className="mr-auto px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold cursor-pointer"
-            >
-              معاينة بيانات مدرستي محلياً
-            </button>
-          )}
         </div>
 
-        {activeTab !== 'schools' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="بحث باسم المدرس أو المدرسة..."
-                className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white focus:border-blue-500 focus:outline-none"
-              />
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="بحث باسم المدرسة أو المدرس أو المادة..."
+              className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white focus:border-blue-500 focus:outline-none"
+            />
+          </div>
 
-            <select
-              value={selectedSchoolId}
-              onChange={(e) => setSelectedSchoolId(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white focus:border-blue-500"
-            >
-              <option value="all">كل المدارس ({schools.length})</option>
-              {schools.map((s) => (
-                <option key={s.school_id} value={s.school_id}>
-                  {s.school_name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={selectedSubject}
-              onChange={(e) => setSelectedSubject(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white focus:border-blue-500"
-            >
-              <option value="all">كل المواد ({distinctSubjects.length})</option>
-              {distinctSubjects.map((sub) => (
-                <option key={sub} value={sub}>
-                  {sub}
-                </option>
-              ))}
-            </select>
-
-            {activeTab === 'subjects' && (
+          {activeTab !== 'schools' && (
+            <>
               <select
-                value={balanceFilter}
-                onChange={(e) => setBalanceFilter(e.target.value as any)}
+                value={selectedSchoolId}
+                onChange={(e) => setSelectedSchoolId(e.target.value)}
                 className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white focus:border-blue-500"
               >
-                <option value="all">كل الحالات (شاغر + فائض + مكتفٍ)</option>
-                <option value="vacancy">الشواغر فقط 🔴</option>
-                <option value="surplus">الفائض فقط 🟢</option>
-                <option value="balanced">المكتفية فقط ⚪</option>
+                <option value="all">كل المدارس ({schools.length})</option>
+                {schools.map((s) => (
+                  <option key={s.school_id} value={s.school_id}>
+                    {s.school_name}
+                  </option>
+                ))}
               </select>
-            )}
-          </div>
-        )}
+
+              <select
+                value={selectedSubject}
+                onChange={(e) => setSelectedSubject(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white focus:border-blue-500"
+              >
+                <option value="all">كل الاختصاصات ({distinctSubjects.length})</option>
+                {distinctSubjects.map((sub) => (
+                  <option key={sub} value={sub}>
+                    {sub}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
+          {activeTab === 'subjects' && (
+            <select
+              value={balanceFilter}
+              onChange={(e) => setBalanceFilter(e.target.value as any)}
+              className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white focus:border-blue-500"
+            >
+              <option value="all">كل الحالات (شاغر + فائض + مكتفٍ)</option>
+              <option value="vacancy">الشواغر فقط 🔴</option>
+              <option value="surplus">الفائض فقط 🟢</option>
+              <option value="balanced">المكتفية فقط ⚪</option>
+            </select>
+          )}
+        </div>
       </div>
 
-      {/* Printable Main Content Area */}
+      {/* Main Scrollable Table Container with STICKY Column Headers */}
       <div id="simple-directorate-print-area" className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
         {isLoading ? (
           <div className="p-12 text-center space-y-3">
             <RefreshCw className="w-8 h-8 text-blue-600 animate-spin mx-auto" />
-            <p className="text-sm font-black text-slate-700">جاري سحب بيانات الملاك الحية من السحابة...</p>
+            <p className="text-sm font-black text-slate-700">جاري سحب بيانات الملاك والمدارس الحية من السحابة...</p>
           </div>
         ) : schools.length === 0 ? (
           <div className="p-12 text-center space-y-3">
             <Cloud className="w-10 h-10 text-slate-300 mx-auto" />
             <p className="text-base font-black text-slate-800">لا توجد مدارس مرتبطة بهذا الملاك في السحابة بعد</p>
-            <p className="text-xs font-bold text-slate-500 max-w-md mx-auto leading-relaxed">
-              بمجرد أن تضغط أي مدرسة تابعة لهذا الملاك على «مزامنة السحابة» في إصدار v8.0.5، سيظهر ملاكها ونصابها وشواغرها هنا تلقائياً.
-            </p>
-            {localConfig && (
-              <button
-                type="button"
-                onClick={handleLoadLocalPreview}
-                className="mt-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black cursor-pointer inline-flex items-center gap-2"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>معاينة فورية ببيانات المدرسة الحالية</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setDataSourceMode('simulation')}
+              className="mt-2 px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black cursor-pointer inline-flex items-center gap-2"
+            >
+              <FlaskConical className="w-4 h-4" />
+              <span>تفعيل محاكاة تجريبية بالمدرسين والاختصاصات</span>
+            </button>
           </div>
         ) : activeTab === 'schools' ? (
-          /* TAB 1: Schools Summary */
-          <div className="overflow-x-auto">
+          /* TAB 1: Schools List — Click Any School Row to View its Teachers & Schedule Quotas */
+          <div className="max-h-[62vh] overflow-y-auto overflow-x-auto relative">
             <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-black text-slate-700">
-                  <th className="p-3.5">#</th>
-                  <th className="p-3.5">اسم المدرسة</th>
-                  <th className="p-3.5">المدير</th>
-                  <th className="p-3.5 text-center">الدوام / الجنس</th>
-                  <th className="p-3.5 text-center">الشعب</th>
-                  <th className="p-3.5 text-center">عدد الكادر</th>
-                  <th className="p-3.5 text-center">مواد فيها فائض</th>
-                  <th className="p-3.5 text-center">مواد فيها شاغر</th>
-                  <th className="p-3.5 text-center no-print">استعراض</th>
+              <thead className="sticky top-0 z-20 bg-slate-100 shadow-xs">
+                <tr className="border-b-2 border-slate-200 text-xs font-black text-slate-800">
+                  <th className="p-3.5 bg-slate-100">#</th>
+                  <th className="p-3.5 bg-slate-100">اسم المدرسة (اضغط للاستعراض)</th>
+                  <th className="p-3.5 bg-slate-100">المدير</th>
+                  <th className="p-3.5 bg-slate-100 text-center">الدوام / جنس المدرسة</th>
+                  <th className="p-3.5 bg-slate-100 text-center">الشعب</th>
+                  <th className="p-3.5 bg-slate-100 text-center">عدد الكادر</th>
+                  <th className="p-3.5 bg-slate-100 text-center">مواد فيها فائض</th>
+                  <th className="p-3.5 bg-slate-100 text-center">مواد فيها شاغر</th>
+                  <th className="p-3.5 bg-slate-100 text-center no-print">تفاصيل المدرسة</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm font-bold text-slate-800">
-                {schools.map((s, idx) => (
-                  <tr key={s.school_id || idx} className="hover:bg-blue-50/40 transition-colors">
+                {filteredSchools.map((s, idx) => (
+                  <tr
+                    key={s.school_id || idx}
+                    onClick={() => setSelectedSchoolDetail(s)}
+                    className="hover:bg-blue-50/70 transition-colors cursor-pointer"
+                  >
                     <td className="p-3.5 text-slate-400 font-mono">{idx + 1}</td>
                     <td className="p-3.5">
-                      <p className="font-black text-slate-900">{s.school_name}</p>
+                      <p className="font-black text-blue-900 hover:underline">{s.school_name}</p>
                       <p className="text-[11px] text-slate-400 font-mono">{s.school_id}</p>
                     </td>
                     <td className="p-3.5 text-slate-600">{s.manager_name || '—'}</td>
@@ -632,29 +686,14 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                         </span>
                       )}
                     </td>
-                    <td className="p-3.5 text-center no-print">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedSchoolId(s.school_id);
-                            setActiveTab('subjects');
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-black cursor-pointer"
-                        >
-                          المواد
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedSchoolId(s.school_id);
-                            setActiveTab('teachers');
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-black cursor-pointer"
-                        >
-                          الأنصبة
-                        </button>
-                      </div>
+                    <td className="p-3.5 text-center no-print" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSchoolDetail(s)}
+                        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black cursor-pointer shadow-xs"
+                      >
+                        عرض المدرسين والنصاب
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -662,18 +701,18 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
             </table>
           </div>
         ) : activeTab === 'subjects' ? (
-          /* TAB 2: Subject Balance (Teachers Count + Required + Available + Surplus/Vacancy) */
-          <div className="overflow-x-auto">
+          /* TAB 2: Subject Balance with STICKY Headers */
+          <div className="max-h-[62vh] overflow-y-auto overflow-x-auto relative">
             <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-black text-slate-700">
-                  <th className="p-3.5">المدرسة</th>
-                  <th className="p-3.5">المادة</th>
-                  <th className="p-3.5 text-center">عدد مدرسي المادة</th>
-                  <th className="p-3.5 text-center">الحصص المطلوبة</th>
-                  <th className="p-3.5 text-center">النصاب المتاح</th>
-                  <th className="p-3.5 text-center">الفرق (الفائض / الشاغر)</th>
-                  <th className="p-3.5 text-center">الحالة</th>
+              <thead className="sticky top-0 z-20 bg-slate-100 shadow-xs">
+                <tr className="border-b-2 border-slate-200 text-xs font-black text-slate-800">
+                  <th className="p-3.5 bg-slate-100">المدرسة</th>
+                  <th className="p-3.5 bg-slate-100">المادة / الاختصاص</th>
+                  <th className="p-3.5 bg-slate-100 text-center">عدد مدرسي المادة</th>
+                  <th className="p-3.5 bg-slate-100 text-center">الحصص المطلوبة</th>
+                  <th className="p-3.5 bg-slate-100 text-center">النصاب المتاح</th>
+                  <th className="p-3.5 bg-slate-100 text-center">الفرق (الفائض / الشاغر)</th>
+                  <th className="p-3.5 bg-slate-100 text-center">الحالة</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm font-bold text-slate-800">
@@ -745,19 +784,19 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
             </table>
           </div>
         ) : (
-          /* TAB 3: Individual Teacher Quotas */
-          <div className="overflow-x-auto">
+          /* TAB 3: Individual Teacher Quotas with STICKY Headers */
+          <div className="max-h-[62vh] overflow-y-auto overflow-x-auto relative">
             <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-black text-slate-700">
-                  <th className="p-3.5">#</th>
-                  <th className="p-3.5">المدرسة</th>
-                  <th className="p-3.5">اسم المدرس / المعلم</th>
-                  <th className="p-3.5">المادة / الاختصاص</th>
-                  <th className="p-3.5 text-center">النصاب الفعلي</th>
-                  <th className="p-3.5 text-center">النصاب القانوني</th>
-                  <th className="p-3.5 text-center">حالة النصاب</th>
-                  <th className="p-3.5 text-center">سنة المباشرة</th>
+              <thead className="sticky top-0 z-20 bg-slate-100 shadow-xs">
+                <tr className="border-b-2 border-slate-200 text-xs font-black text-slate-800">
+                  <th className="p-3.5 bg-slate-100">#</th>
+                  <th className="p-3.5 bg-slate-100">المدرسة</th>
+                  <th className="p-3.5 bg-slate-100">اسم المدرس / المعلم</th>
+                  <th className="p-3.5 bg-slate-100">الاختصاص / المادة</th>
+                  <th className="p-3.5 bg-slate-100 text-center">النصاب حسب الجدول</th>
+                  <th className="p-3.5 bg-slate-100 text-center">النصاب القانوني</th>
+                  <th className="p-3.5 bg-slate-100 text-center">حالة النصاب</th>
+                  <th className="p-3.5 bg-slate-100 text-center">سنة المباشرة</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm font-bold text-slate-800">
@@ -807,6 +846,164 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
           </div>
         )}
       </div>
+
+      {/* School Click-Through Detail Modal (Teachers, Specializations & Schedule-Based Quotas) */}
+      {selectedSchoolDetail && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+          onClick={() => setSelectedSchoolDetail(null)}
+        >
+          <div
+            className="bg-white rounded-3xl w-full max-w-5xl max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-6 py-4 bg-gradient-to-l from-blue-700 to-indigo-700 text-white flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <h3 className="text-lg font-black">{selectedSchoolDetail.school_name}</h3>
+                <p className="text-xs text-blue-100 font-bold mt-0.5">
+                  المدير: {selectedSchoolDetail.manager_name || 'غير مسجل'} •{' '}
+                  {selectedSchoolDetail.shift === 'evening' ? 'دوام مسائي' : 'دوام صباحي'} •{' '}
+                  {selectedSchoolDetail.gender === 'girls'
+                    ? 'بنات'
+                    : selectedSchoolDetail.gender === 'mixed'
+                      ? 'مختلط'
+                      : 'بنين'}{' '}
+                  • الشعب: {selectedSchoolDetail.sections_count} • الكادر: {selectedSchoolDetail.teachers_total}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 no-print">
+                <button
+                  type="button"
+                  onClick={() =>
+                    printElement('school-detail-print-area', `كشف ملاك ونصاب — ${selectedSchoolDetail.school_name}`)
+                  }
+                  className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>طباعة كشف المدرسة</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSchoolDetail(null)}
+                  className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                  aria-label="إغلاق"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Scrollable Body */}
+            <div id="school-detail-print-area" className="flex-1 overflow-y-auto p-5 space-y-5">
+              {/* School Teachers & Schedule-Based Quotas */}
+              <div className="space-y-2.5">
+                <h4 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-blue-600" />
+                  <span>قائمة مدرسي المدرسة واختصاصاتهم ونصابهم حسب جدول المدرسة ({selectedSchoolDetail.staff.length})</span>
+                </h4>
+                {selectedSchoolDetail.staff.length === 0 ? (
+                  <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs font-bold text-slate-500">
+                    لا توجد أسماء كادر مسجلة لهذه المدرسة في السحابة بعد (اضغط مزامنة من حاسوب المدرسة لتظهر قوائم مدرسيها ونصابهم هنا).
+                  </div>
+                ) : (
+                  <div className="max-h-[40vh] overflow-y-auto border border-slate-200 rounded-2xl">
+                    <table className="w-full text-right border-collapse">
+                      <thead className="sticky top-0 z-10 bg-slate-100">
+                        <tr className="border-b border-slate-200 text-xs font-black text-slate-800">
+                          <th className="p-3 bg-slate-100">#</th>
+                          <th className="p-3 bg-slate-100">اسم المدرس / المعلم</th>
+                          <th className="p-3 bg-slate-100">الاختصاص / المادة</th>
+                          <th className="p-3 bg-slate-100 text-center">النصاب حسب الجدول</th>
+                          <th className="p-3 bg-slate-100 text-center">النصاب القانوني</th>
+                          <th className="p-3 bg-slate-100 text-center">الحالة</th>
+                          <th className="p-3 bg-slate-100 text-center">سنة المباشرة</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-xs font-bold text-slate-800">
+                        {selectedSchoolDetail.staff.map((st, i) => (
+                          <tr key={`${st.name}_${i}`} className="hover:bg-slate-50">
+                            <td className="p-3 text-slate-400 font-mono">{i + 1}</td>
+                            <td className="p-3 font-black text-slate-900">{st.name}</td>
+                            <td className="p-3 font-black text-blue-800">{st.actual_subject || st.specialization}</td>
+                            <td className="p-3 text-center font-mono font-black">{st.assigned_lessons} حصة</td>
+                            <td className="p-3 text-center font-mono text-slate-600">{st.legal_quota} حصة</td>
+                            <td className="p-3 text-center">
+                              {st.diff_hours >= 6 ? (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black">
+                                  متبقي {st.diff_hours} حصة
+                                </span>
+                              ) : st.diff_hours < 0 ? (
+                                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-black">
+                                  إضافي +{Math.abs(st.diff_hours)}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black">
+                                  مكتمل ✓
+                                </span>
+                              )}
+                            </td>
+                            <td className="p-3 text-center font-mono text-slate-500">{st.school_direct_year || '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* School Subjects Surplus / Vacancy Breakdown */}
+              {selectedSchoolDetail.subject_summary.length > 0 && (
+                <div className="space-y-2.5">
+                  <h4 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-emerald-600" />
+                    <span>ميزان المواد والفائض والشاغر لهذه المدرسة</span>
+                  </h4>
+                  <div className="border border-slate-200 rounded-2xl overflow-hidden">
+                    <table className="w-full text-right border-collapse">
+                      <thead className="bg-slate-100">
+                        <tr className="border-b border-slate-200 text-xs font-black text-slate-800">
+                          <th className="p-3">المادة</th>
+                          <th className="p-3 text-center">عدد المدرسين</th>
+                          <th className="p-3 text-center">الحصص المطلوبة</th>
+                          <th className="p-3 text-center">النصاب المتاح</th>
+                          <th className="p-3 text-center">الفرق</th>
+                          <th className="p-3 text-center">الحالة</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-xs font-bold text-slate-800">
+                        {selectedSchoolDetail.subject_summary.map((sub, i) => (
+                          <tr key={`${sub.subject}_${i}`}>
+                            <td className="p-3 font-black text-blue-800">{sub.subject}</td>
+                            <td className="p-3 text-center font-black">{sub.teachers_count}</td>
+                            <td className="p-3 text-center font-mono">{sub.required_lessons}</td>
+                            <td className="p-3 text-center font-mono">{sub.available_quota}</td>
+                            <td className="p-3 text-center font-mono font-black">
+                              <span className={sub.diff_hours < 0 ? 'text-rose-700' : sub.diff_hours > 0 ? 'text-emerald-700' : 'text-slate-600'}>
+                                {sub.diff_hours > 0 ? `+${sub.diff_hours}` : sub.diff_hours}
+                              </span>
+                            </td>
+                            <td className="p-3 text-center">
+                              {sub.status === 'vacancy' ? (
+                                <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-black">شاغر</span>
+                              ) : sub.status === 'surplus' ? (
+                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black">فائض</span>
+                              ) : (
+                                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-black">مكتفٍ ✓</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

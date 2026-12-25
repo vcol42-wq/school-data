@@ -894,12 +894,32 @@ BEGIN
         jsonb_build_object(
             'school_id', s.id,
             'school_name', s.name,
-            'directorate', COALESCE(s.config->'staffing_snapshot'->>'directorate', s.config->>'directorate_name', ''),
-            'manager_name', COALESCE(s.config->'staffing_snapshot'->>'manager_name', s.config->>'manager_name', ''),
+            'directorate', COALESCE(s.config->'staffing_snapshot'->>'directorate', s.config->>'directorate_name', s.config->>'directorateName', ''),
+            'manager_name', COALESCE(s.config->'staffing_snapshot'->>'manager_name', s.config->>'manager_name', s.config->>'managerName', ''),
+            'school_gender', COALESCE(s.config->'staffing_snapshot'->>'gender', s.config->>'schoolGender', ''),
+            'school_shift', COALESCE(s.config->'staffing_snapshot'->>'shift', s.config->>'schoolShift', ''),
             'teachers_count', COALESCE((SELECT count(*) FROM public.teachers t WHERE t.school_id = s.id), 0),
             'classes_count', COALESCE((SELECT count(*) FROM public.classes c WHERE c.school_id = s.id), 0),
             'updated_at', COALESCE(s.config->'staffing_snapshot'->>'updated_at', s.created_at::text),
-            'snapshot', COALESCE(s.config->'staffing_snapshot', '{}'::jsonb)
+            'snapshot', COALESCE(s.config->'staffing_snapshot', '{}'::jsonb),
+            'live_teachers', COALESCE((
+                SELECT jsonb_agg(
+                    jsonb_build_object(
+                        'name', t.name,
+                        'specialization', COALESCE(NULLIF(BTRIM(t.specialization), ''), 'عام')
+                    )
+                    ORDER BY t.name ASC
+                )
+                FROM public.teachers t
+                WHERE t.school_id = s.id
+            ), '[]'::jsonb),
+            'live_schedule', COALESCE((
+                SELECT sc.schedule_map
+                FROM public.schedules sc
+                WHERE sc.id = s.id OR sc.school_id = s.id
+                ORDER BY sc.updated_at DESC NULLS LAST
+                LIMIT 1
+            ), '{}'::jsonb)
         )
         ORDER BY s.name ASC
     ), '[]'::jsonb)

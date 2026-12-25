@@ -747,6 +747,9 @@ export async function exportSchoolDataWithProgress(
         if (parsed.customBreakDurations) timingConfig.customBreakDurations = parsed.customBreakDurations;
         if (parsed.managerName) timingConfig.manager_name = parsed.managerName;
         if (parsed.directorateName) timingConfig.directorate_name = parsed.directorateName;
+        if (parsed.schoolGender) timingConfig.schoolGender = parsed.schoolGender;
+        if (parsed.schoolShift) timingConfig.schoolShift = parsed.schoolShift;
+        if (parsed.schoolStage) timingConfig.schoolStage = parsed.schoolStage;
       }
     } catch (_) {}
 

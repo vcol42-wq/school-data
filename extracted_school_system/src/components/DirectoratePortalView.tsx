@@ -100,10 +100,6 @@ export const DirectoratePortalView: React.FC<DirectoratePortalViewProps> = ({
         initialPoolPin={poolPin}
         onBackToApp={onBackToApp}
         onSwitchToAdvanced={() => setShowAdvancedLegacyMode(true)}
-        localConfig={localConfig}
-        localStaff={localStaff}
-        localStudents={localStudents}
-        localScheduleMap={localScheduleMap}
       />
     );
   }

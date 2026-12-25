@@ -54,6 +54,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
   const [directorateName, setDirectorateName] = useState('مديرية تربية ديالى');
   const [sectionName, setSectionName] = useState('قسم التربية والتعليم - بعقوبة المركز');
   const [schoolStage, setSchoolStage] = useState<'primary' | 'intermediate' | 'secondary'>('intermediate');
+  const [schoolGender, setSchoolGender] = useState<'boys' | 'girls' | 'mixed'>('boys');
+  const [schoolShift, setSchoolShift] = useState<'morning' | 'evening'>('morning');
   const [passcode, setPasscode] = useState('1234');
   
   // Existing School Search
@@ -220,6 +222,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
             directorateName,
             sectionName,
             schoolStage,
+            schoolGender,
+            schoolShift,
             passcode,
             schoolStartHour: '08:00',
             lessonDurationMinutes: 45,
@@ -254,6 +258,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
         directorateName,
         sectionName,
         schoolStage,
+        schoolGender,
+        schoolShift,
         passcode,
         schoolId: generatedId,
         pairingCode: generatedTeacherCode,
@@ -442,6 +448,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
                <div className="space-y-1">
                   <label className="text-slate-600">المرحلة الدراسية:</label>
                   <select 
+                    required
                     value={schoolStage} 
                     onChange={e => setSchoolStage(e.target.value as any)} 
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-slate-900"
@@ -449,6 +456,31 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
                     <option value="primary">ابتدائية</option>
                     <option value="intermediate">متوسطة</option>
                     <option value="secondary">إعدادية / ثانوية</option>
+                  </select>
+               </div>
+               <div className="space-y-1">
+                  <label className="text-slate-600">جنس المدرسة (إلزامي لنظام الملاكات):</label>
+                  <select 
+                    required
+                    value={schoolGender} 
+                    onChange={e => setSchoolGender(e.target.value as 'boys' | 'girls' | 'mixed')} 
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-slate-900"
+                  >
+                    <option value="boys">بنين</option>
+                    <option value="girls">بنات</option>
+                    <option value="mixed">مختلط</option>
+                  </select>
+               </div>
+               <div className="space-y-1">
+                  <label className="text-slate-600">نوع الدوام:</label>
+                  <select 
+                    required
+                    value={schoolShift} 
+                    onChange={e => setSchoolShift(e.target.value as 'morning' | 'evening')} 
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-slate-900"
+                  >
+                    <option value="morning">صباحي</option>
+                    <option value="evening">مسائي</option>
                   </select>
                </div>
             </div>

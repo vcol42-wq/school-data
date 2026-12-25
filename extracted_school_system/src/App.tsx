@@ -572,26 +572,38 @@ export default function App() {
     );
   }
 
-  // 2. Strictly Isolated Directorate Staffing Shell (MLK-PRI / MLK-SEC ONLY — ZERO access to school administration!)
+  // 2. Strictly Isolated Directorate Staffing Shell (MLK-PRI / MLK-SEC ONLY — ZERO school name/header/sidebar!)
   if (isDirectorateIsolated && roleSession) {
+    const isPri = roleSession.directoratePool === 'primary';
+    const poolTitle = isPri ? 'الملاك الابتدائي المعزول' : 'الملاك الثانوي الموحد';
+    if (typeof document !== 'undefined') {
+      document.title = `بوابة ${poolTitle} — The Principal`;
+    }
     return (
-      <div className="min-h-screen flex flex-col bg-[#f4f8ff] text-slate-900" dir="rtl">
-        <div className="bg-slate-900 text-white px-4 py-2.5 border-b border-slate-800 shadow-sm no-print">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 font-black">
-              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>{roleSession.displayName} — معزولة كلياً عن إدارات المدارس (الشواغر والنصاب فقط)</span>
+      <div className="h-screen flex flex-col bg-[#f4f8ff] text-slate-900 overflow-hidden" dir="rtl">
+        <header className="bg-slate-900 text-white px-4 py-3 border-b border-slate-800 shadow-md shrink-0 no-print">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-sm ${isPri ? 'bg-amber-500 text-slate-950' : 'bg-blue-600 text-white'}`}>
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-base sm:text-lg font-black tracking-tight">{poolTitle}</h1>
+                <p className="text-[11px] font-bold text-slate-300">
+                  بوابة إدارة الملاكات المعزولة كلياً — الشواغر والأنصبة والاختصاصات فقط (قراءة فقط 👁️)
+                </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={handleSwitchDesktopRole}
-              className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>تبديل البوابة / خروج</span>
+              <LogOut className="w-4 h-4" />
+              <span>خروج / تبديل البوابة</span>
             </button>
           </div>
-        </div>
+        </header>
         <div className="flex-1 overflow-y-auto">
           <SimpleCloudDirectorateView
             initialPoolMode={roleSession.directoratePool || 'secondary'}
@@ -902,17 +914,7 @@ export default function App() {
               />
             )}
 
-            {activeView === 'directorate_portal' && !isSupervisorReadOnly && (
-              <DirectoratePortalView
-                portalMode={supervisorPortalMode}
-                poolPin={roleSession?.directoratePoolKey}
-                onBackToApp={() => safeSetActiveView('launcher')}
-                localConfig={config}
-                localStaff={staffList}
-                localStudents={students}
-                localScheduleMap={scheduleMap}
-              />
-            )}
+            {/* Directorate Portal is strictly isolated to Gate 2 (initial login only — never rendered inside School Shell) */}
           </>
         )}
         </main>
