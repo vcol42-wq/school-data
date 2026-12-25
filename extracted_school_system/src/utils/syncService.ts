@@ -1,6 +1,8 @@
 import { getSupabase } from './supabaseClient';
 import { Student, StaffMember, StudentMark, DayScheduleMap, AppConfig } from '../types';
 import { buildCloudStaffingSnapshot } from './directorateCloudSync';
+import { isDesktopActivated } from './licenseService';
+import { isCloudSyncPausedBySubscription } from './remoteControlService';
 import { 
   standardizeGradeName, 
   standardizeSectionName, 
@@ -261,6 +263,22 @@ export async function exportSchoolData(
   scheduleMap?: DayScheduleMap
 ): Promise<{ success: boolean; message: string }> {
   try {
+    // STRICT OFFLINE ISOLATION: Unlicensed or local-only schools (SCH-LOCAL-*) NEVER write to Supabase cloud
+    if (!schoolId || schoolId === 'school_01' || schoolId.startsWith('SCH-LOCAL-') || !isDesktopActivated()) {
+      return {
+        success: false,
+        message: 'المدرسة تعمل حالياً في الوضع المحلي المعزول (أوفلاين 100%) بدون ترخيص سحابي — بياناتك محفوظة على حاسوبك فقط ولن تُرفع للسحابة حتى تفعيل الترخيص الرسمي.'
+      };
+    }
+
+    // CLOUD-ONLY SUBSCRIPTION PAUSE: Desktop keeps working 100% locally; only cloud sync is paused
+    if (isCloudSyncPausedBySubscription()) {
+      return {
+        success: false,
+        message: 'توقف الربط السحابي مؤقتاً بسبب انتهاء الاشتراك — يمكنك متابعة العمل محلياً بشكل طبيعي وإعادة التفعيل في أي وقت.'
+      };
+    }
+
     const client = getSupabase(schoolId);
 
     let timingConfig: any = {

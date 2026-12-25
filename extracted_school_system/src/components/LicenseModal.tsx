@@ -39,6 +39,7 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [fingerprint, setFingerprint] = useState('');
+  const [acceptedLicenseTerms, setAcceptedLicenseTerms] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -51,6 +52,10 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
   if (!isOpen) return null;
 
   const handleActivate = async () => {
+    if (!acceptedLicenseTerms) {
+      setStatusMsg({ type: 'error', text: 'يرجى التأشير على إقرار الاستخدام التجريبي وإخلاء المسؤولية القانونية قبل التفعيل.' });
+      return;
+    }
     if (!licenseKeyInput.trim()) {
       setStatusMsg({ type: 'error', text: 'يرجى إدخال كود التفعيل أولاً.' });
       return;
@@ -145,7 +150,7 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
               ترخيص رسمي
             </span>
             <p className="leading-relaxed">
-              تتطلب منظومة The Principal المكتبية كود تفعيل معتمد لربط رخصة المدرسة مع هذا الحاسوب وتشفير قاعدة البيانات والربط السحابي مع هواتف الكادر والطلبة.
+              تعمل النسخ غير المرخصة <strong>محلياً أوفلاين 100% (معزولة تماماً عن السحابة)</strong> لتمنحك مساحة كاملة للتجربة، بينما يفتح كود التفعيل المعتمد (BOSS-L1) الربط السحابي الرسمي مع هواتف الكادر والطلبة.
             </p>
           </div>
 
@@ -239,10 +244,23 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
                     type="text"
                     value={licenseKeyInput}
                     onChange={(e) => setLicenseKeyInput(e.target.value.toUpperCase())}
-                    placeholder="XXXX-XXXX-XXXX-XX"
+                    placeholder="BOSS-L1-XXXX-XXXX-XX"
                     className="w-full px-4 py-3.5 bg-slate-950 border-2 border-amber-400/80 rounded-2xl font-mono text-center text-base font-black text-amber-300 placeholder:text-slate-500 focus:outline-none focus:border-amber-300 focus:ring-2 focus:ring-amber-400/50 shadow-inner"
                   />
                 </div>
+
+                {/* Mandatory Experimental & Legal Disclaimer before activating Cloud License */}
+                <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-amber-950/50 border border-amber-400/50 text-amber-100 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={acceptedLicenseTerms}
+                    onChange={(e) => setAcceptedLicenseTerms(e.target.checked)}
+                    className="w-4 h-4 mt-0.5 rounded border-amber-400 text-amber-500 shrink-0 cursor-pointer"
+                  />
+                  <span className="text-[11.5px] font-bold leading-relaxed">
+                    <strong>إقرار الاستخدام التجريبي وإخلاء المسؤولية:</strong> أقرّ بأن التطبيق في طور التطوير والتجربة الميدانية، وأتحمّل مسؤولية صحة البيانات المدخلة والنسخ الاحتياطي، ولا يتحمل المطوّر أو الجهة المصممة أي تبعات قانونية أو إدارية.
+                  </span>
+                </label>
 
                 <div>
                   <label className="block text-xs font-black text-slate-200 mb-1.5">

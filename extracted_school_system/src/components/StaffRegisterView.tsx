@@ -153,7 +153,7 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
       appointmentOrderNo: '',
       firstDirectOrderNo: '',
       functionalTitle: 'مدرس أول',
-      residenceDistrict: 'بعقوبة - المركز',
+      residenceDistrict: '',
       nearestLandmark: '',
       residenceCardNumber: '',
       salaryAccountNumber: '',
@@ -902,7 +902,7 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
           appointmentOrderNo: '1040/2012',
           firstDirectOrderNo: '2050/2012',
           functionalTitle: 'مدرس بأقدمية',
-          residenceDistrict: 'بعقوبة',
+          residenceDistrict: '',
           nearestLandmark: 'مقابل المستشفى',
           residenceCardNumber: '998877',
           salaryAccountNumber: 'IQ98RABB012345678901',
@@ -1722,24 +1722,23 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
           <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
           <div id="staff-roster-printable-area" className="bg-white text-slate-900 rounded-3xl p-8 max-w-4xl w-full shadow-2xl space-y-6 my-8 print-page relative border-2 border-slate-800 dir-rtl">
             
-            {/* Header Official Letterhead */}
+            {/* Header Universal Letterhead */}
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
               <div className="text-right text-xs font-bold space-y-1">
-                <p>جمهورية العراق - وزارة التربية</p>
-                <p>{config.directorateName}</p>
-                <p>{config.schoolName}</p>
+                {config.directorateName && <p className="text-slate-700">{config.directorateName}</p>}
+                <p className="text-base font-black text-slate-950">{config.schoolName}</p>
+                {config.managerName && <p className="text-slate-600">الإدارة: {config.managerName}</p>}
               </div>
 
               <div className="text-center space-y-1">
-                <div className="w-14 h-14 mx-auto rounded-full bg-slate-900 text-amber-400 flex items-center justify-center font-black text-xl shadow">
-                  ع
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-900 text-amber-300 flex items-center justify-center font-black text-xl shadow">
+                  🎓
                 </div>
                 <h2 className="text-sm font-black tracking-wide text-slate-900">سجل الملاكات والكادر التدريسي الموحد</h2>
               </div>
 
               <div className="text-left text-xs font-mono space-y-1">
-                <p>العام الدراسي: 2024-2025</p>
-                <p>التاريخ: {new Date().toLocaleDateString('ar-IQ')}</p>
+                <p>التاريخ: {new Date().toLocaleDateString('ar')}</p>
               </div>
             </div>
 

@@ -179,7 +179,9 @@ BEGIN
     ), '[]'::jsonb)
     INTO schools_json
     FROM public.schools s
-    WHERE (
+    WHERE s.id NOT LIKE 'SCH-LOCAL-%'
+      AND s.id <> 'school_01'
+      AND (
         (s.config ? 'staffing_snapshot' AND COALESCE(s.config->'staffing_snapshot'->>'tier', '') = detected_pool)
         OR (
             NOT (s.config ? 'staffing_snapshot')

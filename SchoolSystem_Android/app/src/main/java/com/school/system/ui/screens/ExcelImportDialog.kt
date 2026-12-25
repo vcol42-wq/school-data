@@ -161,7 +161,7 @@ fun ExcelImportDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "محرك الإكسل السحابي للمدير (نظام التربية العراقي)",
+                                text = "محرك الإكسل السحابي الذكي للمدير",
                                 fontSize = 11.sp,
                                 color = Color.Gray
                             )
@@ -332,7 +332,7 @@ private fun SelectFileView(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "مميزات المحرك العراقي الذكي 🇮🇶:",
+                        text = "مميزات محرك الاستيراد الذكي:",
                         fontWeight = FontWeight.Black,
                         fontSize = 12.5.sp,
                         color = Color(0xFF1E293B)

@@ -51,12 +51,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
   const [schoolName, setSchoolName] = useState('');
   const [email, setEmail] = useState('');
   const [managerName, setManagerName] = useState('');
-  const [directorateName, setDirectorateName] = useState('مديرية تربية ديالى');
-  const [sectionName, setSectionName] = useState('قسم التربية والتعليم - بعقوبة المركز');
+  const [directorateName, setDirectorateName] = useState('');
+  const [sectionName, setSectionName] = useState('');
   const [schoolStage, setSchoolStage] = useState<'primary' | 'intermediate' | 'secondary'>('intermediate');
   const [schoolGender, setSchoolGender] = useState<'boys' | 'girls' | 'mixed'>('boys');
   const [schoolShift, setSchoolShift] = useState<'morning' | 'evening'>('morning');
   const [passcode, setPasscode] = useState('1234');
+  const [acceptedDisclaimer, setAcceptedDisclaimer] = useState(false);
   
   // Existing School Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -166,9 +167,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
     }
   };
 
-  // Handle Create New School (Supports full local operation + optional cloud registration if licensed)
+  // Handle Create New School (Supports 100% isolated offline local operation + optional cloud registration if licensed)
   const handleCreateNew = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!acceptedDisclaimer) {
+      alert('يرجى الموافقة أولاً على إقرار الاستخدام التجريبي وإخلاء المسؤولية القانونية للمتابعة.');
+      return;
+    }
     setIsLoading(true);
 
     try {
@@ -553,17 +558,31 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
                     placeholder="BOSS-L1-XXXX-XXXX-XX (اختياري للعمل المحلي)"
                     className="w-full px-3.5 py-2.5 bg-slate-950 border-2 border-amber-400/60 focus:border-amber-400 rounded-xl font-mono text-center text-sm font-black text-amber-300 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
-                  <p className="text-[10px] text-slate-400 font-bold">
-                    ملاحظة: يمكنك إكمال التأسيس بدون كود والعمل محلياً بكامل الميزات، وتفعيل الربط السحابي لاحقاً بأي وقت.
+                  <p className="text-[10.5px] text-emerald-300 font-bold leading-relaxed">
+                    🔒 عزل تام: بدون كود ترخيص يعمل البرنامج <strong>أوفلاين 100% على حاسوبك فقط</strong> بمساحة كاملة للتجربة والإدارة المحلية دون أي رفع أو اتصال بالسحابة. وعند تفعيل مفتاح الترخيص الرسمي (BOSS-L1) ينتقل تلقائياً للربط السحابي.
                   </p>
                 </div>
               </div>
             )}
 
+            {/* Mandatory Experimental Use & Legal Disclaimer */}
+            <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={acceptedDisclaimer}
+                onChange={(e) => setAcceptedDisclaimer(e.target.checked)}
+                required
+                className="w-4 h-4 mt-0.5 rounded border-amber-400 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
+              />
+              <span className="text-[11.5px] font-bold leading-relaxed">
+                <strong>إقرار قانوني واستخدام تجريبي:</strong> أقرّ بأنني أستخدم هذه النسخة لأغراض التجربة والتنظيم الإداري، وأتحمّل وحدي مسؤولية دقة البيانات المدخلة وحفظ النسخ الاحتياطية، ولا يتحمل المطوّر أو الجهة المصممة أي تبعات قانونية أو إدارية. كما أدرك أن النسخة بدون ترخيص تعمل <strong>محلياً أوفلاين فقط (معزولة عن السحابة)</strong>.
+              </span>
+            </label>
+
             <button 
               type="submit" 
-              disabled={isLoading} 
-              className="w-full mt-4 py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-black text-base shadow-xl transition-all cursor-pointer flex items-center justify-center gap-2"
+              disabled={isLoading || !acceptedDisclaimer} 
+              className="w-full mt-4 py-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-2xl font-black text-base shadow-xl transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               {isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Sparkles className="w-5 h-5" />}
               <span>تأسيس المدرسة والبدء بالعمل 🚀</span>

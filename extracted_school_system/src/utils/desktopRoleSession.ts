@@ -24,6 +24,7 @@ export interface DesktopRoleSession {
   role: DesktopRole;
   displayName: string;
   remembered: boolean;
+  isOfflineStandalone?: boolean;
   schoolIdBound?: string;
   directoratePool?: 'primary' | 'secondary';
   directoratePoolKey?: string;

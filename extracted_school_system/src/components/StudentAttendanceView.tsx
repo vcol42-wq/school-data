@@ -393,10 +393,9 @@ export const StudentAttendanceView: React.FC<StudentAttendanceViewProps> = ({
 
               <div className="border-4 border-double border-slate-700 p-6 rounded-xl text-center bg-amber-50/20">
                 <div className="flex justify-between items-center text-xs font-bold text-slate-600 mb-4 border-b border-slate-300 pb-2">
-                  <div>
-                    <p>جمهورية العراق</p>
-                    <p>وزارة التربية</p>
-                    <p>{config.directorateName || 'المديرية العامة للتربية'}</p>
+                  <div className="text-right">
+                    {config.directorateName && <p>{config.directorateName}</p>}
+                    <p className="font-black text-slate-900 text-sm">{config.schoolName || 'إدارة المدرسة'}</p>
                   </div>
                   <div>
                     <h2 className="text-base font-black text-rose-800">
@@ -404,9 +403,8 @@ export const StudentAttendanceView: React.FC<StudentAttendanceViewProps> = ({
                     </h2>
                     <p>الرقم: م / غ / {warningModalStudent.recordNumber || '---'}</p>
                   </div>
-                  <div>
-                    <p>{config.schoolName || 'المدرسة'}</p>
-                    <p>التاريخ: {new Date().toLocaleDateString('ar-IQ')}</p>
+                  <div className="text-left">
+                    <p>التاريخ: {new Date().toLocaleDateString('ar')}</p>
                   </div>
                 </div>
 

@@ -2,6 +2,8 @@ import { getSupabase } from './supabaseClient';
 import { Student, StaffMember, StudentMark, DayScheduleMap, AppConfig } from '../types';
 import { canonicalSubject } from './subjectHelper';
 import { buildCloudStaffingSnapshot } from './directorateCloudSync';
+import { isDesktopActivated } from './licenseService';
+import { isCloudSyncPausedBySubscription } from './remoteControlService';
 
 export interface SyncStepInfo {
   id: string;
@@ -716,6 +718,22 @@ export async function exportSchoolDataWithProgress(
   };
 
   try {
+    // STRICT OFFLINE ISOLATION: Unlicensed / local-only schools (SCH-LOCAL-*) stay 100% offline!
+    if (!schoolId || schoolId === 'school_01' || schoolId.startsWith('SCH-LOCAL-') || !isDesktopActivated()) {
+      const offlineMsg =
+        'المدرسة تعمل حالياً في الوضع المحلي المعزول (أوفلاين 100%) بدون ترخيص سحابي — بياناتك محفوظة على حاسوبك فقط ولن تُرفع للسحابة حتى تفعيل مفتاح الترخيص الرسمي (BOSS-L1).';
+      emit('step_ping', 1, 'الوضع المحلي المعزول (أوفلاين)', 100, offlineMsg, 'warning');
+      return { success: false, message: offlineMsg, logs };
+    }
+
+    // CLOUD-ONLY SUBSCRIPTION PAUSE: Local work continues normally; only cloud sync pauses
+    if (isCloudSyncPausedBySubscription()) {
+      const pauseMsg =
+        'توقف الربط السحابي مؤقتاً بسبب انتهاء الاشتراك — جميع بياناتك وأدواتك تعمل محلياً بشكل طبيعي، ويمكنك إعادة التفعيل في أي وقت.';
+      emit('step_ping', 1, 'توقف الربط السحابي (يعمل محلياً)', 100, pauseMsg, 'warning');
+      return { success: false, message: pauseMsg, logs };
+    }
+
     // ----------------------------------------------------
     // Step 1: Check Connection and Auth Ping
     // ----------------------------------------------------

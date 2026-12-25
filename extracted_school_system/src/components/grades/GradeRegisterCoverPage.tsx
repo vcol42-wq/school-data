@@ -34,11 +34,12 @@ export const GradeRegisterCoverPage: React.FC<GradeRegisterCoverPageProps> = ({
       <span className="absolute bottom-3 right-4 text-2xl text-amber-600 select-none">❖</span>
       <span className="absolute bottom-3 left-4 text-2xl text-amber-600 select-none">❖</span>
 
-      {/* Top Header */}
+      {/* Top Header (Universal — School Name & Optional Education Authority) */}
       <div className="space-y-1 mb-6">
-        <h1 className="text-2xl font-black text-indigo-950 tracking-wide">جمهورية العراق</h1>
-        <h2 className="text-sm font-bold text-slate-600">وزارة التربية • {directorate}</h2>
-        <h3 className="text-lg font-black text-slate-900 pt-1">{schoolName}</h3>
+        {directorate && directorate.trim() !== '' && (
+          <h2 className="text-sm font-bold text-slate-600">{directorate}</h2>
+        )}
+        <h1 className="text-2xl font-black text-indigo-950 tracking-wide pt-1">{schoolName}</h1>
       </div>
 
       {/* Ornate Divider */}

@@ -8,7 +8,7 @@ export const defaultAppConfig: AppConfig = {
   principalPairingCode: '',
   isAutoSyncEnabled: true,
   managerName: 'وليد الحسون',
-  directorateName: 'المديرية العامة لتربية ديالى',
+  directorateName: '',
   sectionName: 'قسم التعليم الثانوي والملاك',
   passcode: '1234',
   developerCode: '9999',

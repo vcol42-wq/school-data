@@ -9,8 +9,12 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  BarChart3
+  BarChart3,
+  Mail,
+  MessageCircle,
+  Laptop
 } from 'lucide-react';
+import { DEVELOPER_EMAIL } from './DeveloperDisclaimerGate';
 import { AppConfig } from '../types';
 import { APP_EDITION_LABEL } from '../constants/version';
 import { AppLogo } from './AppLogo';
@@ -189,12 +193,12 @@ export const DesktopRoleGatewayModal: React.FC<DesktopRoleGatewayModalProps> = (
 
   return (
     <div
-      className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 bg-gradient-to-br from-[#f4f8ff] via-white to-[#eef4ff]"
+      className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 bg-gradient-to-br from-slate-950 via-[#0f172a] to-[#172554]"
       dir="rtl"
     >
-      <div className="w-full max-w-4xl bg-white rounded-3xl border border-slate-200/90 shadow-2xl shadow-blue-900/10 overflow-hidden">
-        {/* Top Radiant Header */}
-        <div className="px-6 py-5 bg-gradient-to-l from-blue-700 via-blue-600 to-indigo-700 text-white flex flex-wrap items-center justify-between gap-4">
+      <div className="w-full max-w-4xl bg-white rounded-3xl border border-slate-200/80 shadow-[0_30px_90px_-20px_rgba(2,6,23,0.75)] overflow-hidden">
+        {/* Top Executive Royal Header */}
+        <div className="px-6 py-5 bg-gradient-to-l from-[#0f172a] via-[#1e3a8a] to-[#1d4ed8] text-white flex flex-wrap items-center justify-between gap-4 border-b border-blue-400/25">
           <div className="flex items-center gap-3.5">
             <div className="bg-white/95 p-2 rounded-2xl shadow-md">
               <AppLogo size="sm" showText={false} />
@@ -258,6 +262,44 @@ export const DesktopRoleGatewayModal: React.FC<DesktopRoleGatewayModalProps> = (
                 </button>
               );
             })}
+          </div>
+
+          {/* Prominent 5th Option: Standalone Offline Local User (NO License Key, NO Cloud Sync, NO Android Link) */}
+          <div className="rounded-2xl border-2 border-dashed border-sky-300 bg-gradient-to-l from-sky-50 via-white to-slate-50 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                <Laptop className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-black text-slate-900">مستخدم مستقل — عمل محلي أوفلاين (بدون كود ترخيص)</h3>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-100 text-sky-900 border border-sky-200">
+                    أوفلاين 100% • معزول عن السحابة
+                  </span>
+                </div>
+                <p className="text-xs font-bold text-slate-600 mt-0.5 leading-relaxed">
+                  يمنحك كافة الصلاحيات الإدارية المعلومة على هذا الحاسوب فقط (الطلاب، الكادر، الجدول، الدرجات المحلية، والطباعة) دون أي ربط بالسحابة أو تطبيق الأندرويد.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onAuthenticated({
+                  role: 'admin',
+                  displayName: config.managerName
+                    ? `مستخدم مستقل (أوفلاين) — ${config.managerName}`
+                    : 'مستخدم مستقل — عمل محلي أوفلاين',
+                  isOfflineStandalone: true,
+                  schoolIdBound: config.schoolId,
+                  remembered: rememberOnDevice,
+                  authenticatedAt: Date.now()
+                });
+              }}
+              className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm shrink-0 cursor-pointer transition-all"
+            >
+              دخول كمستخدم مستقل 💻
+            </button>
           </div>
 
           {/* Key / Code Verification Form */}
@@ -338,13 +380,30 @@ export const DesktopRoleGatewayModal: React.FC<DesktopRoleGatewayModalProps> = (
             </div>
           </form>
 
-          {/* Footer Isolation Charter */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-500 pt-1 border-t border-slate-100">
+          {/* Footer Isolation Charter + Easy Developer Contact (Email & WhatsApp) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-500 pt-2 border-t border-slate-100">
             <span className="flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-blue-600" />
               <span>تعديل الدرجات حصري في تطبيق الأستاذ أندرويد • بوابة الملاك معزولة كلياً عن إدارة المدارس</span>
             </span>
-            <span>يمكنك التبديل لاحقاً من زر «تبديل الدور» بالأعلى</span>
+            <div className="flex items-center gap-2">
+              <a
+                href={`mailto:${DEVELOPER_EMAIL}?subject=${encodeURIComponent('تواصل ودعم فني — The Principal')}`}
+                className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 inline-flex items-center gap-1 font-black"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>البريد ({DEVELOPER_EMAIL})</span>
+              </a>
+              <a
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent('السلام عليكم، أرغب بالتواصل بخصوص منظومة The Principal')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 font-black"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>واتساب المطوّر</span>
+              </a>
+            </div>
           </div>
         </div>
       </div>

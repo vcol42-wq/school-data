@@ -374,8 +374,8 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
               <span className="text-xs text-white/70">{dayNames[now.getDay()]} • {now.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
             <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3">
-              <div><span className="block text-xs text-white/65">الحالة الآن</span><strong className="text-2xl">{currentLessonLabel}</strong></div>
-              <div><span className="block text-xs text-white/65">المتبقي</span><strong className="text-3xl font-mono dir-ltr">{formatMinutes(currentLessonRemaining)}</strong></div>
+              <div><span className="block text-xs text-white/85 font-bold">الحالة الآن</span><strong className="text-2xl text-white font-black">{currentLessonLabel}</strong></div>
+              <div><span className="block text-xs text-amber-200 font-bold">الوقت المتبقي</span><strong className="text-3xl font-mono dir-ltr text-amber-300 font-black tracking-wider">{formatMinutes(currentLessonRemaining)}</strong></div>
             </div>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 lg:w-[48%] gap-3">

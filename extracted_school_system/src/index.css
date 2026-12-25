@@ -29,40 +29,40 @@
 
   /* Theme worlds: each one changes the material, contrast and ambient light. */
   .theme-cream, .theme-cream body {
-    --theme-bg: #f4f8ff; --theme-card: rgba(255,255,255,.96); --theme-card-border: #dbeafe;
+    --theme-bg: #f4f8ff; --theme-card: #ffffff; --theme-card-border: #dbeafe;
     --theme-text-main: #0f172a; --theme-text-muted: #475569; --theme-primary: #2563eb;
-    --theme-primary-hover: #1d4ed8; --theme-accent: #f59e0b; --theme-accent-light: #eff6ff;
+    --theme-primary-hover: #1d4ed8; --theme-secondary: #1e40af; --theme-accent: #f59e0b; --theme-accent-light: #eff6ff;
     --theme-header-bg: #1e3a8a; --theme-header-text: #ffffff; --theme-glow: rgba(56,189,248,.18);
   }
   .theme-burgundy, .theme-burgundy body {
-    --theme-bg: #210d19; --theme-card: rgba(57,18,37,.88); --theme-card-border: #76304d;
-    --theme-text-main: #fff4ed; --theme-text-muted: #e8bfc8; --theme-primary: #f0a35b;
-    --theme-primary-hover: #ffc27a; --theme-accent: #e6a85c; --theme-accent-light: #5c203a;
-    --theme-header-bg: #4a102d; --theme-header-text: #fff7ed; --theme-glow: rgba(230,168,92,.22);
+    --theme-bg: #1e0b16; --theme-card: #321224; --theme-card-border: #7a3150;
+    --theme-text-main: #fff5ef; --theme-text-muted: #e9c4cf; --theme-primary: #f5a65b;
+    --theme-primary-hover: #ffc585; --theme-secondary: #831843; --theme-accent: #fbbf24; --theme-accent-light: #521d38;
+    --theme-header-bg: #581234; --theme-header-text: #fff7ed; --theme-glow: rgba(245,166,91,.22);
   }
   .theme-sky, .theme-sky body {
-    --theme-bg: #eaf8ff; --theme-card: rgba(255,255,255,.74); --theme-card-border: #b9e6f7;
-    --theme-text-main: #12324a; --theme-text-muted: #52758a; --theme-primary: #0284c7;
-    --theme-primary-hover: #0369a1; --theme-accent: #06b6d4; --theme-accent-light: #cffafe;
-    --theme-header-bg: #075985; --theme-header-text: #f0fbff; --theme-glow: rgba(6,182,212,.2);
+    --theme-bg: #eaf8ff; --theme-card: #ffffff; --theme-card-border: #bae6fd;
+    --theme-text-main: #0c2d48; --theme-text-muted: #476c84; --theme-primary: #0284c7;
+    --theme-primary-hover: #0369a1; --theme-secondary: #0369a1; --theme-accent: #06b6d4; --theme-accent-light: #e0f2fe;
+    --theme-header-bg: #075985; --theme-header-text: #f0f9ff; --theme-glow: rgba(6,182,212,.2);
   }
   .theme-emerald, .theme-emerald body {
-    --theme-bg: #effcf5; --theme-card: rgba(255,255,255,.82); --theme-card-border: #b7e4ca;
-    --theme-text-main: #10352b; --theme-text-muted: #547b6b; --theme-primary: #047857;
-    --theme-primary-hover: #065f46; --theme-accent: #34d399; --theme-accent-light: #d1fae5;
+    --theme-bg: #effcf5; --theme-card: #ffffff; --theme-card-border: #bbf7d0;
+    --theme-text-main: #0e3328; --theme-text-muted: #476e60; --theme-primary: #047857;
+    --theme-primary-hover: #065f46; --theme-secondary: #065f46; --theme-accent: #10b981; --theme-accent-light: #d1fae5;
     --theme-header-bg: #064e3b; --theme-header-text: #ecfdf5; --theme-glow: rgba(16,185,129,.18);
   }
   .theme-night, .theme-night body {
-    --theme-bg: #080b12; --theme-card: rgba(18,24,38,.94); --theme-card-border: #354158;
-    --theme-text-main: #f8fafc; --theme-text-muted: #aeb9cb; --theme-primary: #facc15;
-    --theme-primary-hover: #fde047; --theme-accent: #facc15; --theme-accent-light: #3a3212;
-    --theme-header-bg: #111827; --theme-header-text: #fefce8; --theme-glow: rgba(250,204,21,.16);
+    --theme-bg: #090d16; --theme-card: #131b2c; --theme-card-border: #334155;
+    --theme-text-main: #f8fafc; --theme-text-muted: #cbd5e1; --theme-primary: #facc15;
+    --theme-primary-hover: #fde047; --theme-secondary: #1e293b; --theme-accent: #facc15; --theme-accent-light: #2b2612;
+    --theme-header-bg: #0f172a; --theme-header-text: #fefce8; --theme-glow: rgba(250,204,21,.16);
   }
   .theme-moon, .theme-moon body {
-    --theme-bg: #111827; --theme-card: rgba(30,34,60,.9); --theme-card-border: #4c4b76;
-    --theme-text-main: #f9f5ff; --theme-text-muted: #c4bddc; --theme-primary: #c4b5fd;
-    --theme-primary-hover: #ddd6fe; --theme-accent: #fde68a; --theme-accent-light: #3d365b;
-    --theme-header-bg: #252044; --theme-header-text: #fffbea; --theme-glow: rgba(167,139,250,.2);
+    --theme-bg: #111327; --theme-card: #1d2140; --theme-card-border: #48497c;
+    --theme-text-main: #f8f5ff; --theme-text-muted: #cfc7e8; --theme-primary: #c4b5fd;
+    --theme-primary-hover: #ddd6fe; --theme-secondary: #312e81; --theme-accent: #fde68a; --theme-accent-light: #352f5b;
+    --theme-header-bg: #26214c; --theme-header-text: #fffbea; --theme-glow: rgba(167,139,250,.22);
   }
 
   .theme-cream, .theme-burgundy, .theme-sky, .theme-emerald, .theme-night, .theme-moon {
@@ -153,13 +153,21 @@
   }
 
   .director-pulse {
-    background: linear-gradient(135deg, color-mix(in srgb, var(--theme-card) 92%, var(--theme-primary)), var(--theme-card));
-    backdrop-filter: blur(18px);
+    background: var(--theme-card);
+    border-color: var(--theme-card-border);
+    backdrop-filter: blur(16px);
   }
 
   .director-pulse-main {
-    background: linear-gradient(120deg, color-mix(in srgb, var(--theme-primary) 82%, #101827), color-mix(in srgb, var(--theme-secondary) 60%, #101827));
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+    background: linear-gradient(125deg, var(--theme-header-bg) 0%, color-mix(in srgb, var(--theme-primary) 72%, #0f172a) 100%) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255,255,255,.18);
+    box-shadow: 0 14px 30px -18px rgba(15,23,42,.55), inset 0 1px 0 rgba(255,255,255,.22);
+  }
+  .director-pulse-main span,
+  .director-pulse-main strong,
+  .director-pulse-main div {
+    color: #ffffff !important;
   }
 
   .pulse-stat {
@@ -172,9 +180,9 @@
     justify-content: space-between;
     gap: .25rem;
     text-align: right;
-    color: var(--theme-text);
-    background: color-mix(in srgb, var(--theme-card) 86%, var(--theme-primary));
-    border: 1px solid var(--theme-card-border);
+    color: var(--theme-text-main) !important;
+    background: color-mix(in srgb, var(--theme-card) 88%, var(--theme-accent-light));
+    border: 1.5px solid var(--theme-card-border);
     transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
   }
 
@@ -184,10 +192,10 @@
     box-shadow: 0 10px 24px color-mix(in srgb, var(--theme-primary) 20%, transparent);
   }
 
-  .pulse-stat span { font-size: .72rem; opacity: .7; }
-  .pulse-stat strong { font-size: 1.35rem; line-height: 1; }
+  .pulse-stat span { font-size: .75rem; font-weight: 800; color: var(--theme-text-muted) !important; opacity: 1; }
+  .pulse-stat strong { font-size: 1.4rem; line-height: 1; color: var(--theme-text-main) !important; }
   .pulse-stat svg { width: 1rem; height: 1rem; margin-top: .2rem; color: var(--theme-primary); }
-  .pulse-stat-warning { border-color: #f59e0b; }
+  .pulse-stat-warning { border-color: #f59e0b !important; }
   .theme-cream .bg-white, .theme-burgundy .bg-white, .theme-sky .bg-white, .theme-emerald .bg-white, .theme-night .bg-white, .theme-moon .bg-white,
   .theme-cream .bg-slate-50, .theme-burgundy .bg-slate-50, .theme-sky .bg-slate-50, .theme-emerald .bg-slate-50, .theme-night .bg-slate-50, .theme-moon .bg-slate-50 {
     background-color: var(--theme-card) !important;
@@ -217,66 +225,106 @@
     --tw-ring-color: var(--theme-primary);
   }
 
-  /* High-contrast and vivid texts for Night & Moon themes */
-  .theme-night .text-purple-950, .theme-night .text-purple-900, .theme-moon .text-purple-950, .theme-moon .text-purple-900 { color: #d8b4fe !important; }
-  .theme-night .text-indigo-950, .theme-night .text-indigo-900, .theme-moon .text-indigo-950, .theme-moon .text-indigo-900 { color: #a5b4fc !important; }
-  .theme-night .text-blue-950, .theme-night .text-blue-900, .theme-moon .text-blue-950, .theme-moon .text-blue-900 { color: #93c5fd !important; }
-  .theme-night .text-sky-950, .theme-night .text-sky-900, .theme-moon .text-sky-950, .theme-moon .text-sky-900 { color: #7dd3fc !important; }
-  .theme-night .text-emerald-950, .theme-night .text-emerald-900, .theme-moon .text-emerald-950, .theme-moon .text-emerald-900 { color: #6ee7b7 !important; }
-  .theme-night .text-amber-950, .theme-night .text-amber-900, .theme-moon .text-amber-950, .theme-moon .text-amber-900 { color: #fde047 !important; }
-  .theme-night .text-rose-950, .theme-night .text-rose-900, .theme-moon .text-rose-950, .theme-moon .text-rose-900 { color: #fda4af !important; }
+  /* Unified High-Contrast Typography & Surfaces for ALL 3 Dark Themes: Night, Moon & Burgundy */
+  .theme-night .text-purple-950, .theme-night .text-purple-900, .theme-night .text-purple-800, .theme-night .text-purple-700,
+  .theme-moon .text-purple-950, .theme-moon .text-purple-900, .theme-moon .text-purple-800, .theme-moon .text-purple-700,
+  .theme-burgundy .text-purple-950, .theme-burgundy .text-purple-900, .theme-burgundy .text-purple-800, .theme-burgundy .text-purple-700 { color: #e9d5ff !important; }
 
-  /* Surface badges, pills and secondary backgrounds for Night & Moon */
-  .theme-night .bg-slate-100 {
-    background-color: rgba(255, 255, 255, 0.08) !important;
+  .theme-night .text-indigo-950, .theme-night .text-indigo-900, .theme-night .text-indigo-800, .theme-night .text-indigo-700, .theme-night .text-indigo-600,
+  .theme-moon .text-indigo-950, .theme-moon .text-indigo-900, .theme-moon .text-indigo-800, .theme-moon .text-indigo-700, .theme-moon .text-indigo-600,
+  .theme-burgundy .text-indigo-950, .theme-burgundy .text-indigo-900, .theme-burgundy .text-indigo-800, .theme-burgundy .text-indigo-700, .theme-burgundy .text-indigo-600 { color: #c7d2fe !important; }
+
+  .theme-night .text-blue-950, .theme-night .text-blue-900, .theme-night .text-blue-800, .theme-night .text-blue-700, .theme-night .text-blue-600,
+  .theme-moon .text-blue-950, .theme-moon .text-blue-900, .theme-moon .text-blue-800, .theme-moon .text-blue-700, .theme-moon .text-blue-600,
+  .theme-burgundy .text-blue-950, .theme-burgundy .text-blue-900, .theme-burgundy .text-blue-800, .theme-burgundy .text-blue-700, .theme-burgundy .text-blue-600 { color: #bae6fd !important; }
+
+  .theme-night .text-sky-950, .theme-night .text-sky-900, .theme-night .text-sky-800, .theme-night .text-sky-700,
+  .theme-moon .text-sky-950, .theme-moon .text-sky-900, .theme-moon .text-sky-800, .theme-moon .text-sky-700,
+  .theme-burgundy .text-sky-950, .theme-burgundy .text-sky-900, .theme-burgundy .text-sky-800, .theme-burgundy .text-sky-700 { color: #7dd3fc !important; }
+
+  .theme-night .text-emerald-950, .theme-night .text-emerald-900, .theme-night .text-emerald-800, .theme-night .text-emerald-700,
+  .theme-moon .text-emerald-950, .theme-moon .text-emerald-900, .theme-moon .text-emerald-800, .theme-moon .text-emerald-700,
+  .theme-burgundy .text-emerald-950, .theme-burgundy .text-emerald-900, .theme-burgundy .text-emerald-800, .theme-burgundy .text-emerald-700 { color: #6ee7b7 !important; }
+
+  .theme-night .text-amber-950, .theme-night .text-amber-900, .theme-night .text-amber-800, .theme-night .text-amber-700,
+  .theme-moon .text-amber-950, .theme-moon .text-amber-900, .theme-moon .text-amber-800, .theme-moon .text-amber-700,
+  .theme-burgundy .text-amber-950, .theme-burgundy .text-amber-900, .theme-burgundy .text-amber-800, .theme-burgundy .text-amber-700 { color: #fde68a !important; }
+
+  .theme-night .text-orange-950, .theme-night .text-orange-900, .theme-night .text-orange-800, .theme-night .text-orange-700,
+  .theme-moon .text-orange-950, .theme-moon .text-orange-900, .theme-moon .text-orange-800, .theme-moon .text-orange-700,
+  .theme-burgundy .text-orange-950, .theme-burgundy .text-orange-900, .theme-burgundy .text-orange-800, .theme-burgundy .text-orange-700 { color: #fed7aa !important; }
+
+  .theme-night .text-rose-950, .theme-night .text-rose-900, .theme-night .text-rose-800, .theme-night .text-rose-700,
+  .theme-moon .text-rose-950, .theme-moon .text-rose-900, .theme-moon .text-rose-800, .theme-moon .text-rose-700,
+  .theme-burgundy .text-rose-950, .theme-burgundy .text-rose-900, .theme-burgundy .text-rose-800, .theme-burgundy .text-rose-700 { color: #fecdd3 !important; }
+
+  .theme-night .text-cyan-950, .theme-night .text-cyan-900, .theme-night .text-cyan-800,
+  .theme-moon .text-cyan-950, .theme-moon .text-cyan-900, .theme-moon .text-cyan-800,
+  .theme-burgundy .text-cyan-950, .theme-burgundy .text-cyan-900, .theme-burgundy .text-cyan-800 { color: #a5f3fc !important; }
+
+  .theme-night .text-pink-950, .theme-night .text-pink-900, .theme-night .text-pink-800,
+  .theme-moon .text-pink-950, .theme-moon .text-pink-900, .theme-moon .text-pink-800,
+  .theme-burgundy .text-pink-950, .theme-burgundy .text-pink-900, .theme-burgundy .text-pink-800 { color: #fbcfe8 !important; }
+
+  .theme-night .text-yellow-950, .theme-night .text-yellow-900, .theme-night .text-yellow-800,
+  .theme-moon .text-yellow-950, .theme-moon .text-yellow-900, .theme-moon .text-yellow-800,
+  .theme-burgundy .text-yellow-950, .theme-burgundy .text-yellow-900, .theme-burgundy .text-yellow-800 { color: #fef08a !important; }
+
+  /* Surface badges, pills and pastel tints in ALL 3 Dark Themes (Prevents light-text-on-light-bg!) */
+  .theme-night .bg-slate-100, .theme-burgundy .bg-slate-100 {
+    background-color: rgba(255, 255, 255, 0.10) !important;
     color: var(--theme-text-main) !important;
-    border-color: rgba(255, 255, 255, 0.16) !important;
+    border-color: rgba(255, 255, 255, 0.20) !important;
   }
-  .theme-night .bg-slate-200 {
-    background-color: rgba(255, 255, 255, 0.14) !important;
+  .theme-night .bg-slate-200, .theme-burgundy .bg-slate-200 {
+    background-color: rgba(255, 255, 255, 0.16) !important;
     color: var(--theme-text-main) !important;
-    border-color: rgba(255, 255, 255, 0.22) !important;
+    border-color: rgba(255, 255, 255, 0.26) !important;
   }
-  .theme-night .bg-slate-300 {
-    background-color: rgba(255, 255, 255, 0.2) !important;
+  .theme-night .bg-slate-300, .theme-burgundy .bg-slate-300 {
+    background-color: rgba(255, 255, 255, 0.22) !important;
     color: var(--theme-text-main) !important;
-    border-color: rgba(255, 255, 255, 0.3) !important;
+    border-color: rgba(255, 255, 255, 0.32) !important;
   }
 
   .theme-moon .bg-slate-100 {
-    background-color: rgba(45, 43, 80, 0.85) !important;
+    background-color: rgba(56, 52, 102, 0.85) !important;
     color: var(--theme-text-main) !important;
-    border-color: rgba(167, 139, 250, 0.25) !important;
+    border-color: rgba(167, 139, 250, 0.30) !important;
   }
   .theme-moon .bg-slate-200 {
-    background-color: rgba(60, 56, 100, 0.85) !important;
+    background-color: rgba(72, 66, 126, 0.9) !important;
     color: var(--theme-text-main) !important;
-    border-color: rgba(167, 139, 250, 0.35) !important;
+    border-color: rgba(167, 139, 250, 0.42) !important;
   }
   .theme-moon .bg-slate-300 {
-    background-color: rgba(75, 70, 120, 0.85) !important;
+    background-color: rgba(88, 82, 148, 0.9) !important;
     color: var(--theme-text-main) !important;
-    border-color: rgba(167, 139, 250, 0.45) !important;
+    border-color: rgba(167, 139, 250, 0.50) !important;
   }
 
-  .theme-burgundy .bg-slate-100 {
-    background-color: rgba(255, 255, 255, 0.08) !important;
-    color: var(--theme-text-main) !important;
-    border-color: rgba(255, 255, 255, 0.16) !important;
-  }
-  .theme-burgundy .bg-slate-200 {
-    background-color: rgba(255, 255, 255, 0.14) !important;
-    color: var(--theme-text-main) !important;
-    border-color: rgba(255, 255, 255, 0.22) !important;
-  }
+  /* Deep translucent tints for BOTH -50 and -100 pastel badges/cards in Night, Moon & Burgundy */
+  .theme-night .bg-blue-50, .theme-night .bg-blue-100, .theme-moon .bg-blue-50, .theme-moon .bg-blue-100, .theme-burgundy .bg-blue-50, .theme-burgundy .bg-blue-100 { background-color: rgba(59, 130, 246, 0.20) !important; border-color: rgba(96, 165, 250, 0.35) !important; }
+  .theme-night .bg-sky-50, .theme-night .bg-sky-100, .theme-moon .bg-sky-50, .theme-moon .bg-sky-100, .theme-burgundy .bg-sky-50, .theme-burgundy .bg-sky-100 { background-color: rgba(14, 165, 233, 0.20) !important; border-color: rgba(56, 189, 248, 0.35) !important; }
+  .theme-night .bg-cyan-50, .theme-night .bg-cyan-100, .theme-moon .bg-cyan-50, .theme-moon .bg-cyan-100, .theme-burgundy .bg-cyan-50, .theme-burgundy .bg-cyan-100 { background-color: rgba(6, 182, 212, 0.20) !important; border-color: rgba(34, 211, 238, 0.35) !important; }
+  .theme-night .bg-purple-50, .theme-night .bg-purple-100, .theme-moon .bg-purple-50, .theme-moon .bg-purple-100, .theme-burgundy .bg-purple-50, .theme-burgundy .bg-purple-100 { background-color: rgba(168, 85, 247, 0.22) !important; border-color: rgba(192, 132, 252, 0.38) !important; }
+  .theme-night .bg-pink-50, .theme-night .bg-pink-100, .theme-moon .bg-pink-50, .theme-moon .bg-pink-100, .theme-burgundy .bg-pink-50, .theme-burgundy .bg-pink-100 { background-color: rgba(236, 72, 153, 0.22) !important; border-color: rgba(244, 114, 182, 0.38) !important; }
+  .theme-night .bg-emerald-50, .theme-night .bg-emerald-100, .theme-moon .bg-emerald-50, .theme-moon .bg-emerald-100, .theme-burgundy .bg-emerald-50, .theme-burgundy .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.20) !important; border-color: rgba(52, 211, 153, 0.38) !important; }
+  .theme-night .bg-indigo-50, .theme-night .bg-indigo-100, .theme-moon .bg-indigo-50, .theme-moon .bg-indigo-100, .theme-burgundy .bg-indigo-50, .theme-burgundy .bg-indigo-100 { background-color: rgba(99, 102, 241, 0.22) !important; border-color: rgba(129, 140, 248, 0.38) !important; }
+  .theme-night .bg-amber-50, .theme-night .bg-amber-100, .theme-night .bg-amber-200, .theme-moon .bg-amber-50, .theme-moon .bg-amber-100, .theme-moon .bg-amber-200, .theme-burgundy .bg-amber-50, .theme-burgundy .bg-amber-100, .theme-burgundy .bg-amber-200 { background-color: rgba(245, 158, 11, 0.22) !important; border-color: rgba(251, 191, 36, 0.40) !important; }
+  .theme-night .bg-orange-50, .theme-night .bg-orange-100, .theme-moon .bg-orange-50, .theme-moon .bg-orange-100, .theme-burgundy .bg-orange-50, .theme-burgundy .bg-orange-100 { background-color: rgba(249, 115, 22, 0.22) !important; border-color: rgba(251, 146, 60, 0.40) !important; }
+  .theme-night .bg-yellow-50, .theme-night .bg-yellow-100, .theme-moon .bg-yellow-50, .theme-moon .bg-yellow-100, .theme-burgundy .bg-yellow-50, .theme-burgundy .bg-yellow-100 { background-color: rgba(234, 179, 8, 0.22) !important; border-color: rgba(250, 204, 21, 0.40) !important; }
+  .theme-night .bg-rose-50, .theme-night .bg-rose-100, .theme-moon .bg-rose-50, .theme-moon .bg-rose-100, .theme-burgundy .bg-rose-50, .theme-burgundy .bg-rose-100 { background-color: rgba(244, 63, 94, 0.22) !important; border-color: rgba(251, 113, 133, 0.40) !important; }
 
-  /* Table pastel tints in dark themes */
-  .theme-night .bg-blue-50, .theme-moon .bg-blue-50 { background-color: rgba(59, 130, 246, 0.14) !important; }
-  .theme-night .bg-purple-50, .theme-moon .bg-purple-50 { background-color: rgba(168, 85, 247, 0.14) !important; }
-  .theme-night .bg-emerald-50, .theme-moon .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.14) !important; }
-  .theme-night .bg-indigo-50, .theme-moon .bg-indigo-50 { background-color: rgba(99, 102, 241, 0.14) !important; }
-  .theme-night .bg-amber-50, .theme-moon .bg-amber-50 { background-color: rgba(245, 158, 11, 0.14) !important; }
-  .theme-night .bg-rose-50, .theme-moon .bg-rose-50 { background-color: rgba(244, 63, 94, 0.14) !important; }
+  /* Preserve dark ink on bright yellow/amber solid buttons like pairing code & role switcher */
+  .theme-night .bg-amber-400, .theme-moon .bg-amber-400, .theme-burgundy .bg-amber-400,
+  .theme-night .from-amber-300, .theme-moon .from-amber-300, .theme-burgundy .from-amber-300 {
+    color: #0f172a !important;
+  }
+  .theme-night .bg-amber-400 *, .theme-moon .bg-amber-400 *, .theme-burgundy .bg-amber-400 *,
+  .theme-night .from-amber-300 .text-slate-900, .theme-moon .from-amber-300 .text-slate-900, .theme-burgundy .from-amber-300 .text-slate-900 {
+    color: #0f172a !important;
+  }
 
   /* Schedule View Background override in dark themes */
   .theme-night .bg-\[\#e6f4f1\], .theme-moon .bg-\[\#e6f4f1\], .theme-burgundy .bg-\[\#e6f4f1\] {
@@ -302,23 +350,24 @@
   .data-grid tbody td:first-child { font-weight: 900; color: var(--theme-primary); }
   .data-grid .text-slate-950, .data-grid .text-slate-900, .data-grid .text-slate-800 { color: var(--theme-text-main) !important; }
   .data-grid .text-slate-500, .data-grid .text-slate-600 { color: var(--theme-text-muted) !important; }
-  .modal-surface input, .modal-surface select, .modal-surface textarea,
+  .modal-surface input, .modal-surface select, .modal-surface textarea {
+    color: #0f172a !important; background: #ffffff !important; border-color: #cbd5e1 !important;
+  }
+  .theme-night input, .theme-night select, .theme-night textarea,
+  .theme-moon input, .theme-moon select, .theme-moon textarea,
   .theme-burgundy input, .theme-burgundy select, .theme-burgundy textarea {
-    color: #321421 !important; background: #fffaf7 !important; border-color: #c89aaa !important;
+    color: var(--theme-text-main) !important;
+    background: color-mix(in srgb, var(--theme-card) 82%, #000000) !important;
+    border-color: var(--theme-card-border) !important;
   }
-  .theme-burgundy .modal-surface, .theme-burgundy .modal-surface .text-slate-900,
-  .theme-burgundy .modal-surface .text-slate-800, .theme-burgundy .modal-surface .text-slate-950 {
-    color: #321421 !important;
+  .theme-night input::placeholder, .theme-moon input::placeholder, .theme-burgundy input::placeholder,
+  .theme-night textarea::placeholder, .theme-moon textarea::placeholder, .theme-burgundy textarea::placeholder {
+    color: var(--theme-text-muted) !important;
+    opacity: 0.75;
   }
-  .theme-burgundy .bg-slate-100, .theme-burgundy .bg-slate-50 {
-    color: #321421 !important;
-  }
-  .theme-burgundy .bg-slate-100 .text-slate-900, .theme-burgundy .bg-slate-50 .text-slate-900,
-  .theme-burgundy .bg-slate-100 .text-slate-800, .theme-burgundy .bg-slate-50 .text-slate-800 {
-    color: #321421 !important;
-  }
-  .theme-night input, .theme-night select, .theme-night textarea, .theme-moon input, .theme-moon select, .theme-moon textarea {
-    color: var(--theme-text-main) !important; background: color-mix(in srgb, var(--theme-card) 88%, #000) !important;
+  .theme-night option, .theme-moon option, .theme-burgundy option {
+    background-color: var(--theme-bg) !important;
+    color: var(--theme-text-main) !important;
   }
 
   /* Safe opacity-only entrance animation for main views (Prevents containing-block trap for fixed modals) */

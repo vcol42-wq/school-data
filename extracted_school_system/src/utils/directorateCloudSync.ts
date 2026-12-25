@@ -3,6 +3,17 @@ import { getSupabase } from './supabaseClient';
 import { SUBJECT_LESSONS_PER_SECTION } from './directorateEngine';
 import { isExemptStaff, standardizeSubjectName } from './syncEngine';
 
+export type StaffDutyCategory =
+  | 'teaching'
+  | 'transferred_in'
+  | 'principal'
+  | 'vice_principal'
+  | 'counselor'
+  | 'admin_staff'
+  | 'special_duty'
+  | 'on_leave'
+  | 'transferred_out';
+
 export interface CloudStaffMemberSummary {
   name: string;
   job_title: string;
@@ -12,6 +23,9 @@ export interface CloudStaffMemberSummary {
   legal_quota: number;
   diff_hours: number; // legal_quota - assigned_lessons (positive = remaining capacity)
   status: string;
+  duty_category: StaffDutyCategory;
+  duty_label: string;
+  counts_in_subject: boolean;
   school_direct_year: string;
   birth_year: string;
 }
@@ -63,11 +77,157 @@ const WEEK_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأر
 function normalizeText(raw: string): string {
   return (raw || '')
     .trim()
+    .replace(/^(أ\.|ا\.|الاستاذ|الأستاذ|استاذ|أستاذ|الست|ست|د\.|دكتور)\s+/g, '')
     .replace(/[أإآٱ]/g, 'ا')
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
     .replace(/\s+/g, ' ')
     .toLowerCase();
+}
+
+function classifyStaffDuty(
+  jobTitle: string,
+  functionalTitle: string,
+  specialization: string,
+  actualSubject: string,
+  status: string,
+  leaveType?: string
+): { category: StaffDutyCategory; label: string; countsInSubject: boolean } {
+  const stNorm = normalizeText(status || 'مستمر');
+  const titleNorm = normalizeText(`${jobTitle || ''} ${functionalTitle || ''}`);
+  const specNorm = normalizeText(`${specialization || ''} ${actualSubject || ''}`);
+  const combined = `${titleNorm} ${specNorm}`;
+
+  if (stNorm.includes('مجاز') || (leaveType && leaveType.trim().length > 1 && !normalizeText(leaveType).includes('لا يوجد'))) {
+    return { category: 'on_leave', label: 'مجاز إجازة طويلة (بدون حصص)', countsInSubject: false };
+  }
+  if (stNorm.includes('منسب خارج')) {
+    return { category: 'transferred_out', label: 'منسب خارج المدرسة (بدون حصص)', countsInSubject: false };
+  }
+  if (titleNorm.includes('معاون')) {
+    return { category: 'vice_principal', label: 'معاون مدير (إدارة / نصاب مخفف)', countsInSubject: false };
+  }
+  if (titleNorm.includes('مدير')) {
+    return { category: 'principal', label: 'مدير مدرسة (إدارة / إعفاء أو نصاب مخفف)', countsInSubject: false };
+  }
+  if (combined.includes('مرشد') || combined.includes('ارشاد')) {
+    return { category: 'counselor', label: 'مرشد تربوي (مكلّف بالإرشاد — بدون حصص)', countsInSubject: false };
+  }
+  if (
+    combined.includes('كاتب') ||
+    combined.includes('موظف') ||
+    combined.includes('ادار') ||
+    combined.includes('خدم') ||
+    combined.includes('حارس') ||
+    combined.includes('حرف') ||
+    combined.includes('سائق') ||
+    combined.includes('امين مخزن')
+  ) {
+    return { category: 'admin_staff', label: 'موظف إداري / خدمة (بدون حصص)', countsInSubject: false };
+  }
+  if (
+    combined.includes('مفرغ') ||
+    combined.includes('تفرغ') ||
+    combined.includes('مكلف') ||
+    combined.includes('مكتبه') ||
+    combined.includes('مختبر') ||
+    combined.includes('لجنه')
+  ) {
+    return { category: 'special_duty', label: 'مكلّف بعمل آخر / مفرّغ (بدون حصص)', countsInSubject: false };
+  }
+  if (stNorm.includes('منسب الى') || stNorm.includes('منسب لل')) {
+    return { category: 'transferred_in', label: 'منسب إلى المدرسة (تدريسي)', countsInSubject: true };
+  }
+  return { category: 'teaching', label: 'مستمر بالتدريس', countsInSubject: true };
+}
+
+/**
+ * Matches all schedule entries belonging to a specific authoritative staff member
+ * without ever duplicating short names (e.g., "سجاد علي" matches "سجاد علي حسين" cleanly).
+ */
+function resolveScheduleMatchForStaff(
+  fullName: string,
+  scheduleTeacherCounts: Map<string, number>,
+  scheduleTeacherSubjects?: Map<string, Map<string, number>>
+): { assignedLessons: number; topScheduleSubject: string } {
+  const fullNorm = normalizeText(fullName);
+  if (!fullNorm) return { assignedLessons: 0, topScheduleSubject: '' };
+
+  const tokens = fullNorm.split(' ').filter(Boolean);
+  const firstTwo = tokens.slice(0, 2).join(' ');
+  const firstThree = tokens.slice(0, 3).join(' ');
+
+  let totalLessons = 0;
+  const combinedSubMap = new Map<string, number>();
+
+  for (const [schedKey, cnt] of scheduleTeacherCounts.entries()) {
+    const schedTokens = schedKey.split(' ').filter(Boolean);
+    const schedFirstTwo = schedTokens.slice(0, 2).join(' ');
+
+    const isExact = schedKey === fullNorm;
+    const isPrefixOfFull = schedTokens.length >= 2 && (fullNorm.startsWith(schedKey + ' ') || fullNorm === schedKey);
+    const isFullPrefixOfSched = tokens.length >= 2 && schedKey.startsWith(fullNorm + ' ');
+    const isSameFirstTwo = tokens.length >= 2 && schedTokens.length >= 2 && firstTwo === schedFirstTwo &&
+      (tokens.length === 2 || schedTokens.length === 2 || (tokens[2] && schedTokens[2] && tokens[2] === schedTokens[2]));
+    const isSameFirstThree = tokens.length >= 3 && schedTokens.length >= 3 && firstThree === schedTokens.slice(0, 3).join(' ');
+
+    if (isExact || isPrefixOfFull || isFullPrefixOfSched || isSameFirstThree || isSameFirstTwo) {
+      totalLessons += cnt;
+      const subMap = scheduleTeacherSubjects?.get(schedKey);
+      if (subMap) {
+        subMap.forEach((sc, subName) => {
+          combinedSubMap.set(subName, (combinedSubMap.get(subName) || 0) + sc);
+        });
+      }
+    }
+  }
+
+  let topScheduleSubject = '';
+  if (combinedSubMap.size > 0) {
+    topScheduleSubject = Array.from(combinedSubMap.entries()).sort((a, b) => b[1] - a[1])[0][0];
+  }
+  return { assignedLessons: totalLessons, topScheduleSubject };
+}
+
+/**
+ * Deduplicates authoritative staff names cleanly (merges "سجاد علي" into "سجاد علي حسين").
+ */
+function deduplicateStaffSummaries(list: CloudStaffMemberSummary[]): CloudStaffMemberSummary[] {
+  // Sort longest full name first so short duplicates merge into the full name!
+  const sorted = [...list].sort((a, b) => normalizeText(b.name).length - normalizeText(a.name).length);
+  const kept: CloudStaffMemberSummary[] = [];
+
+  for (const item of sorted) {
+    const norm = normalizeText(item.name);
+    if (!norm) continue;
+    const tokens = norm.split(' ').filter(Boolean);
+
+    const existing = kept.find((k) => {
+      const kNorm = normalizeText(k.name);
+      if (kNorm === norm) return true;
+      const kTokens = kNorm.split(' ').filter(Boolean);
+      // If shorter name has >= 2 tokens and is an exact prefix of an already kept fuller name (e.g. "سجاد علي" vs "سجاد علي حسين")
+      if (tokens.length >= 2 && kTokens.length > tokens.length && kNorm.startsWith(norm + ' ')) {
+        return true;
+      }
+      return false;
+    });
+
+    if (existing) {
+      // Merge lessons if existing had 0 and duplicate had > 0
+      if (existing.assigned_lessons === 0 && item.assigned_lessons > 0) {
+        existing.assigned_lessons = item.assigned_lessons;
+        existing.diff_hours = existing.legal_quota - existing.assigned_lessons;
+      }
+      if ((!existing.actual_subject || existing.actual_subject === 'عام') && item.actual_subject && item.actual_subject !== 'عام') {
+        existing.actual_subject = item.actual_subject;
+      }
+    } else {
+      kept.push({ ...item });
+    }
+  }
+
+  return kept.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 }
 
 function inferSchoolTier(config: AppConfig, students: Student[]): { tier: SchoolTier; stage: 'primary' | 'intermediate' | 'preparatory' | 'secondary' } {
@@ -208,14 +368,10 @@ export function buildCloudStaffingSnapshot(
 
   const sectionsCount = Math.max(studentSections.size, maxScheduleRows, 1);
 
-  // Build simplified staff summaries (active teaching/admin staff only, zero personal phone/ID info)
-  const staffSummaries: CloudStaffMemberSummary[] = [];
-  const activeStaff = staff.filter((m) => {
-    const st = normalizeText(m.status || 'مستمر');
-    return !st.includes('مجاز') && !st.includes('منسب خارج');
-  });
+  // Build authoritative staff summaries for ALL staff in the school register (including admin, counselors, leaves, transfers so 0-lesson reasons are 100% clear!)
+  const rawStaffSummaries: CloudStaffMemberSummary[] = [];
 
-  activeStaff.forEach((member) => {
+  staff.forEach((member) => {
     const fullName = (
       member.fullName ||
       `${member.firstName || ''} ${member.secondName || ''} ${member.thirdName || ''} ${member.titleName || ''}`
@@ -227,43 +383,55 @@ export function buildCloudStaffingSnapshot(
     const rawSubject = (member.actualSubjectTaught || member.specialization || '').trim();
     const stdSubject = isNonTeachingSubject(rawSubject) ? rawSubject : standardizeSubjectName(rawSubject);
 
-    // Match teacher's actual lessons from scheduleMap (exact or partial name match), else fallback to teachingQuota
-    const fullNorm = normalizeText(fullName);
-    const shortNorm = normalizeText(`${member.firstName || ''} ${member.secondName || ''}`);
-    let assignedLessons = scheduleTeacherCounts.get(fullNorm) || scheduleTeacherCounts.get(shortNorm) || 0;
-    if (assignedLessons === 0 && shortNorm.length >= 4) {
-      for (const [k, cnt] of scheduleTeacherCounts.entries()) {
-        if (k.includes(shortNorm) || fullNorm.includes(k)) {
-          assignedLessons = cnt;
-          break;
-        }
-      }
-    }
-    if (assignedLessons === 0) {
+    const duty = classifyStaffDuty(
+      member.jobTitle || '',
+      member.functionalTitle || '',
+      member.specialization || '',
+      member.actualSubjectTaught || '',
+      member.status || 'مستمر',
+      member.leaveType
+    );
+
+    // Match teacher's actual lessons strictly from scheduleMap first, else fallback to teachingQuota
+    const schedMatch = resolveScheduleMatchForStaff(fullName, scheduleTeacherCounts);
+    let assignedLessons = schedMatch.assignedLessons;
+    if (assignedLessons === 0 && (duty.countsInSubject || duty.category === 'principal' || duty.category === 'vice_principal')) {
       assignedLessons = Math.max(0, Number(member.teachingQuota) || 0);
     }
 
-    const legalQuota = computeLegalQuotaForStaff(member, sectionsCount);
+    const legalQuota =
+      duty.category === 'on_leave' ||
+      duty.category === 'transferred_out' ||
+      duty.category === 'counselor' ||
+      duty.category === 'admin_staff' ||
+      duty.category === 'special_duty'
+        ? 0
+        : computeLegalQuotaForStaff(member, sectionsCount);
 
-    staffSummaries.push({
+    rawStaffSummaries.push({
       name: fullName,
       job_title: (member.jobTitle || (tier === 'primary' ? 'معلم' : 'مدرس')).trim(),
       specialization: (member.specialization || stdSubject || 'عام').trim(),
       actual_subject: stdSubject || (member.specialization || 'عام').trim(),
       assigned_lessons: assignedLessons,
       legal_quota: legalQuota,
-      diff_hours: legalQuota - assignedLessons,
+      diff_hours: Math.max(0, legalQuota) - assignedLessons,
       status: member.status || 'مستمر',
+      duty_category: duty.category,
+      duty_label: duty.label,
+      counts_in_subject: duty.countsInSubject,
       school_direct_year: String(member.schoolDirectYear || '').trim(),
       birth_year: String(member.birthYear || '').trim()
     });
   });
 
+  const staffSummaries = deduplicateStaffSummaries(rawStaffSummaries);
+
   // Build per-subject staffing balance summary
   const subjectSet = new Set<string>();
   scheduleSubjectCounts.forEach((_, sub) => subjectSet.add(sub));
   staffSummaries.forEach((st) => {
-    if (st.actual_subject && !isNonTeachingSubject(st.actual_subject)) {
+    if (st.counts_in_subject && st.actual_subject && !isNonTeachingSubject(st.actual_subject)) {
       subjectSet.add(st.actual_subject);
     }
   });
@@ -281,14 +449,15 @@ export function buildCloudStaffingSnapshot(
       const subjectTeachers = staffSummaries.filter(
         (st) =>
           normalizeText(st.actual_subject) === normalizeText(subject) &&
+          st.counts_in_subject &&
           !isExemptStaff({ jobTitle: st.job_title, specialization: st.specialization } as StaffMember)
       );
 
-      // Include vice principal / principal only if they actually teach this subject
+      // Include vice principal ONLY if they actually teach lessons; strictly exclude Principal from subject teacher count!
       const adminTeachingSubject = staffSummaries.filter(
         (st) =>
           normalizeText(st.actual_subject) === normalizeText(subject) &&
-          isExemptStaff({ jobTitle: st.job_title, specialization: st.specialization } as StaffMember) &&
+          st.duty_category === 'vice_principal' &&
           st.assigned_lessons > 0
       );
 
@@ -335,7 +504,8 @@ export function buildCloudStaffingSnapshot(
     students_count: activeStudents.length,
     vacant_classrooms: Number(config.vacantClassrooms) || 0,
     total_classrooms: Number(config.totalClassrooms) || sectionsCount,
-    teachers_total: staffSummaries.length,
+    // Strictly exclude Principal from teacher count
+    teachers_total: staffSummaries.filter((s) => s.duty_category !== 'principal').length,
     surplus_subjects_count: subjectSummary.filter((s) => s.status === 'surplus').length,
     vacancy_subjects_count: subjectSummary.filter((s) => s.status === 'vacancy').length,
     staff: staffSummaries,
@@ -447,80 +617,90 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
 
         sectionsCount = Math.max(sectionsCount, maxSchedRows);
 
-        const seenNorms = new Set<string>();
-        staffArr = liveTeachers
+        // Authoritative source = school's Staff Register (`live_teachers`). NEVER push duplicate short names from schedule!
+        const managerNorm = normalizeText(String(row?.manager_name || snap?.manager_name || ''));
+        const managerFirstTwo = managerNorm.split(' ').filter(Boolean).slice(0, 2).join(' ');
+
+        const rawLiveStaff = liveTeachers
           .map((lt: any) => {
             const tName = String(lt?.name || '').trim();
             if (!tName) return null;
-            const tNorm = normalizeText(tName);
-            seenNorms.add(tNorm);
 
-            // Match schedule lessons by exact or partial name
-            let assigned = schedTeacherCounts.get(tNorm) || 0;
-            let schedTopSub = '';
-            const directMap = schedTeacherSubjects.get(tNorm);
-            if (directMap && directMap.size > 0) {
-              schedTopSub = Array.from(directMap.entries()).sort((a, b) => b[1] - a[1])[0][0];
-            }
-            if (assigned === 0 && tNorm.length >= 4) {
-              const firstTwo = tNorm.split(' ').slice(0, 2).join(' ');
-              for (const [k, cnt] of schedTeacherCounts.entries()) {
-                if ((firstTwo.length >= 4 && k.includes(firstTwo)) || tNorm.includes(k)) {
-                  assigned = cnt;
-                  const subMap = schedTeacherSubjects.get(k);
-                  if (subMap && subMap.size > 0) {
-                    schedTopSub = Array.from(subMap.entries()).sort((a, b) => b[1] - a[1])[0][0];
-                  }
-                  break;
-                }
-              }
-            }
+            const tNorm = normalizeText(tName);
+            const tFirstTwo = tNorm.split(' ').filter(Boolean).slice(0, 2).join(' ');
+            const isMatchedPrincipal =
+              managerNorm.length >= 4 &&
+              (tNorm === managerNorm ||
+                (tFirstTwo.length >= 4 && tFirstTwo === managerFirstTwo) ||
+                tNorm.startsWith(managerNorm + ' ') ||
+                managerNorm.startsWith(tNorm + ' '));
 
             const rawSpec = String(lt?.specialization || '').trim();
-            const stdSpec = rawSpec && rawSpec !== 'عام' ? standardizeSubjectName(rawSpec) : (schedTopSub || 'عام');
-            const actualSub = schedTopSub || stdSpec;
-            const legalQuota = 24;
+            const schedMatch = resolveScheduleMatchForStaff(tName, schedTeacherCounts, schedTeacherSubjects);
+            const stdSpec =
+              rawSpec && rawSpec !== 'عام' && !isNonTeachingSubject(rawSpec)
+                ? standardizeSubjectName(rawSpec)
+                : (schedMatch.topScheduleSubject || rawSpec || 'عام');
+            const actualSub = schedMatch.topScheduleSubject || stdSpec;
+
+            const duty = isMatchedPrincipal
+              ? { category: 'principal' as StaffDutyCategory, label: 'مدير مدرسة (مستثنى من العد)', countsInSubject: false }
+              : classifyStaffDuty(
+                  resolvedPool === 'primary' ? 'معلم' : 'مدرس',
+                  '',
+                  rawSpec,
+                  actualSub,
+                  'مستمر'
+                );
+            const legalQuota =
+              duty.category === 'counselor' ||
+              duty.category === 'admin_staff' ||
+              duty.category === 'special_duty' ||
+              duty.category === 'on_leave' ||
+              duty.category === 'transferred_out'
+                ? 0
+                : duty.category === 'principal'
+                  ? (sectionsCount >= 10 ? 0 : 4)
+                  : duty.category === 'vice_principal'
+                    ? (sectionsCount >= 14 ? 4 : 6)
+                    : 24;
 
             return {
               name: tName,
-              job_title: resolvedPool === 'primary' ? 'معلم' : 'مدرس',
+              job_title:
+                duty.category === 'principal'
+                  ? 'مدير مدرسة'
+                  : duty.category === 'vice_principal'
+                    ? 'معاون مدير'
+                    : duty.category === 'counselor'
+                      ? 'مرشد تربوي'
+                      : duty.category === 'admin_staff'
+                        ? 'موظف إداري'
+                        : resolvedPool === 'primary'
+                          ? 'معلم'
+                          : 'مدرس',
               specialization: stdSpec,
               actual_subject: actualSub,
-              assigned_lessons: assigned,
+              assigned_lessons: schedMatch.assignedLessons,
               legal_quota: legalQuota,
-              diff_hours: legalQuota - assigned,
+              diff_hours: Math.max(0, legalQuota) - schedMatch.assignedLessons,
               status: 'مستمر',
+              duty_category: duty.category,
+              duty_label: duty.label,
+              counts_in_subject: duty.countsInSubject,
               school_direct_year: '',
               birth_year: ''
             } as CloudStaffMemberSummary;
           })
           .filter(Boolean) as CloudStaffMemberSummary[];
 
-        // Also include teachers who appear in the schedule even if missing from teachers table
-        schedTeacherCounts.forEach((cnt, tNorm) => {
-          if (!seenNorms.has(tNorm)) {
-            const subMap = schedTeacherSubjects.get(tNorm);
-            const topSub = subMap && subMap.size > 0 ? Array.from(subMap.entries()).sort((a, b) => b[1] - a[1])[0][0] : 'عام';
-            staffArr.push({
-              name: tNorm,
-              job_title: resolvedPool === 'primary' ? 'معلم' : 'مدرس',
-              specialization: topSub,
-              actual_subject: topSub,
-              assigned_lessons: cnt,
-              legal_quota: 24,
-              diff_hours: 24 - cnt,
-              status: 'مستمر',
-              school_direct_year: '',
-              birth_year: ''
-            });
-          }
-        });
+        staffArr = deduplicateStaffSummaries(rawLiveStaff);
 
-        // Compute per-subject balance from live teachers + schedule
+        // Compute per-subject balance strictly from authoritative deduplicated teaching staff + schedule
         const subSet = new Set<string>();
         schedSubjectCounts.forEach((_, s) => subSet.add(s));
         staffArr.forEach((st) => {
-          if (st.actual_subject && !isNonTeachingSubject(st.actual_subject) && st.actual_subject !== 'عام') {
+          if (st.counts_in_subject && st.actual_subject && !isNonTeachingSubject(st.actual_subject) && st.actual_subject !== 'عام') {
             subSet.add(st.actual_subject);
           }
         });
@@ -528,7 +708,11 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
         subjectArr = Array.from(subSet)
           .sort((a, b) => a.localeCompare(b, 'ar'))
           .map((sub) => {
-            const subTeachers = staffArr.filter((st) => normalizeText(st.actual_subject) === normalizeText(sub));
+            const subTeachers = staffArr.filter(
+              (st) =>
+                normalizeText(st.actual_subject) === normalizeText(sub) &&
+                (st.counts_in_subject || (st.duty_category === 'vice_principal' && st.assigned_lessons > 0))
+            );
             const availableQuota = subTeachers.reduce((s, t) => s + t.legal_quota, 0);
             const assignedLessons = subTeachers.reduce((s, t) => s + t.assigned_lessons, 0);
             const fromSched = schedSubjectCounts.get(sub) || 0;
@@ -551,6 +735,20 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
               status
             };
           });
+      } else if (staffArr.length > 0) {
+        // Ensure older v8.0.5 snapshots also get deduplicated and enriched with duty_category/duty_label!
+        staffArr = deduplicateStaffSummaries(
+          staffArr.map((st) => {
+            if (st.duty_category && st.duty_label) return st;
+            const duty = classifyStaffDuty(st.job_title, '', st.specialization, st.actual_subject, st.status);
+            return {
+              ...st,
+              duty_category: duty.category,
+              duty_label: duty.label,
+              counts_in_subject: duty.countsInSubject
+            };
+          })
+        );
       }
 
       const rawGender = String(snap.gender || row?.school_gender || '').toLowerCase();
@@ -587,7 +785,11 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
         students_count: Number(snap.students_count) || 0,
         vacant_classrooms: Number(snap.vacant_classrooms) || 0,
         total_classrooms: Number(snap.total_classrooms) || sectionsCount,
-        teachers_total: staffArr.length || Number(snap.teachers_total) || Number(row?.teachers_count) || 0,
+        // Strictly exclude Principal from teacher count
+        teachers_total:
+          staffArr.length > 0
+            ? staffArr.filter((st) => st.duty_category !== 'principal').length
+            : Number(snap.teachers_total) || Number(row?.teachers_count) || 0,
         surplus_subjects_count: subjectArr.filter((s) => s.status === 'surplus').length,
         vacancy_subjects_count: subjectArr.filter((s) => s.status === 'vacancy').length,
         staff: staffArr,
@@ -640,6 +842,9 @@ export function buildSimulationStaffingPool(pool: SchoolTier): CloudStaffingSnap
       legal_quota: s.legal,
       diff_hours: s.legal - s.assigned,
       status: 'مستمر',
+      duty_category: 'teaching',
+      duty_label: 'مستمر بالتدريس',
+      counts_in_subject: true,
       school_direct_year: s.year,
       birth_year: ''
     }));

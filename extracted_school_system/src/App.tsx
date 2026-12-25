@@ -56,6 +56,14 @@ import { StudentAccessCodesHub } from './components/StudentAccessCodesHub';
 import { DesktopRoleGatewayModal } from './components/DesktopRoleGatewayModal';
 import { DesktopTeacherView } from './components/DesktopTeacherView';
 import { SimpleCloudDirectorateView } from './components/SimpleCloudDirectorateView';
+import { DeveloperDisclaimerGate, hasAcceptedDevDisclaimer } from './components/DeveloperDisclaimerGate';
+import { RemoteSuspensionScreen } from './components/RemoteSuspensionScreen';
+import { CloudSubscriptionNoticeModal } from './components/CloudSubscriptionNoticeModal';
+import {
+  RemoteAccessStatus,
+  checkRemoteAccessStatus,
+  getCachedRemoteBlockStatus
+} from './utils/remoteControlService';
 import { LicenseModal } from './components/LicenseModal';
 import { Sparkles, Eye, ShieldCheck, LogOut } from 'lucide-react';
 import {
@@ -223,6 +231,30 @@ export default function App() {
   const isAndroidMergeInFlightRef = useRef<boolean>(false);
   const [principalMergeNotice, setPrincipalMergeNotice] = useState<string | null>(null);
 
+  // Mandatory Development & Privacy Disclaimer Gate (blocks app opening until accepted once per device)
+  const [disclaimerAccepted, setDisclaimerAccepted] = useState<boolean>(() => hasAcceptedDevDisclaimer());
+
+  // Remote Emergency Kill-Switch & Cloud-Only Subscription Notice Guard
+  const [remoteAccessStatus, setRemoteAccessStatus] = useState<RemoteAccessStatus | null>(() =>
+    getCachedRemoteBlockStatus()
+  );
+  // Dismissible per launch (re-appears on every app open when cloud is paused or warning is active!)
+  const [cloudNoticeDismissed, setCloudNoticeDismissed] = useState<boolean>(false);
+
+  const runRemoteAccessCheck = async () => {
+    const res = await checkRemoteAccessStatus(config.schoolId);
+    setRemoteAccessStatus(res);
+    if (!res.cloudPaused && res.noticeType === 'none') {
+      setCloudNoticeDismissed(false);
+    }
+  };
+
+  useEffect(() => {
+    runRemoteAccessCheck();
+    const interval = setInterval(runRemoteAccessCheck, 5 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, [config.schoolId]);
+
   // Four-Role Isolated Desktop Session (Admin / Directorate Staffing / School Supervisor Read-Only / Teacher Isolated)
   const [roleSession, setRoleSession] = useState<DesktopRoleSession | null>(() => {
     try {
@@ -298,12 +330,14 @@ export default function App() {
   // Automatic Background Cloud Sync for School, Students, Staff, and Classes (ADMIN ROLE ONLY!)
   useEffect(() => {
     if (!isAutoSyncEnabled) return;
-    // STRICT ISOLATION: Supervisor (Read-Only) and Teacher sessions NEVER push admin data to cloud!
-    if (roleSession?.role !== 'admin') return;
+    // STRICT ISOLATION: Supervisor (Read-Only), Teacher, Standalone Offline, and Cloud-Paused sessions NEVER push to cloud!
+    if (roleSession?.role !== 'admin' || roleSession?.isOfflineStandalone || remoteAccessStatus?.cloudPaused) return;
     if (!config.schoolId || !config.schoolName || config.schoolName === 'مدرستي النموذجية') return;
-    const isPairedSchool = config.schoolId === 'SCH-KAB2-5055' || config.schoolId.startsWith('SCH-');
-    if (!isDesktopActivated() && !isPairedSchool) {
-      // Strictly prevent background cloud sync if license is not activated and not a paired school
+    // STRICT LICENSE GATE: Unlicensed local-only schools (SCH-LOCAL-*) MUST NEVER upload to Supabase cloud!
+    if (config.schoolId.startsWith('SCH-LOCAL-') || config.schoolId === 'school_01') {
+      return;
+    }
+    if (!isDesktopActivated()) {
       return;
     }
 
@@ -562,6 +596,25 @@ export default function App() {
   // Icon Shape state
   const [iconShape, setIconShape] = useState<'squircle' | 'round'>('squircle');
 
+  // -1. Remote Kill-Switch / Suspension / License Revocation Lock (Highest Priority!)
+  if (remoteAccessStatus?.blocked) {
+    return (
+      <RemoteSuspensionScreen
+        status={remoteAccessStatus}
+        onRecheck={runRemoteAccessCheck}
+      />
+    );
+  }
+
+  // 0. Mandatory Development & Privacy Disclaimer Gate (applies to ALL schools — existing & new!)
+  if (!disclaimerAccepted) {
+    return (
+      <DeveloperDisclaimerGate
+        onAccepted={() => setDisclaimerAccepted(true)}
+      />
+    );
+  }
+
   // 1. Four-Role Isolated Gateway (works both on fresh Directorate PCs and configured School PCs)
   if (!roleSession) {
     return (
@@ -651,6 +704,54 @@ export default function App() {
         roleSession={roleSession}
         onSwitchRole={handleSwitchDesktopRole}
       />
+
+      {/* Dismissible Slim Reminder Strip when Cloud Sync is Paused by Subscription (Local work continues 100%) */}
+      {!isSupervisorReadOnly &&
+        roleSession?.role === 'admin' &&
+        !roleSession?.isOfflineStandalone &&
+        (remoteAccessStatus?.cloudPaused || remoteAccessStatus?.noticeType === 'warning') && (
+          <div
+            className={`${
+              remoteAccessStatus.cloudPaused
+                ? 'bg-amber-700 border-amber-800'
+                : 'bg-blue-700 border-blue-800'
+            } text-white px-4 py-1.5 border-b shadow-xs no-print`}
+            dir="rtl"
+          >
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-black">
+                {remoteAccessStatus.cloudPaused
+                  ? '☁️ توقف الربط السحابي بسبب انتهاء الاشتراك — يعمل التطبيق محلياً بشكل طبيعي 100%'
+                  : `🔔 ${remoteAccessStatus.cloudNotice}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCloudNoticeDismissed(false)}
+                className="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white font-black text-[11px] cursor-pointer"
+              >
+                تفاصيل التجديد وإعادة التفعيل
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* Persistent Offline Standalone Indicator Banner */}
+      {!isSupervisorReadOnly && (roleSession?.isOfflineStandalone || config.schoolId?.startsWith('SCH-LOCAL-')) && (
+        <div className="bg-sky-900 text-white px-4 py-1.5 border-b border-sky-950 shadow-xs no-print" dir="rtl">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-black">
+              <span>💻 وضع المستخدم المستقل (محلي أوفلاين 100%) — كافة الصلاحيات متاحة على هذا الحاسوب فقط دون ربط بالسحابة أو الأندرويد</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleSwitchDesktopRole}
+              className="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-black text-[11px] cursor-pointer"
+            >
+              تبديل البوابة / تفعيل ترخيص
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Persistent Read-Only Banner for Supervisor Mode */}
       {isSupervisorReadOnly && (
@@ -932,6 +1033,21 @@ export default function App() {
         setTheme={setTheme}
         config={config}
       />
+
+      {/* Dismissible Cloud Subscription / Pre-Expiry Notice Modal (Appears on Every Launch for Admin Only) */}
+      {roleSession?.role === 'admin' &&
+        !roleSession?.isOfflineStandalone &&
+        !cloudNoticeDismissed &&
+        remoteAccessStatus &&
+        (remoteAccessStatus.cloudPaused || remoteAccessStatus.noticeType === 'warning') && (
+          <CloudSubscriptionNoticeModal
+            status={remoteAccessStatus}
+            schoolId={config.schoolId}
+            schoolName={config.schoolName}
+            onClose={() => setCloudNoticeDismissed(true)}
+            onRecheck={runRemoteAccessCheck}
+          />
+        )}
 
       {/* Splash Screen Overlay */}
       {showSplash && (

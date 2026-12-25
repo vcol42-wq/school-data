@@ -18,6 +18,7 @@ import {
   FlaskConical,
   Layers
 } from 'lucide-react';
+import { APP_EDITION_LABEL } from '../constants/version';
 import { SchoolTier } from '../types';
 import {
   CloudStaffingSnapshot,
@@ -156,6 +157,9 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
       diffHours: number;
       directYear: string;
       status: string;
+      dutyCategory: string;
+      dutyLabel: string;
+      countsInSubject: boolean;
     }[] = [];
 
     schools.forEach((s) => {
@@ -170,7 +174,10 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
           legalQuota: st.legal_quota,
           diffHours: st.diff_hours,
           directYear: st.school_direct_year || '—',
-          status: st.status || 'مستمر'
+          status: st.status || 'مستمر',
+          dutyCategory: st.duty_category || 'teaching',
+          dutyLabel: st.duty_label || 'مستمر بالتدريس',
+          countsInSubject: st.counts_in_subject !== false
         });
       });
     });
@@ -178,7 +185,30 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     return rows;
   }, [schools]);
 
-  // Overall Specialization Summary across the ENTIRE pool (Total teachers per specialization + surplus/vacancy counts)
+  const getDutyBadgeStyle = (category: string) => {
+    switch (category) {
+      case 'principal':
+        return 'bg-indigo-100 text-indigo-900 border border-indigo-200';
+      case 'vice_principal':
+        return 'bg-blue-100 text-blue-900 border border-blue-200';
+      case 'counselor':
+        return 'bg-purple-100 text-purple-900 border border-purple-200';
+      case 'admin_staff':
+        return 'bg-slate-200 text-slate-800 border border-slate-300';
+      case 'special_duty':
+        return 'bg-cyan-100 text-cyan-900 border border-cyan-200';
+      case 'on_leave':
+        return 'bg-rose-100 text-rose-900 border border-rose-200';
+      case 'transferred_out':
+        return 'bg-orange-100 text-orange-900 border border-orange-200';
+      case 'transferred_in':
+        return 'bg-teal-100 text-teal-900 border border-teal-200';
+      default:
+        return 'bg-emerald-100 text-emerald-900 border border-emerald-200';
+    }
+  };
+
+  // Overall Specialization Summary across the ENTIRE pool (Strictly counts active teaching staff per specialization)
   const specializationTotals = useMemo(() => {
     const map = new Map<
       string,
@@ -186,6 +216,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     >();
 
     allTeacherRows.forEach((t) => {
+      if (!t.countsInSubject) return;
       const key = (t.subject || 'عام').trim();
       const cur = map.get(key) || {
         subject: key,
@@ -265,7 +296,13 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
   }, [allTeacherRows, selectedSchoolId, selectedSubject, searchQuery]);
 
   const kpis = useMemo(() => {
-    const totalTeachers = schools.reduce((sum, s) => sum + (s.teachers_total || 0), 0);
+    // Strictly exclude Principal from total teachers count
+    const totalTeachers = schools.reduce((sum, s) => {
+      if (Array.isArray(s.staff) && s.staff.length > 0) {
+        return sum + s.staff.filter((st) => st.duty_category !== 'principal').length;
+      }
+      return sum + (s.teachers_total || 0);
+    }, 0);
     const totalSurplus = allSubjectRows.filter((r) => r.status === 'surplus').length;
     const totalVacancy = allSubjectRows.filter((r) => r.status === 'vacancy').length;
     return {
@@ -299,6 +336,9 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl sm:text-2xl font-black text-slate-900">{poolLabel}</h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-slate-900 text-amber-300 font-mono">
+                {APP_EDITION_LABEL}
+              </span>
               <span
                 className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
                   dataSourceMode === 'cloud'
@@ -306,7 +346,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                     : 'bg-purple-50 text-purple-800 border-purple-200'
                 }`}
               >
-                {dataSourceMode === 'cloud' ? '☁️ سحابة حية • قراءة فقط' : '🧪 وضع المحاكاة التجريبية'}
+                {dataSourceMode === 'cloud' ? '☁️ مدارس مرخصة فقط • قراءة فقط' : '🧪 وضع المحاكاة التجريبية'}
               </span>
             </div>
             <p className="text-xs sm:text-sm font-bold text-slate-600 mt-1">
@@ -432,7 +472,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold text-slate-500">العدد الكلي للمدرسين</p>
+            <p className="text-xs font-bold text-slate-500">العدد الكلي للمدرسين (عدا المدير)</p>
             <p className="text-2xl font-black text-indigo-700 mt-1">{kpis.totalTeachers}</p>
           </div>
           <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
@@ -639,7 +679,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                   <th className="p-3.5 bg-slate-100">المدير</th>
                   <th className="p-3.5 bg-slate-100 text-center">الدوام / جنس المدرسة</th>
                   <th className="p-3.5 bg-slate-100 text-center">الشعب</th>
-                  <th className="p-3.5 bg-slate-100 text-center">عدد الكادر</th>
+                  <th className="p-3.5 bg-slate-100 text-center">عدد المدرسين (عدا المدير)</th>
                   <th className="p-3.5 bg-slate-100 text-center">مواد فيها فائض</th>
                   <th className="p-3.5 bg-slate-100 text-center">مواد فيها شاغر</th>
                   <th className="p-3.5 bg-slate-100 text-center no-print">تفاصيل المدرسة</th>
@@ -791,18 +831,19 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                 <tr className="border-b-2 border-slate-200 text-xs font-black text-slate-800">
                   <th className="p-3.5 bg-slate-100">#</th>
                   <th className="p-3.5 bg-slate-100">المدرسة</th>
-                  <th className="p-3.5 bg-slate-100">اسم المدرس / المعلم</th>
+                  <th className="p-3.5 bg-slate-100">اسم المدرس / المنتسب</th>
+                  <th className="p-3.5 bg-slate-100">الصفة والحالة الوظيفية</th>
                   <th className="p-3.5 bg-slate-100">الاختصاص / المادة</th>
                   <th className="p-3.5 bg-slate-100 text-center">النصاب حسب الجدول</th>
                   <th className="p-3.5 bg-slate-100 text-center">النصاب القانوني</th>
                   <th className="p-3.5 bg-slate-100 text-center">حالة النصاب</th>
-                  <th className="p-3.5 bg-slate-100 text-center">سنة المباشرة</th>
+                  <th className="p-3.5 bg-slate-100 text-center">المباشرة</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm font-bold text-slate-800">
                 {filteredTeacherRows.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-10 text-center text-slate-500">
+                    <td colSpan={9} className="p-10 text-center text-slate-500">
                       لا توجد أسماء كادر مطابقة للبحث.
                     </td>
                   </tr>
@@ -815,6 +856,11 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                         <p className="font-black text-slate-900">{t.name}</p>
                         <p className="text-[11px] text-slate-400">{t.jobTitle}</p>
                       </td>
+                      <td className="p-3.5">
+                        <span className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-black ${getDutyBadgeStyle(t.dutyCategory)}`}>
+                          {t.dutyLabel}
+                        </span>
+                      </td>
                       <td className="p-3.5 font-black text-blue-800">{t.subject}</td>
                       <td className="p-3.5 text-center font-mono font-black text-slate-900">
                         {t.assignedLessons} حصة
@@ -823,13 +869,17 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                         {t.legalQuota} حصة
                       </td>
                       <td className="p-3.5 text-center">
-                        {t.diffHours >= 6 ? (
+                        {!t.countsInSubject && t.assignedLessons === 0 ? (
+                          <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-black">
+                            معفى / عمل غير صفي
+                          </span>
+                        ) : t.diffHours >= 6 ? (
                           <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black">
-                            متبقي لإكمال النصاب: {t.diffHours} حصة
+                            متبقي: {t.diffHours} حصة
                           </span>
                         ) : t.diffHours < 0 ? (
                           <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-black">
-                            محاضرات إضافية: +{Math.abs(t.diffHours)}
+                            إضافي: +{Math.abs(t.diffHours)}
                           </span>
                         ) : (
                           <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black">
@@ -908,17 +958,18 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                     لا توجد أسماء كادر مسجلة لهذه المدرسة في السحابة بعد (اضغط مزامنة من حاسوب المدرسة لتظهر قوائم مدرسيها ونصابهم هنا).
                   </div>
                 ) : (
-                  <div className="max-h-[40vh] overflow-y-auto border border-slate-200 rounded-2xl">
-                    <table className="w-full text-right border-collapse">
+                  <div className="max-h-[42vh] overflow-y-auto overflow-x-auto border border-slate-200 rounded-2xl">
+                    <table className="w-full min-w-[780px] text-right border-collapse">
                       <thead className="sticky top-0 z-10 bg-slate-100">
                         <tr className="border-b border-slate-200 text-xs font-black text-slate-800">
                           <th className="p-3 bg-slate-100">#</th>
-                          <th className="p-3 bg-slate-100">اسم المدرس / المعلم</th>
+                          <th className="p-3 bg-slate-100">اسم المدرس / المنتسب</th>
+                          <th className="p-3 bg-slate-100">الصفة والحالة الوظيفية</th>
                           <th className="p-3 bg-slate-100">الاختصاص / المادة</th>
                           <th className="p-3 bg-slate-100 text-center">النصاب حسب الجدول</th>
                           <th className="p-3 bg-slate-100 text-center">النصاب القانوني</th>
-                          <th className="p-3 bg-slate-100 text-center">الحالة</th>
-                          <th className="p-3 bg-slate-100 text-center">سنة المباشرة</th>
+                          <th className="p-3 bg-slate-100 text-center">حالة النصاب</th>
+                          <th className="p-3 bg-slate-100 text-center">المباشرة</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-xs font-bold text-slate-800">
@@ -926,11 +977,20 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                           <tr key={`${st.name}_${i}`} className="hover:bg-slate-50">
                             <td className="p-3 text-slate-400 font-mono">{i + 1}</td>
                             <td className="p-3 font-black text-slate-900">{st.name}</td>
+                            <td className="p-3">
+                              <span className={`inline-block px-2 py-0.5 rounded-lg text-[10.5px] font-black ${getDutyBadgeStyle(st.duty_category || 'teaching')}`}>
+                                {st.duty_label || 'مستمر بالتدريس'}
+                              </span>
+                            </td>
                             <td className="p-3 font-black text-blue-800">{st.actual_subject || st.specialization}</td>
                             <td className="p-3 text-center font-mono font-black">{st.assigned_lessons} حصة</td>
                             <td className="p-3 text-center font-mono text-slate-600">{st.legal_quota} حصة</td>
                             <td className="p-3 text-center">
-                              {st.diff_hours >= 6 ? (
+                              {st.counts_in_subject === false && st.assigned_lessons === 0 ? (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-black">
+                                  معفى / عمل غير صفي
+                                </span>
+                              ) : st.diff_hours >= 6 ? (
                                 <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black">
                                   متبقي {st.diff_hours} حصة
                                 </span>

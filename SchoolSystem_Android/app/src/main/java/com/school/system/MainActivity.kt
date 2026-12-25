@@ -16,12 +16,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.school.system.data.SyncService
+import com.school.system.ui.components.AndroidRemoteAccessStatus
+import com.school.system.ui.components.AndroidRemoteSuspensionScreen
 import com.school.system.ui.components.AppLockDialog
+import com.school.system.ui.components.DeveloperDisclaimerScreen
+import com.school.system.ui.components.DeveloperDisclaimerStore
+import com.school.system.ui.components.RemoteControlChecker
 import com.school.system.ui.security.AppLockAuthenticationActivity
 import com.school.system.ui.theme.SchoolSystemTheme
 import com.school.system.utils.AppLockManager
@@ -32,6 +38,8 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : FragmentActivity() {
     private var isAppLocked by mutableStateOf(false)
     private var isAppLockEnabled by mutableStateOf(false)
+    private var isDisclaimerAccepted by mutableStateOf(true)
+    private var remoteAccessStatus by mutableStateOf(AndroidRemoteAccessStatus())
     private var appLockError by mutableStateOf<String?>(null)
     private var isAppLockAuthenticationInFlight = false
     private val appLockHandler = Handler(Looper.getMainLooper())
@@ -75,6 +83,8 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         isAppLockEnabled = AppLockManager.isEnabled(this)
         isAppLocked = isAppLockEnabled || AppLockManager.isLocked(this)
+        isDisclaimerAccepted = DeveloperDisclaimerStore.isAccepted(this)
+        remoteAccessStatus = RemoteControlChecker.getCachedStatus(this)
         applyAppLockWindowSecurity()
         Log.d("SchoolSystem", "MainActivity onCreate")
         
@@ -106,16 +116,33 @@ class MainActivity : FragmentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+                    LaunchedEffect(Unit) {
+                        remoteAccessStatus = RemoteControlChecker.checkNow(this@MainActivity)
+                    }
+
                     Box(modifier = Modifier.fillMaxSize()) {
-                        SchoolSystemApp(
-                            isAppLockEnabled = isAppLockEnabled,
-                            onAppLockEnabledChange = ::updateAppLockEnabled
-                        )
-                        if (isAppLocked) {
-                            AppLockDialog(
-                                errorMessage = appLockError,
-                                onUnlock = ::requestAppUnlock
+                        if (remoteAccessStatus.blocked) {
+                            AndroidRemoteSuspensionScreen(
+                                status = remoteAccessStatus,
+                                onRecheck = {
+                                    remoteAccessStatus = RemoteControlChecker.checkNow(this@MainActivity)
+                                }
                             )
+                        } else if (!isDisclaimerAccepted) {
+                            DeveloperDisclaimerScreen(
+                                onAccepted = { isDisclaimerAccepted = true }
+                            )
+                        } else {
+                            SchoolSystemApp(
+                                isAppLockEnabled = isAppLockEnabled,
+                                onAppLockEnabledChange = ::updateAppLockEnabled
+                            )
+                            if (isAppLocked) {
+                                AppLockDialog(
+                                    errorMessage = appLockError,
+                                    onUnlock = ::requestAppUnlock
+                                )
+                            }
                         }
                     }
                 }

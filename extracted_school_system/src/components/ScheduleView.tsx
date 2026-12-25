@@ -1094,9 +1094,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   <p className="text-xs font-bold text-slate-700">جدول يوم: <span className="text-amber-950 font-black text-sm">{day}</span> | العام الدراسي 2025-2026</p>
                 </div>
                 <div className="text-left leading-tight text-xs font-bold text-slate-950">
-                  <p>جمهورية العراق - وزارة التربية</p>
-                  <p>{config.directorateName}</p>
-                  <p>إشراف المدير: {config.managerName}</p>
+                  {config.directorateName && <p>{config.directorateName}</p>}
+                  <p>{config.schoolName}</p>
+                  {config.managerName && <p>إشراف المدير: {config.managerName}</p>}
                 </div>
               </div>
 

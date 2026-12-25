@@ -28,22 +28,24 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
     <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto no-print-modal">
       <div className="bg-white text-slate-900 rounded-2xl p-8 max-w-2xl w-full shadow-2xl space-y-6 my-8 border-2 border-slate-300 font-amiri" id="student-print-document">
 
-        {/* Header Official Letterhead */}
+        {/* Header Universal School Letterhead */}
         <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
           <div className="text-right text-xs font-bold space-y-1">
-            <p className="font-bold">جمهورية العراق - وزارة التربية</p>
-            <p className="font-bold">{config.directorateName || 'مديرية تربية ديالى'}</p>
-            <p className="font-black text-sm">{config.schoolName || 'المدرسة النموذجية'}</p>
+            {config.directorateName && <p className="font-bold text-slate-700">{config.directorateName}</p>}
+            <p className="font-black text-base text-slate-950">{config.schoolName || 'إدارة المدرسة'}</p>
+            {config.managerName && <p className="text-slate-600">الإدارة: {config.managerName}</p>}
           </div>
 
           <div className="text-center space-y-1">
-            <MinistryLogo className="w-14 h-14 mx-auto" />
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-900 text-amber-300 flex items-center justify-center font-black text-xl shadow">
+              🎓
+            </div>
             <span className="text-[11px] font-black tracking-widest text-slate-950 block">وثيقة درجات وسجل دراسي رسمي</span>
           </div>
 
           <div className="text-left text-xs font-mono space-y-1 font-bold">
             <p>الرقم: {student.recordNumber || 'لا يوجد'}</p>
-            <p>التاريخ: {new Date().toLocaleDateString('ar-IQ')}</p>
+            <p>التاريخ: {new Date().toLocaleDateString('ar')}</p>
           </div>
         </div>
 

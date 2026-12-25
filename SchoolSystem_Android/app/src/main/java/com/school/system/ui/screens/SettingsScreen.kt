@@ -555,7 +555,7 @@ fun SettingsScreen(
     var teacherSubject by remember { mutableStateOf(prefs.getString("teacher_subject", "اللغة العربية") ?: "اللغة العربية") }
     var schoolGender by remember { mutableStateOf(prefs.getString("school_gender", "بنين") ?: "بنين") }
     var schoolNameInput by remember { mutableStateOf(prefs.getString("school_name", "") ?: "") }
-    var directorateInput by remember { mutableStateOf(prefs.getString("directorate_name", "المديرية العامة لتربية ديالى") ?: "المديرية العامة لتربية ديالى") }
+    var directorateInput by remember { mutableStateOf(prefs.getString("directorate_name", "") ?: "") }
 
     var supervisorCodeInput by remember { mutableStateOf(viewModel.getSavedSupervisorCode() ?: "") }
     var isSupervisorMode by remember { mutableStateOf(false) }
@@ -1458,8 +1458,8 @@ fun SettingsScreen(
                             directorateInput = it 
                             prefs.edit().putString("directorate_name", it.trim()).apply()
                         },
-                        label = { Text("المديرية العامة للتربية 🏛️") },
-                        placeholder = { Text("مثال: المديرية العامة لتربية ديالى") },
+                        label = { Text("الجهة التعليمية / الإدارة (اختياري) 🏛️") },
+                        placeholder = { Text("اختياري — اتركه فارغاً ليظهر اسم المدرسة فقط") },
                         leadingIcon = { Icon(Icons.Default.AccountBalance, null, tint = Color(0xFF0284C7), modifier = Modifier.size(20.dp)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),

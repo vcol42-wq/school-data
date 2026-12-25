@@ -8,6 +8,16 @@ if (app.isPackaged) {
   process.env.NODE_ENV = 'production';
 }
 
+// Isolate Portable build storage beside the Portable .exe so multiple portable copies
+// (e.g., School Admin vs Directorate Staffing vs Teacher) never mix or inherit uninstalled Setup data.
+if (process.env.PORTABLE_EXECUTABLE_DIR) {
+  try {
+    const portableDataDir = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'ThePrincipal_Data');
+    fs.mkdirSync(portableDataDir, { recursive: true });
+    app.setPath('userData', portableDataDir);
+  } catch (_) {}
+}
+
 app.commandLine.appendSwitch('allow-file-access-from-files');
 app.commandLine.appendSwitch('disable-web-security');
 app.commandLine.appendSwitch('disable-site-isolation-trials');

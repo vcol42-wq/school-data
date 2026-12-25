@@ -39,7 +39,7 @@ export const SplashModal: React.FC<SplashModalProps> = ({ config, onClose }) => 
 
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-100 text-amber-950 text-xs font-black border border-amber-300">
             <Sparkles className="w-4 h-4 text-amber-600" />
-            <span>جمهورية العراق - وزارة التربية</span>
+            <span>{config.directorateName || 'نظام الإدارة المدرسية الذكي'}</span>
           </div>
 
           <h1 className="text-3xl md:text-4xl font-black text-slate-950 leading-tight">

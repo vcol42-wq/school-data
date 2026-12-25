@@ -204,7 +204,7 @@ const PrintingCenterViewInner: React.FC<PrintingCenterViewProps> = ({
       id: 'staff_direct',
       title: 'كتاب مباشرة أستاذ / معلم',
       icon: '🏢',
-      recipient: `إلى / ${(config?.directorateName || 'مديرية تربية ديالى')} / قسم الموارد البشرية`,
+      recipient: `إلى / ${(config?.directorateName || 'الإدارة التعليمية')} / قسم الموارد البشرية`,
       subject: 'مباشرة كادر تدريسي',
       body: 'تحية طيبة ...<br/>إشارة إلى كتابكم المرقم (...................) في (    /    / 2026م) باشر السيد / السيدة <b>{اسم_المعلم}</b> اختصاص (............................) في يوم (................) الموافق (    /    / 2026م) (قبل الظهيرة / بعد الظهيرة).<br/><br/>للتفضل بالعلم واتخاذ اللازم مع التقدير......',
       copiesTo: ['قسم الموارد البشرية', 'سجل المباشرات']
@@ -249,7 +249,7 @@ const PrintingCenterViewInner: React.FC<PrintingCenterViewProps> = ({
       id: 'doc_validity',
       title: 'كتاب صحة صدور وثيقة طالب',
       icon: '📜',
-      recipient: `إلى ${(config?.directorateName || 'مديرية تربية ديالى')} / قسم الامتحانات`,
+      recipient: `إلى ${(config?.directorateName || 'الإدارة التعليمية')} / قسم الامتحانات`,
       subject: 'صحة صدور وثيقة',
       body: 'تحية طيبة ..<br/>نؤيد لكم صحة صدور الوثيقة المرقمة (..................) وذي العدد (...................) في (    /    / 2026م) العائدة للطالب <b>{اسم_الطالب}</b> في الصف <b>{الصف_والشعبة}</b> والصادرة من مدرستنا وتتحمل إدارة المدرسة صحة المعلومات الواردة فيها.<br/><br/>للعلم مع التقدير.....',
       copiesTo: ['قسم الامتحانات', 'أرشيف صحة الصدور']
@@ -258,7 +258,7 @@ const PrintingCenterViewInner: React.FC<PrintingCenterViewProps> = ({
       id: 'sick_leave',
       title: 'كتاب إجازة مرضية لكادر مدرسة',
       icon: '🩺',
-      recipient: `إلى / ${(config?.directorateName || 'مديرية تربية ديالى')} / قسم الموارد البشرية`,
+      recipient: `إلى / ${(config?.directorateName || 'الإدارة التعليمية')} / قسم الموارد البشرية`,
       subject: 'إجازة مرضية لكادر تدريسي',
       body: 'تحية طيبة ...<br/>إشارة إلى كتاب المستشفى العام المرقم (...................) في (    /    / 2026م) منح السيد / السيدة <b>{اسم_المعلم}</b> إجازة مرضية لمدة (...................) اعتباراً من تاريخ (    /    / 2026م).<br/><br/>للتفضل بالعلم واتخاذ اللازم مع التقدير......',
       copiesTo: ['قسم الموارد البشرية', 'سجل الإجازات المرضية']
@@ -890,39 +890,45 @@ const PrintingCenterViewInner: React.FC<PrintingCenterViewProps> = ({
             <div className="absolute bottom-4 right-4 w-6 h-6 border-b-2 border-r-2 border-amber-900/60 pointer-events-none"></div>
             <div className="absolute bottom-4 left-4 w-6 h-6 border-b-2 border-l-2 border-amber-900/60 pointer-events-none"></div>
 
-            {/* Central Ministry Watermark (Official Golden Crest) */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none opacity-10 select-none z-0">
-              <img 
-                src={OFFICIAL_LOGO_URL}
-                alt="العلامة المائية لوزارة التربية" 
-                className="w-96 h-96 object-contain drop-shadow-2xl" 
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = './iraq_education_logo.png';
-                }}
-              />
+            {/* Subtle Universal Academic Watermark (No government seals — works globally!) */}
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none opacity-[0.06] select-none z-0">
+              {config?.splashImageUrl ? (
+                <img
+                  src={config.splashImageUrl}
+                  alt="شعار المدرسة"
+                  className="w-80 h-80 object-contain"
+                />
+              ) : (
+                <span className="text-[180px] font-black text-slate-900">🎓</span>
+              )}
             </div>
 
-            {/* Top Official Header Grid - 3 Equal Column Grid for Perfect Centering */}
+            {/* Top Universal School Header Grid - 3 Equal Columns */}
             <div className="relative z-10 grid grid-cols-3 items-center border-b-2 border-slate-900 pb-3 font-amiri min-h-[90px]">
               
-              {/* Right Side: ONLY School Name Header */}
-              <div className="text-right font-black text-slate-950 font-amiri leading-relaxed flex items-center">
+              {/* Right Side: School Name & Optional Education Directorate */}
+              <div className="text-right font-black text-slate-950 font-amiri leading-relaxed flex flex-col justify-center">
+                {config?.directorateName && (
+                  <p className="text-xs font-bold text-slate-600">{config.directorateName}</p>
+                )}
                 <p className="font-extrabold text-lg md:text-xl text-slate-950">
-                  {((config?.schoolName || 'م. كعب بن مالك المسائية للبنين')).replace(/متوسطة/g, 'م.')}
+                  {config?.schoolName || 'إدارة المدرسة'}
                 </p>
               </div>
 
-              {/* Center: Ministry Official Golden Seal Crest - Doubled in Size */}
+              {/* Center: School Custom Logo or Clean Universal Academic Emblem */}
               <div className="flex flex-col items-center justify-center text-center">
-                <img 
-                  src={OFFICIAL_LOGO_URL}
-                  alt="شعار وزارة التربية الذهبي" 
-                  className="w-24 h-24 md:w-28 md:h-28 object-contain drop-shadow-md" 
-                  style={{ width: '110px', height: '110px', maxWidth: '110px', maxHeight: '110px' }}
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = './iraq_education_logo.png';
-                  }}
-                />
+                {config?.splashImageUrl ? (
+                  <img
+                    src={config.splashImageUrl}
+                    alt="شعار المدرسة"
+                    className="w-20 h-20 object-contain rounded-xl"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-slate-900 text-amber-300 flex items-center justify-center text-3xl shadow-md border-2 border-amber-400/50">
+                    🎓
+                  </div>
+                )}
               </div>
 
               {/* Left Side: Ref Number & Date */}
