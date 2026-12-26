@@ -73,23 +73,12 @@ fun DeveloperDisclaimerScreen(
 
     fun openWhatsApp() {
         try {
-            val encoded = URLEncoder.encode(
-                "السلام عليكم، أرغب بالتواصل بخصوص تطبيق الإدارة المدرسية The Principal.",
-                "UTF-8"
-            )
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?text=$encoded")).apply {
+            val chIntent = Intent(Intent.ACTION_VIEW, Uri.parse(DEVELOPER_WHATSAPP_CHANNEL)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            context.startActivity(chIntent)
         } catch (_: Exception) {
-            try {
-                val chIntent = Intent(Intent.ACTION_VIEW, Uri.parse(DEVELOPER_WHATSAPP_CHANNEL)).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(chIntent)
-            } catch (_: Exception) {
-                Toast.makeText(context, "يرجى التأكد من تثبيت واتساب", Toast.LENGTH_SHORT).show()
-            }
+            Toast.makeText(context, "يرجى التأكد من تثبيت واتساب", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -241,7 +230,7 @@ fun DeveloperDisclaimerScreen(
                                     ) {
                                         Icon(Icons.Default.SupportAgent, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("واتساب", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                                        Text("قناة الواتساب", fontWeight = FontWeight.Black, fontSize = 12.sp)
                                     }
                                 }
                             }

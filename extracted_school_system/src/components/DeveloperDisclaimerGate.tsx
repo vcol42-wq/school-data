@@ -44,10 +44,7 @@ export const DeveloperDisclaimerGate: React.FC<DeveloperDisclaimerGateProps> = (
   };
 
   const openWhatsApp = () => {
-    const msg = encodeURIComponent(
-      `السلام عليكم، أرغب بالتواصل بخصوص منظومة الإدارة المدرسية (The Principal ${APP_EDITION_LABEL}).`
-    );
-    window.open(`https://api.whatsapp.com/send?text=${msg}`, '_blank');
+    window.open(DEVELOPER_WHATSAPP_CHANNEL, '_blank', 'noopener,noreferrer');
   };
 
   const handleConfirm = () => {
@@ -132,7 +129,7 @@ export const DeveloperDisclaimerGate: React.FC<DeveloperDisclaimerGateProps> = (
                 className="px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <MessageCircle className="w-4 h-4" />
-                <span>تواصل عبر واتساب</span>
+                <span>قناة الواتساب الرسمية</span>
               </button>
             </div>
 

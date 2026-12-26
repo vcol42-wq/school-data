@@ -1154,6 +1154,98 @@ fun SettingsScreen(
                         }
                     }
 
+                    // بطاقة التواصل المباشر مع المطوّر (قناة الواتساب الرسمية + البريد)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (currentTheme.isDark) currentTheme.surfaceColor else Color(0xFFECFDF5),
+                        border = BorderStroke(1.2.dp, if (currentTheme.isDark) currentTheme.tableBorderColor else Color(0xFF6EE7B7)),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFFD1FAE5),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.SupportAgent,
+                                            contentDescription = null,
+                                            tint = Color(0xFF059669),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "قناة الواتساب والتواصل مع المطوّر 📢",
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 13.5.sp,
+                                        color = if (currentTheme.isDark) Color(0xFF6EE7B7) else Color(0xFF065F46)
+                                    )
+                                    Text(
+                                        text = "للتواصل وطلب أكواد التفعيل ومتابعة التحديثات",
+                                        fontSize = 11.sp,
+                                        color = currentTheme.textSecondaryColor
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        try {
+                                            val intent = android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                android.net.Uri.parse(com.school.system.ui.components.DEVELOPER_WHATSAPP_CHANNEL)
+                                            ).apply { addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) }
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, "يرجى التأكد من تثبيت واتساب", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                                ) {
+                                    Icon(Icons.Default.SupportAgent, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("قناة الواتساب", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        try {
+                                            val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
+                                                data = android.net.Uri.parse("mailto:${com.school.system.ui.components.DEVELOPER_CONTACT_EMAIL}")
+                                                putExtra(android.content.Intent.EXTRA_SUBJECT, "تواصل ودعم فني — The Principal")
+                                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, com.school.system.ui.components.DEVELOPER_CONTACT_EMAIL, Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("البريد", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+
                     // بطاقة العودة لشاشة البوابات الثلاثة (طالب • أستاذ • مدير)
                     Surface(
                         onClick = {

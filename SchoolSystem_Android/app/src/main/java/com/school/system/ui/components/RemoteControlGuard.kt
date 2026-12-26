@@ -186,8 +186,7 @@ fun AndroidRemoteSuspensionScreen(
 
     fun openWhatsApp() {
         try {
-            val encoded = URLEncoder.encode("السلام عليكم، أرجو المساعدة بخصوص إعادة تفعيل الخدمة في تطبيق The Principal.", "UTF-8")
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?text=$encoded")).apply {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DEVELOPER_WHATSAPP_CHANNEL)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
@@ -301,7 +300,7 @@ fun AndroidRemoteSuspensionScreen(
                             ) {
                                 Icon(Icons.Default.SupportAgent, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("واتساب", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                                Text("قناة الواتساب", fontWeight = FontWeight.Black, fontSize = 12.sp)
                             }
                         }
 

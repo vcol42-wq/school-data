@@ -87,8 +87,12 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
   };
 
   const openWhatsApp = () => {
-    const text = encodeURIComponent(getWhatsAppMessageText());
-    window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
+    try {
+      navigator.clipboard.writeText(getWhatsAppMessageText());
+      setCopiedMsg(true);
+      setTimeout(() => setCopiedMsg(false), 3000);
+    } catch {}
+    window.open('https://whatsapp.com/channel/0029Vb9C7bs0QeaggKCbuI0J', '_blank', 'noopener,noreferrer');
   };
 
   const copyWhatsAppMessage = () => {

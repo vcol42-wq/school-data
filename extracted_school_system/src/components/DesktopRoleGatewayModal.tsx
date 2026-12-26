@@ -14,7 +14,7 @@ import {
   MessageCircle,
   Laptop
 } from 'lucide-react';
-import { DEVELOPER_EMAIL } from './DeveloperDisclaimerGate';
+import { DEVELOPER_EMAIL, DEVELOPER_WHATSAPP_CHANNEL } from './DeveloperDisclaimerGate';
 import { AppConfig } from '../types';
 import { APP_EDITION_LABEL } from '../constants/version';
 import { AppLogo } from './AppLogo';
@@ -395,13 +395,13 @@ export const DesktopRoleGatewayModal: React.FC<DesktopRoleGatewayModalProps> = (
                 <span>البريد ({DEVELOPER_EMAIL})</span>
               </a>
               <a
-                href={`https://api.whatsapp.com/send?text=${encodeURIComponent('السلام عليكم، أرغب بالتواصل بخصوص منظومة The Principal')}`}
+                href={DEVELOPER_WHATSAPP_CHANNEL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 font-black"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
-                <span>واتساب المطوّر</span>
+                <span>قناة الواتساب الرسمية</span>
               </a>
             </div>
           </div>

@@ -34,10 +34,6 @@ export const CloudSubscriptionNoticeModal: React.FC<CloudSubscriptionNoticeModal
     ? `${status.renewalUrl}${status.renewalUrl.includes('?') ? '&' : '?'}school_id=${encodeURIComponent(schoolId || '')}`
     : '';
 
-  const whatsappText = encodeURIComponent(
-    `السلام عليكم، أرغب بتجديد/إعادة تفعيل الاشتراك السحابي لمدرسة (${schoolName || 'مدرستنا'}) — المعرّف: ${schoolId || ''}`
-  );
-
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 no-print"
@@ -116,13 +112,13 @@ export const CloudSubscriptionNoticeModal: React.FC<CloudSubscriptionNoticeModal
           {/* Direct Support Contact Buttons */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <a
-              href={`https://api.whatsapp.com/send?text=${whatsappText}`}
+              href={DEVELOPER_WHATSAPP_CHANNEL}
               target="_blank"
               rel="noopener noreferrer"
               className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-2 shadow-xs"
             >
               <MessageCircle className="w-4 h-4" />
-              <span>تواصل للتجديد عبر واتساب</span>
+              <span>قناة الواتساب الرسمية</span>
             </a>
 
             <a

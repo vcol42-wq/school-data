@@ -76,10 +76,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
 
   const openWhatsAppForLicense = () => {
     const school = schoolName.trim() || 'مدرستنا الكريمة';
-    const text = encodeURIComponent(
-      `السلام عليكم، أرغب في تفعيل ترخيص منظومة The Principal المكتبية.\nمعرّف الحاسوب الخاص بنا (Hardware ID): ${fingerprint}\nاسم المدرسة: ${school}`
-    );
-    window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
+    const text = `السلام عليكم، أرغب في تفعيل ترخيص منظومة The Principal المكتبية.\nمعرّف الحاسوب الخاص بنا (Hardware ID): ${fingerprint}\nاسم المدرسة: ${school}`;
+    try {
+      navigator.clipboard.writeText(text);
+    } catch {}
+    window.open('https://whatsapp.com/channel/0029Vb9C7bs0QeaggKCbuI0J', '_blank', 'noopener,noreferrer');
   };
 
   // Search Schools in Cloud by Name, Email, or Pairing Code
