@@ -705,7 +705,7 @@ export default function App() {
         onSwitchRole={handleSwitchDesktopRole}
       />
 
-      {/* Dismissible Slim Reminder Strip when Cloud Sync is Paused by Subscription (Local work continues 100%) */}
+      {/* Prominent Main-Screen Reminder Strip for Limited Activation Notice or Paused Cloud (Local work always continues 100%) */}
       {!isSupervisorReadOnly &&
         roleSession?.role === 'admin' &&
         !roleSession?.isOfflineStandalone &&
@@ -713,23 +713,25 @@ export default function App() {
           <div
             className={`${
               remoteAccessStatus.cloudPaused
-                ? 'bg-amber-700 border-amber-800'
-                : 'bg-blue-700 border-blue-800'
-            } text-white px-4 py-1.5 border-b shadow-xs no-print`}
+                ? 'bg-gradient-to-l from-amber-700 via-orange-700 to-amber-800 border-amber-900'
+                : 'bg-gradient-to-l from-blue-700 via-indigo-700 to-blue-800 border-blue-900'
+            } text-white px-4 py-2 border-b shadow-sm no-print`}
             dir="rtl"
           >
             <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-black">
-                {remoteAccessStatus.cloudPaused
-                  ? '☁️ توقف الربط السحابي بسبب انتهاء الاشتراك — يعمل التطبيق محلياً بشكل طبيعي 100%'
-                  : `🔔 ${remoteAccessStatus.cloudNotice}`}
-              </span>
+              <div className="flex items-center gap-2 font-black">
+                <span>
+                  {remoteAccessStatus.cloudPaused
+                    ? '☁️ توقف الربط السحابي — يعمل التطبيق محلياً بشكل طبيعي 100%'
+                    : `🔔 رسالة الإدارة الفنية: ${remoteAccessStatus.cloudNotice}`}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setCloudNoticeDismissed(false)}
-                className="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white font-black text-[11px] cursor-pointer"
+                className="px-3.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 border border-white/25 text-white font-black text-[11px] cursor-pointer"
               >
-                تفاصيل التجديد وإعادة التفعيل
+                {remoteAccessStatus.cloudPaused ? 'تفاصيل إعادة التفعيل عبر الواتساب' : 'عرض التفاصيل والتواصل'}
               </button>
             </div>
           </div>

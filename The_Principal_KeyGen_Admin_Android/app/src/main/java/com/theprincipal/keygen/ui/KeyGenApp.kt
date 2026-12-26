@@ -55,6 +55,7 @@ fun KeyGenApp() {
     var generatedLicense by remember { mutableStateOf<IssuedLicense?>(null) }
     var historyList by remember { mutableStateOf(storage.getAllLicenses()) }
     var searchQuery by remember { mutableStateOf("") }
+    var activeTab by remember { mutableStateOf(0) } // 0 = Key Generator, 1 = Cloud Schools Control
 
     val paymentOptions = listOf(
         "زين كاش (ZainCash) 🇮🇶",
@@ -190,7 +191,7 @@ vcol42@gmail.com
                                 border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "صلاحية المالك 🔒",
+                                    text = "محمي بالبصمة 🔒",
                                     color = Color(0xFF34D399),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
@@ -202,8 +203,49 @@ vcol42@gmail.com
                 }
             }
 
-            // Generator Form Card
+            // 2-Tab Mode Switcher: KeyGen vs Cloud Schools Remote Control
             item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val tabs = listOf(
+                        0 to "🔑 توليد الأكواد",
+                        1 to "☁️ إدارة السحابة"
+                    )
+                    tabs.forEach { (idx, title) ->
+                        val selected = activeTab == idx
+                        Surface(
+                            onClick = { activeTab = idx },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) Color(0xFFF59E0B) else Color(0xFF111827),
+                            border = BorderStroke(
+                                1.2.dp,
+                                if (selected) Color(0xFFFBBF24) else Color(0xFF374151)
+                            )
+                        ) {
+                            Text(
+                                text = title,
+                                color = if (selected) Color(0xFF0F172A) else Color(0xFFD1D5DB),
+                                fontWeight = FontWeight.Black,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 11.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (activeTab == 1) {
+                item {
+                    CloudControlSection()
+                }
+            }
+
+            // Generator Form Card
+            if (activeTab == 0) item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -449,7 +491,7 @@ vcol42@gmail.com
             }
 
             // Generated Result Card (if present)
-            generatedLicense?.let { lic ->
+            if (activeTab == 0) generatedLicense?.let { lic ->
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -555,7 +597,7 @@ vcol42@gmail.com
             }
 
             // History Header & Search
-            item {
+            if (activeTab == 0) item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -584,7 +626,7 @@ vcol42@gmail.com
             }
 
             // Search Box
-            if (historyList.isNotEmpty()) {
+            if (activeTab == 0 && historyList.isNotEmpty()) {
                 item {
                     OutlinedTextField(
                         value = searchQuery,
@@ -616,26 +658,27 @@ vcol42@gmail.com
                 }
             }
 
-            if (filteredList.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (historyList.isEmpty()) "لم يتم إصدار أي تراخيص بعد." else "لا توجد نتائج مطابقة للبحث.",
-                            color = Color(0xFF6B7280),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+            if (activeTab == 0) {
+                if (filteredList.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (historyList.isEmpty()) "لم يتم إصدار أي تراخيص بعد." else "لا توجد نتائج مطابقة للبحث.",
+                                color = Color(0xFF6B7280),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
-                }
-            } else {
-                items(filteredList, key = { it.id }) { item ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
+                } else {
+                    items(filteredList, key = { it.id }) { item ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
                         border = BorderStroke(1.dp, Color(0xFF1F2937))
@@ -706,6 +749,7 @@ vcol42@gmail.com
                         }
                     }
                 }
+            }
             }
         }
     }

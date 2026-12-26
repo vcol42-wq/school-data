@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الدليل الشامل لعمل منظومة The Principal (التطبيقات الثلاثة)</title>
+  <style>
+    :root {
+      --navy: #0f172a;
+      --blue: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --emerald: #047857;
+      --emerald-soft: #ecfdf5;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --rose: #be123c;
+      --rose-soft: #fff1f2;
+      --purple: #6d28d9;
+      --purple-soft: #f5f3ff;
+      --slate: #334155;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --bg: #f8fafc;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, "Noto Kufi Arabic", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--navy);
+      line-height: 1.8;
+    }
+
+    .container {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    /* Hero Header */
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #1d4ed8 100%);
+      color: #fff;
+      border-radius: 24px;
+      padding: 32px 30px;
+      box-shadow: 0 20px 45px -18px rgba(15, 23, 42, 0.45);
+      margin-bottom: 24px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: -0.3px;
+    }
+
+    .hero p {
+      margin: 0;
+      color: #dbeafe;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    .badge {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .badge.gold {
+      background: #fbbf24;
+      color: #0f172a;
+      border-color: #f59e0b;
+    }
+
+    .print-btn {
+      background: #ffffff;
+      color: #0f172a;
+      border: none;
+      padding: 11px 18px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 13.5px;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+      font-family: inherit;
+    }
+
+    .print-btn:hover { background: #eff6ff; }
+
+    /* Quick TOC */
+    .toc {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 22px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    }
+
+    .toc-title {
+      font-weight: 900;
+      font-size: 15px;
+      color: var(--navy);
+      margin-bottom: 10px;
+    }
+
+    .toc-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .toc-links a {
+      text-decoration: none;
+      background: var(--blue-soft);
+      color: var(--blue);
+      border: 1px solid #bfdbfe;
+      padding: 6px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      transition: all 0.15s;
+    }
+
+    .toc-links a:hover {
+      background: var(--blue);
+      color: #fff;
+    }
+
+    /* Section Cards */
+    .section {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 26px 26px 22px;
+      margin-bottom: 22px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      border-bottom: 2px solid #f1f5f9;
+    }
+
+    .section-num {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 17px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .bg-blue { background: var(--blue); }
+    .bg-emerald { background: var(--emerald); }
+    .bg-amber { background: #d97706; }
+    .bg-purple { background: var(--purple); }
+    .bg-rose { background: var(--rose); }
+    .bg-navy { background: var(--navy); }
+
+    .section h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--navy);
+    }
+
+    .section-sub {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    /* Grids & Cards */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin: 14px 0;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 14px;
+      margin: 14px 0;
+    }
+
+    .card {
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      background: #fcfdff;
+    }
+
+    .card.blue { background: var(--blue-soft); border-color: #93c5fd; }
+    .card.emerald { background: var(--emerald-soft); border-color: #6ee7b7; }
+    .card.amber { background: var(--amber-soft); border-color: #fcd34d; }
+    .card.purple { background: var(--purple-soft); border-color: #c4b5fd; }
+    .card.rose { background: var(--rose-soft); border-color: #fda4af; }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 15.5px;
+      font-weight: 900;
+      color: var(--navy);
+    }
+
+    .card p, .card li {
+      font-size: 13.5px;
+      color: var(--slate);
+      margin: 4px 0;
+    }
+
+    ul, ol {
+      padding-right: 22px;
+      margin: 8px 0;
+    }
+
+    li { margin-bottom: 6px; }
+
+    /* Flow Diagram */
+    .flow-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 16px;
+      padding: 20px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 13.5px;
+      line-height: 1.9;
+      overflow-x: auto;
+      direction: rtl;
+      text-align: right;
+      border: 2px solid #1e3a8a;
+    }
+
+    .flow-highlight { color: #fde047; font-weight: 800; }
+    .flow-green { color: #6ee7b7; font-weight: 800; }
+    .flow-blue { color: #93c5fd; font-weight: 800; }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 13.5px;
+      overflow: hidden;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+    }
+
+    th {
+      background: #0f172a;
+      color: #fff;
+      font-weight: 800;
+      text-align: right;
+      padding: 11px 14px;
+    }
+
+    td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--slate);
+    }
+
+    tr:nth-child(even) td { background: #f8fafc; }
+
+    /* Code / SQL blocks */
+    .sql-item {
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      background: #fff;
+    }
+
+    .sql-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 14px;
+      background: #f1f5f9;
+      border-bottom: 1px solid #cbd5e1;
+      gap: 10px;
+    }
+
+    .sql-head span {
+      font-weight: 800;
+      font-size: 13px;
+      color: var(--navy);
+    }
+
+    .copy-btn {
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .copy-btn:hover { background: #1e40af; }
+
+    pre.sql-code {
+      margin: 0;
+      padding: 12px 14px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12.5px;
+      direction: ltr;
+      text-align: left;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      font-family: Consolas, monospace;
+      background: #e2e8f0;
+      color: #0f172a;
+      direction: ltr;
+    }
+
+    .pill.green { background: #d1fae5; color: #065f46; }
+    .pill.blue { background: #dbeafe; color: #1e40af; }
+    .pill.amber { background: #fef3c7; color: #92400e; }
+    .pill.rose { background: #ffe4e6; color: #9f1239; }
+
+    .callout {
+      padding: 14px 18px;
+      border-radius: 14px;
+      border-right: 5px solid var(--blue);
+      background: var(--blue-soft);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #1e3a8a;
+      margin: 12px 0;
+    }
+
+    .callout.warn {
+      border-right-color: #d97706;
+      background: var(--amber-soft);
+      color: #92400e;
+    }
+
+    .callout.ok {
+      border-right-color: var(--emerald);
+      background: var(--emerald-soft);
+      color: #065f46;
+    }
+
+    .step-list {
+      counter-reset: step;
+      list-style: none;
+      padding: 0;
+      margin: 12px 0;
+    }
+
+    .step-list li {
+      counter-increment: step;
+      position: relative;
+      padding: 12px 54px 12px 16px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+
+    .step-list li::before {
+      content: counter(step);
+      position: absolute;
+      right: 12px;
+      top: 12px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media print {
+      body { background: #fff; }
+      .print-btn, .toc, .copy-btn { display: none !important; }
+      .section { box-shadow: none; break-inside: avoid; }
+      .hero { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Hero -->
+    <div class="hero">
+      <div class="hero-top">
+        <div>
+          <h1>📘 الدليل الشامل والمرجع التشغيلي لمنظومة The Principal</h1>
+          <p>ملخّص تفصيلي لعمل التطبيقات الثلاثة، التكامل السحابي، التراخيص، الملاكات، والتحكم عن بُعد</p>
+        </div>
+        <button class="print-btn" onclick="window.print()">🖨️ طباعة أو حفظ PDF</button>
+      </div>
+      <div class="badges">
+        <span class="badge gold">💻 سطح المكتب: v8.0.6 Super Edition</span>
+        <span class="badge">📱 تطبيق الأندرويد: v8.6.1 (Build 42)</span>
+        <span class="badge">🔑 مولّد الأكواد: KeyGen v2.3 (Build 5 • محمي بالبصمة)</span>
+        <span class="badge">☁️ السحابة: Supabase Multi-Tenant + RLS</span>
+      </div>
+    </div>
+
+    <!-- Quick Navigation -->
+    <div class="toc">
+      <div class="toc-title">🧭 الفهرس السريع — انتقل مباشرة إلى القسم المطلوب:</div>
+      <div class="toc-links">
+        <a href="#overview">1. الصورة الكاملة للتطبيقات الثلاثة</a>
+        <a href="#keygen">2. تطبيق مولّد الأكواد (KeyGen)</a>
+        <a href="#desktop">3. تطبيق سطح المكتب (Desktop)</a>
+        <a href="#android">4. تطبيق الأندرويد (Android)</a>
+        <a href="#workflow">5. خطوات تشغيل مدرسة جديدة من الصفر</a>
+        <a href="#remote">6. أوامر التحكم عن بُعد (Supabase)</a>
+        <a href="#paths">7. المسارات وقنوات التواصل وحدود السحابة</a>
+      </div>
+    </div>
+
+    <!-- Section 1: Overview -->
+    <section id="overview" class="section">
+      <div class="section-header">
+        <div class="section-num bg-blue">1</div>
+        <div>
+          <h2>الصورة الكاملة: كيف تتكامل التطبيقات الثلاثة؟</h2>
+          <div class="section-sub">بنية سحابية متعددة المستأجرين (Multi-Tenant) بعزل كامل لكل مدرسة عبر معرّفها الخاص</div>
+        </div>
+      </div>
+
+      <p>تتكون منظومة <strong>The Principal</strong> من ثلاثة تطبيقات مترابطة تتكامل عبر سحابة <strong>Supabase</strong> (وهي الأساس الرئيسي للمزامنة)، بينما يبقى الاتصال المحلي عبر الشبكة الداخلية (منفذ <span class="pill">3000</span>) خياراً احتياطياً فقط عند انقطاع الإنترنت:</p>
+
+      <div class="flow-box">
+        <div><span class="flow-highlight">① تطبيق مولّد الأكواد (KeyGen v2.3 — على هاتف المطوّر فقط • محمي بالبصمة/رمز الهاتف)</span></div>
+        <div>&nbsp;&nbsp;&nbsp;├── <strong>التبويب 1 (توليد الأكواد):</strong> يولّد كود المدارس <span class="flow-green">(BOSS-L1-...)</span> وأكواد الملاكات <span class="flow-blue">(MLK-PRI • MLK-SEC)</span> من اسم الجهة فقط</div>
+        <div>&nbsp;&nbsp;&nbsp;└── <strong>التبويب 2 (إدارة السحابة):</strong> إرسال تنبيهات للشاشة الرئيسية، تحديد مدة تفعيل <strong>غير إلزامية</strong> (آمنة لفترة الامتحانات)، أو إيقاف/إطلاق السحابة بضغطة زر</div>
+        <br />
+        <div><span class="flow-highlight">② تطبيق سطح المكتب (Desktop v8.0.6 — في إدارة المدرسة أو المديرية)</span></div>
+        <div>&nbsp;&nbsp;&nbsp;├── يُدخل كود <span class="flow-green">BOSS-L1</span> ◄── يفتح الربط السحابي وينشئ المدرسة برمز <span class="flow-green">SCH-...</span> (ويُربط الكود تلقائياً بالحاسوب عند أول تفعيل)</div>
+        <div>&nbsp;&nbsp;&nbsp;├── يُدير الطلاب، الكادر، الجداول الآلية، السجلات، الطباعة العالمية، ويولّد الباركودات، <strong>أكواد الأساتذة والمشرف</strong>، و<strong>رموز/باركودات الطلبة الفريدة</strong></div>
+        <div>&nbsp;&nbsp;&nbsp;├── يُدخل كود <span class="flow-blue">MLK-PRI / MLK-SEC</span> ◄── يفتح بوابة الملاكات المعزولة (قراءة تحليلية شاملة للمدارس المرخّصة)</div>
+        <div>&nbsp;&nbsp;&nbsp;└── أو يعمل <span class="flow-highlight">كمستخدم مستقل أوفلاين (SCH-LOCAL-*)</span> مجاناً محلياً بدون سحابة ولا يظهر للملاكات</div>
+        <br />
+        <div><span class="flow-highlight">③ تطبيق الأندرويد (Android v8.6.1 — على هواتف المدير والأساتذة والطلاب)</span></div>
+        <div>&nbsp;&nbsp;&nbsp;├── <strong>المدير / المشرف:</strong> متابعة الجدول والطلاب والكادر وإرسال التوجيهات والصور</div>
+        <div>&nbsp;&nbsp;&nbsp;├── <strong>الأستاذ:</strong> <span class="flow-green">لا يرفع الدرجات للسحابة إلا بالكود الخاص به (المولّد من الإدارة + بصمة الهاتف)</span>، ولا تظهر للطلاب إلا بعد <strong>إذنه وتحديده للأشهر المسموح بنشرها</strong></div>
+        <div>&nbsp;&nbsp;&nbsp;└── <strong>الطالب / ولي الأمر:</strong> الجدول والتوجيهات بالرمز الموحد؛ أما <strong>الدرجات والغيابات</strong> فلا تظهر إلا بعد <strong>تفعيل الكود/الباركود الشخصي الفريد للطالب</strong> + <strong>إذن الأستاذ بنشر الشهر</strong></div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card blue">
+          <h3>🔒 عزل تام لبيانات المدارس</h3>
+          <p>لكل مدرسة معرّف مستقل <span class="pill blue">school_id</span>، وتُمرّر كل الاستعلامات السحابية رأس الطلب <span class="pill">x-school-id</span> لتطبيق سياسات الأمان (RLS) في Supabase، فلا يمكن لأي مدرسة الاطلاع على بيانات غيرها.</p>
+        </div>
+        <div class="card emerald">
+          <h3>🎯 مصدر واحد معتمد للدرجات</h3>
+          <p>لتفادي تضارب السحابة وأخطاء الدرجات، تم اعتماد <strong>تطبيق الأستاذ على الأندرويد</strong> مصدراً وحيداً لتعديل الدرجات؛ بينما يُغلق تعديل الدرجات في سطح المكتب وتُسحب الدرجات منه للمشاهدة والطباعة فقط.</p>
+        </div>
+        <div class="card amber">
+          <h3>🛡️ الإقرار والقناة الرسمية</h3>
+          <p>يظهر إقرار المطوّر الإلزامي عند أول تشغيل في سطح المكتب والأندرويد، وتوجّه جميع أزرار الواتساب مباشرة إلى <strong>قناة الواتساب الرسمية</strong> مع البريد <span class="pill">vcol42@gmail.com</span>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: KeyGen App -->
+    <section id="keygen" class="section">
+      <div class="section-header">
+        <div class="section-num bg-amber">2</div>
+        <div>
+          <h2>التطبيق الأول: برنامج مولّد الأكواد وإدارة السحابة (KeyGen v2.3)</h2>
+          <div class="section-sub">تطبيق خاص بالمطوّر حصراً — محمي بقفل البصمة أو رمز الهاتف، يجمع توليد التراخيص مع إدارة المدارس السحابية عن بُعد</div>
+        </div>
+      </div>
+
+      <p>يُعدّ هذا التطبيق «مفتاح السيطرة الرئيسي»؛ لا يُنشر للعامة ولا يحتاج لإنترنت لتوليد الأكواد، ويضم <strong>3 أزرار اختيار سريعة</strong> لتحديد نوع الكود المطلوب توليده:</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>الزر / نوع الكود</th>
+            <th>البادئة / الصيغة</th>
+            <th>البيانات المطلوبة للتوليد في KeyGen</th>
+            <th>ما الذي يفتحه هذا الكود في سطح المكتب؟</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>🏛️ ترخيص مدرسة</strong></td>
+            <td><span class="pill green">BOSS-L1-...</span></td>
+            <td><strong>اسم المدرسة فقط</strong> (واختيارياً رقم الهاتف والملاحظة — <strong>لا يُطلب إدخال بصمة حاسوب</strong>؛ بل يُربط الكود تلقائياً بالحاسوب في السحابة عند أول تفعيل)</td>
+            <td>يُفعّل الربط السحابي الكامل لحاسوب المدرسة ويسمح لها بإنشاء مدرستها وتوليد الباركودات والأكواد الخاصة بالأساتذة والطلاب والمشرف.</td>
+          </tr>
+          <tr>
+            <td><strong>📘 ملاك ابتدائي</strong></td>
+            <td><span class="pill blue">MLK-PRI-...</span></td>
+            <td>اسم الجهة (يُملأ تلقائياً: «ملاك التعليم الابتدائي» — ويُثبّت آلياً في السحابة عند أول دخول)</td>
+            <td>يفتح <strong>بوابة الملاك الابتدائي المعزولة</strong> فقط (قراءة تحليلية لجميع المدارس الابتدائية المرخّصة في السحابة).</td>
+          </tr>
+          <tr>
+            <td><strong>🎓 ملاك ثانوي</strong></td>
+            <td><span class="pill amber">MLK-SEC-...</span></td>
+            <td>اسم الجهة (يُملأ تلقائياً: «ملاك التعليم الثانوي الموحد» — ويُثبّت آلياً في السحابة عند أول دخول)</td>
+            <td>يفتح <strong>بوابة الملاك الثانوي الموحّد المعزولة</strong> فقط (المتوسط + الإعدادي + الثانوي الصباحي والمسائي).</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout ok">
+        ✅ <strong>قفل المالك وإدارة السحابة المرن (v2.3):</strong>
+        <ul style="margin:6px 0 0;">
+          <li><strong>قفل تلقائي بالبصمة أو رمز/نمط الهاتف:</strong> لا يفتح التطبيق إلا بعد التحقق الحيوي أو رمز الهاتف، ويُقفل تلقائياً عند تركه في الخلفية.</li>
+          <li><strong>تبويب «☁️ إدارة السحابة»:</strong> يعرض المدارس المرخّصة في Supabase لتتمكن بضغطة زر من: إرسال رسالة تنبيه تظهر في الشاشة الرئيسية لسطح المكتب، أو تحديد مدة تفعيل <strong>غير إلزامية افتراضياً</strong> (تنبيه فقط بدون إيقاف تلقائي حتى لا تُربك المدارس وقت الامتحانات!)، أو إيقاف/إعادة إطلاق السحابة متى قررت أنت.</li>
+          <li>تم إلغاء جميع الأكواد التجريبية القديمة (<span class="pill">1111</span>، <span class="pill">2222</span>، <span class="pill">2026</span>) نهائياً.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Section 3: Desktop App -->
+    <section id="desktop" class="section">
+      <div class="section-header">
+        <div class="section-num bg-purple">3</div>
+        <div>
+          <h2>التطبيق الثاني: تطبيق سطح المكتب (The Principal Desktop v8.0.6)</h2>
+          <div class="section-sub">المركز الإداري الشامل للمدرسة + بوابة الملاكات المعزولة — متوفر بنسخة تثبيت (Setup) ونسخة محمولة (Portable)</div>
+        </div>
+      </div>
+
+      <h3 style="margin-top:0;">أ) البوابات الخمس في شاشة الدخول الأولى (عزل تام بدون تداخل)</h3>
+      <div class="grid-2">
+        <div class="card blue">
+          <h3>1) إدارة المدرسة (المدير / المعاون / الموظف المخوّل)</h3>
+          <ul>
+            <li>يدخل بكود <span class="pill green">BOSS-L1</span> المولّد من تطبيق المفاتيح.</li>
+            <li>يمتلك الصلاحية الكاملة لإدارة الشعب، الطلاب، الكادر، الجدول، التقارير، الطباعة، وتوليد الباركود والأكواد.</li>
+            <li>يولّد كود <strong>المشرف</strong> وكود <strong>الأستاذ</strong> المرتبطين بنفس مدرسته حصراً.</li>
+            <li>تعديل الدرجات مقفول هنا حمايةً للدرجات من التضارب (تُسحب تلقائياً من تطبيق الأستاذ أندرويد).</li>
+          </ul>
+        </div>
+        <div class="card purple">
+          <h3>2) بوابة الملاكات (ابتدائي أو ثانوي) — معزولة كلياً</h3>
+          <ul>
+            <li>تُفتح من الشاشة الأولى فقط بكود <span class="pill blue">MLK-PRI</span> أو <span class="pill amber">MLK-SEC</span> (تمت إزالتها نهائياً من قائمة المدارس الجانبية).</li>
+            <li>قراءة تحليلية آمنة (<span class="pill">Read-Only</span>) بدون صلاحية تعديل داخل أي مدرسة.</li>
+            <li>تعرض: عدد المدارس المرتبطة المرخّصة فقط، إجمالي الكادر، المجموع لكل اختصاص، الفائض والشاغر، وترويسة جدول ثابتة.</li>
+            <li>عند النقر على أي مدرسة تُعرض قائمة الكادر الفعلية بدون تكرار أسماء + عمود <strong>الصفة والحالة الوظيفية</strong> (مستمر، معاون، إداري، مرشد...) مع استثناء المدير من عدّ الأنصبة.</li>
+          </ul>
+        </div>
+        <div class="card emerald">
+          <h3>3) بوابة المشرف التربوي (تصفح فقط)</h3>
+          <ul>
+            <li>يدخل بكود المشرف الذي تولّده إدارة المدرسة نفسها.</li>
+            <li>مقيّد بمدرسته فقط وبوضع <strong>مشاهدة وتدقيق فقط (Read-Only)</strong> دون إمكانية تغيير أو حذف أي بيانات.</li>
+          </ul>
+        </div>
+        <div class="card amber">
+          <h3>4) بوابة أستاذ المادة (سطح المكتب)</h3>
+          <ul>
+            <li>يدخل بكود الأستاذ الذي تولّده إدارة المدرسة بعد تحديد شعبه ومادته.</li>
+            <li>يرى شعبه ومادته المسندة له فقط ولا يطّلع على بقية شعب المدرسة.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card" style="border-color:#0f172a; background:#f8fafc; margin-bottom:16px;">
+        <h3>5) مستخدم مستقل — عمل محلي أوفلاين (بدون كود ترخيص)</h3>
+        <p>خيار مخصص للمدارس أو المستخدمين الذين يريدون تجربة التطبيق أو العمل محلياً على الحاسوب بدون ربط سحابي. تُحفظ بياناتهم محلياً بالكامل (بمعرّف <span class="pill">SCH-LOCAL-*</span>) ويُمنع رفعها للسحابة نهائياً ولا تظهر أبداً في بوابة الملاكات.</p>
+      </div>
+
+      <h3>ب) ميثاق مولّد الجدول المدرسي الآلي (6 قواعد صارمة لا تُكسر)</h3>
+      <ol>
+        <li><strong>استبعاد الدرس السادس:</strong> تُمنع المواد العلمية (الفيزياء، الكيمياء، الأحياء) والمواد ذات النصاب الفردي أو الثنائي (≤ 2 حصص أسبوعياً كالأخلاقية) من وضعها في الدرس السادس.</li>
+        <li><strong>سادس الخميس شاغر حتماً:</strong> لا يوضع أي درس حقيقي في الحصة السادسة يوم الخميس لكافة الصفوف.</li>
+        <li><strong>حصر الشواغر في نهاية الدوام:</strong> أي شاغر لنصاب أقل من 30 حصة يوضع حتماً في الدرس السادس بدءاً من الخميس ثم الأربعاء... ويُمنع وضع شاغر في الدروس (1 إلى 5).</li>
+        <li><strong>التوازن والتدوير العادل في الدرس السادس:</strong> توزيع الحصص المسموحة بالسادس بالتساوي بين المواد والأساتذة.</li>
+        <li><strong>منع التكرار اليومي:</strong> عدم تكرار نفس المادة لنفس الشعبة في اليوم الواحد إلا إذا زاد نصابها على 5 حصص أسبوعياً.</li>
+        <li><strong>التوليد والتحديث الفوري:</strong> توليد مباشر وحفظ فوري يُحدّث أنصبة الكادر والسحابة بضغطة زر.</li>
+      </ol>
+
+      <h3>ج) مزايا تقنية مهمّة في سطح المكتب</h3>
+      <ul>
+        <li><strong>مركز رموز وباركودات الطلبة الفريدة (Student Access Codes Hub):</strong> يولّد كوداً وباركوداً شخصياً فريداً لكل طالب، يتيح طباعة بطاقات الطلبة (QR) ومزامنتها للسحابة، ويضم مفتاح <strong>«تقييد ظهور الدرجات والغيابات بالكود الشخصي للطالب»</strong> لمنع تشابه الأسماء وحماية خصوصية كل طالب.</li>
+        <li><strong>نماذج طباعة عالمية محايدة:</strong> تم تعميم قوالب الطباعة والتقارير لتعرض اسم المدرسة فقط (بلا تقييد ببلد أو مديرية محددة) فتصلح لأي مدرسة عربية.</li>
+        <li><strong>عزل النسخة المحمولة (Portable):</strong> النسخة المحمولة <span class="pill">The_Principal_Portable_v8.0.6.exe</span> تحفظ بياناتها داخل مجلد <span class="pill">ThePrincipal_Data</span> بجانب الملف مباشرةً، مما يسمح بفتح أكثر من نسخة مستقلة أو نقلها على فلاش بسهولة.</li>
+        <li><strong>ثيمات واضحة عالية التباين:</strong> إصلاح كامل لتباين الثيم الليلي والقمري والعنابي ووضوح شريط الوقت المتبقي في الواجهة الرئيسية.</li>
+        <li><strong>ميزة إرسال الصور:</strong> يمكن للإدارة إرسال صور (جداول، تبليغات، تحضيرات) لتصل مباشرة إلى هواتف الطلبة والأساتذة.</li>
+      </ul>
+    </section>
+
+    <!-- Section 4: Android App -->
+    <section id="android" class="section">
+      <div class="section-header">
+        <div class="section-num bg-emerald">4</div>
+        <div>
+          <h2>التطبيق الثالث: تطبيق الأندرويد (The Principal Android v8.6.1)</h2>
+          <div class="section-sub">تطبيق موحّد واحد (com.theprincipal.student) يضم ثلاث بوابات معزولة للمدير والأستاذ والطالب</div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card blue">
+          <h3>👔 بوابة المدير / المشرف</h3>
+          <ul>
+            <li>الدخول بمسح QR الإدارة أو إدخال كود المدرسة.</li>
+            <li>استعراض الجدول المدرسي العام بشكل مرتّب مع زر علوي للتعديل السريع عند الحاجة.</li>
+            <li>متابعة الكادر والطلاب وإرسال التبليغات والصور للمدرسة.</li>
+          </ul>
+        </div>
+        <div class="card emerald">
+          <h3>👨‍🏫 بوابة الأستاذ (المصدر الحصري والآمن للدرجات)</h3>
+          <ul>
+            <li>الدخول بمسح باركود المدرسة من حاسوب الإدارة (ينقل رابط السحابة ومفتاحها تلقائياً).</li>
+            <li><strong>قفل إرسال الدرجات بكود خاص لكل مدرّس:</strong> لا تُرسل الدرجات ولا تُرفع إلى السحابة/الإدارة إلا بعد إدخال <strong>الكود الخاص بالمدرّس</strong> (الصادر من إدارة المدرسة لمادته وشعبه) مع تأكيد البصمة البيومترية؛ ويُرفض أي رفع غير مخوّل تلقائياً.</li>
+            <li><strong>إذن إظهار الدرجات للطالب بيد الأستاذ حصراً:</strong> تبقى الدرجات المرفوعة <strong>مخفية تلقائياً عن تطبيق الطالب 🔒</strong> ولا تظهر للطالب وولي أمره إلا بعد أن يفتح الأستاذ نافذة <strong>«إظهار الدرجات لتطبيق الطالب 📢»</strong> ويختار الأشهر/المراحل المسموح بها (الشهر الأول، الشهر الثاني، معدل الفصل الأول، نصف السنة، ف2، السعي، النهائية) ويضغط <strong>«حفظ ونشر ✓»</strong> (مع زر «إخفاء الكل 🔒» بأي وقت).</li>
+            <li><strong>تسجيل الغياب اليومي</strong> مع احتساب العدد التراكمي للغيابات.</li>
+            <li>عرض جدول الأستاذ المرتّب + الودج الذكي للشاشة الرئيسية + الجرس الذكي + إرسال التوجيهات والتحضيرات مع <strong>إرفاق الصور</strong>.</li>
+          </ul>
+        </div>
+        <div class="card amber">
+          <h3>🎒 بوابة الطالب / ولي الأمر (بنظام المرحلتين وحماية مزدوجة للدرجات)</h3>
+          <ul>
+            <li><strong>المرحلة 1 (الرمز الموحد للمدرسة):</strong> يدخل الطالب برمز المدرسة ويختار الصف والشعبة والاسم ليشاهد <strong>الجدول اليومي والتوجيهات والتحضيرات والصور</strong> فوراً.</li>
+            <li><strong>المرحلة 2 (الكود / الباركود الشخصي الفريد للطالب):</strong> عند تفعيل الإدارة لخيار التقييد من مركز «رموز الطلبة» في سطح المكتب، <strong>تُحجب بطاقة الدرجات والغيابات تلقائياً 🔒</strong> ولا تُفتح إلا بعد إدخال <strong>الكود الشخصي للطالب أو مسح بطاقة الـ QR الخاصة به</strong> (لمنع تشابه الأسماء وضمان أن الدرجة تخص الطالب وحده).</li>
+            <li><strong>الشرط المزدوج لإظهار الدرجة:</strong> لا تظهر الدرجة في بطاقة الطالب إلا بتحقق <strong>شرطين معاً</strong>: (1) توثيق حساب الطالب <strong>بالكود/الباركود الشخصي</strong>، و(2) <strong>إذن الأستاذ ونشره للشهر/المرحلة</strong> من تطبيقه.</li>
+            <li><strong>بطاقة الدرجات التراكمية ومؤشر الحضور:</strong> تُحفظ الدرجات والعدد التراكمي الدائم للغيابات محلياً على الهاتف (لا تمحى الأشهر السابقة)، مع مؤشر واضح للحضور (أخضر) والغياب (أحمر).</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout">
+        🔐 <strong>الخصوصية والحماية في الأندرويد:</strong> يدعم التطبيق قفل الشاشة بالبصمة أو رمز الهاتف من الإعدادات، مع إقرار المطوّر الإلزامي عند أول فتح، وبطاقة واضحة داخل الإعدادات لفتح <strong>قناة الواتساب الرسمية</strong> والبريد الإلكتروني مباشرة.
+      </div>
+    </section>
+
+    <!-- Section 5: End-to-End Daily Workflow -->
+    <section id="workflow" class="section">
+      <div class="section-header">
+        <div class="section-num bg-navy">5</div>
+        <div>
+          <h2>مسار التشغيل العملي خطوة بخطوة (لأي مدرسة جديدة)</h2>
+          <div class="section-sub">الدليل المختصر من لحظة تواصل مدير المدرسة حتى عمل جميع الأساتذة والطلبة</div>
+        </div>
+      </div>
+
+      <ol class="step-list">
+        <li><strong>تثبيت سطح المكتب:</strong> يُثبّت مدير المدرسة برنامج <span class="pill">The_Principal_Setup_v8.0.6.exe</span> (أو يشغّل النسخة المحمولة)، يوافق على إقرار المطوّر، ثم يختار <strong>إدارة المدرسة</strong> (أو يعمل محلياً أوفلاين للتجربة).</li>
+        <li><strong>التواصل عبر قناة الواتساب وتوليد الكود (من اسم المدرسة فقط):</strong> يتواصل المدير ويذكر اسم مدرسته فقط (<strong>دون الحاجة لإرسال بصمة حاسوب</strong>)؛ فتفتح أنت تطبيق <strong>مولّد الأكواد (KeyGen v2.2)</strong> على هاتفك، تختار <strong>🏛️ مدرسة</strong>، تكتب اسم المدرسة، وتنسخ كود <span class="pill green">BOSS-L1-...</span> وترسله للمدير.</li>
+        <li><strong>تفعيل المدرسة السحابية:</strong> يُدخل المدير كود <span class="pill green">BOSS-L1</span> في سطح المكتب (فيرتبط الكود تلقائياً بحاسوبه في السحابة)، ثم يُسجّل اسم المدرسة وجنسها ودوامها ومرحلتهـا (ابتدائي أو ثانوي).</li>
+        <li><strong>إدخال البيانات وتوليد الجدول وأكواد الأساتذة والطلبة:</strong> يُدخل المدير الكادر (مع صفاتهم الوظيفية) والطلاب والشعب، يضغط <strong>توليد الجدول الآلي</strong> ليحفظه في السحابة، ويُصدر <strong>كوداً خاصاً لكل مدرّس</strong> (ومشرف)، ومن نافذة <strong>«رموز الطلبة»</strong> يولّد ويطبع <strong>الكود والباركود الشخصي الفريد لكل طالب</strong> (مع إمكانية تفعيل قفل الدرجات بالكود الشخصي).</li>
+        <li><strong>ربط الهواتف بـ QR:</strong> يفتح المدير نافذة الباركود في سطح المكتب فيمسح الأساتذة والطلبة الباركود من تطبيق <strong>الأندرويد</strong> (فيرتبطون بالسحابة تلقائياً بدون كتابة روابط أو مفاتيح).</li>
+        <li><strong>العمل اليومي وسلسلة أمان الدرجات الثلاثية:</strong> يُدخل الأستاذ الدرجات والغياب والتحضيرات بالصور من هاتفه، ولا تصل الدرجة للطالب إلا عبر <strong>3 أقفال أمان متتابعة</strong>: (1) <strong>كود المدرّس الخاص + البصمة</strong> لرفع الدرجات إلى السحابة، (2) <strong>إذن الأستاذ الصريح</strong> بتحديد ونشر الشهر/المرحلة من تطبيقه، و(3) <strong>توثيق الطالب بكوده أو باركوده الشخصي الفريد</strong> الصادر من الإدارة لفتح بطاقة درجاته وغياباته.</li>
+      </ol>
+    </section>
+
+    <!-- Section 6: Supabase Remote Control -->
+    <section id="remote" class="section">
+      <div class="section-header">
+        <div class="section-num bg-rose">6</div>
+        <div>
+          <h2>دليل التحكم عن بُعد في السحابة (Supabase Remote Control)</h2>
+          <div class="section-sub">إيقاف الربط السحابي فقط عند انتهاء الاشتراك + إرسال تنبيهات + الإيقاف الطارئ الأمني</div>
+        </div>
+      </div>
+
+      <div class="callout ok">
+        📱 <strong>التحكم المباشر من هاتفك عبر <span class="pill green">KeyGen v2.3</span> (دون الحاجة لفتح Supabase!):</strong>
+        افتح تطبيق <strong>مولّد الأكواد (KeyGen v2.3)</strong> بالبصمة ← اختر تبويب <strong>«☁️ إدارة السحابة»</strong> ← اضغط على أي مدرسة لتنفيذ أي إجراء بضغطة زر:
+        <ul style="margin:6px 0 0;">
+          <li><strong>🔔 إرسال رسالة تنبيه:</strong> تظهر في الشاشة الرئيسية لسطح المكتب مع استمرار عمل السحابة 100% (تضم قوالب جاهزة منها «تمديد للامتحانات 🎓» و«تذكير تجديد»).</li>
+          <li><strong>📅 تحديد مدة تفعيل محدود (غير إلزامي افتراضياً):</strong> خيار «تنبيه فقط بدون إيقاف تلقائي (آمن للامتحانات ✓)» مفعّل تلقائياً حتى لا تتعطل أي مدرسة وقت الامتحانات إلا بقرارك الصريح.</li>
+          <li><strong>⏸️ إيقاف السحابة فقط / ▶️ إعادة الإطلاق ومسح التنبيه:</strong> عند الإيقاف يتوقف الربط السحابي فقط ويبقى حاسوب المدرسة يعمل محلياً 100% مع رسالة قابلة للإغلاق عند كل فتح.</li>
+        </ul>
+      </div>
+
+      <p><em>(مرجع احتياطي متقدم)</em> كما يمكنك تنفيذ الأوامر التالية يدوياً في <strong>Supabase ← SQL Editor</strong> عند الحاجة (استبدل <span class="pill">SCH-XXXX-0000</span> بمعرّف المدرسة):</p>
+
+      <div class="sql-item">
+        <div class="sql-head">
+          <span>1) إيقاف الربط السحابي فقط لمدرسة محددة (مع بقاء العمل المحلي 100%)</span>
+          <button class="copy-btn" onclick="copySql(this)">نسخ الأمر</button>
+        </div>
+        <pre class="sql-code">UPDATE public.schools
+SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object(
+  'cloud_paused', true,
+  'cloud_pause_reason', 'توقف الربط السحابي بسبب انتهاء الاشتراك. جميع بياناتك تعمل محلياً بشكل طبيعي، وبإمكانك إعادة التفعيل بالتواصل معنا عبر قناة الواتساب.'
+)
+WHERE id = 'SCH-XXXX-0000';</pre>
+      </div>
+
+      <div class="sql-item">
+        <div class="sql-head">
+          <span>2) إعادة إطلاق الربط السحابي لمدرسة فوراً بعد التجديد</span>
+          <button class="copy-btn" onclick="copySql(this)">نسخ الأمر</button>
+        </div>
+        <pre class="sql-code">UPDATE public.schools
+SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object(
+  'cloud_paused', false,
+  'is_suspended', false,
+  'cloud_pause_reason', '',
+  'admin_notice', ''
+)
+WHERE id = 'SCH-XXXX-0000';</pre>
+      </div>
+
+      <div class="sql-item">
+        <div class="sql-head">
+          <span>3) إرسال رسالة تنبيه قبل الانتهاء (بدون إيقاف السحابة)</span>
+          <button class="copy-btn" onclick="copySql(this)">نسخ الأمر</button>
+        </div>
+        <pre class="sql-code">UPDATE public.schools
+SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object(
+  'admin_notice', 'تنبيه: يتبقى 5 أيام على انتهاء فترة التفعيل السحابي، يرجى التواصل عبر قناة الواتساب للتجديد.'
+)
+WHERE id = 'SCH-XXXX-0000';</pre>
+      </div>
+
+      <div class="sql-item">
+        <div class="sql-head">
+          <span>4) تحديد تاريخ انتهاء تلقائي (ينبّه قبل 10 أيام ثم يوقف السحابة فقط تلقائياً)</span>
+          <button class="copy-btn" onclick="copySql(this)">نسخ الأمر</button>
+        </div>
+        <pre class="sql-code">UPDATE public.schools
+SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object(
+  'subscription_expires_at', '2027-01-31'
+)
+WHERE id = 'SCH-XXXX-0000';</pre>
+      </div>
+
+      <div class="sql-item">
+        <div class="sql-head">
+          <span>5) الإيقاف الطارئ الأمني الشامل للتطبيق بالكامل (ضع 'false' لإعادة التشغيل)</span>
+          <button class="copy-btn" onclick="copySql(this)">نسخ الأمر</button>
+        </div>
+        <pre class="sql-code">UPDATE public.app_remote_control
+SET control_value = 'true', updated_at = NOW()
+WHERE control_key = 'emergency_kill_switch';</pre>
+      </div>
+    </section>
+
+    <!-- Section 7: Paths, Contacts & Cloud Limits -->
+    <section id="paths" class="section">
+      <div class="section-header">
+        <div class="section-num bg-blue">7</div>
+        <div>
+          <h2>مرجع سريع للمطوّر: المسارات، قنوات التواصل، وحدود السحابة</h2>
+          <div class="section-sub">كل المعلومات الأساسية للمتابعة والتطوير المستقبلي في مكان واحد</div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>المكوّن</th>
+            <th>الإصدار الحالي</th>
+            <th>المسار على القرص</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>تطبيق سطح المكتب (الكود والحزم)</strong></td>
+            <td><span class="pill blue">v8.0.6</span></td>
+            <td><span class="pill">E:\boss\extracted_school_system</span><br />الحزم: <span class="pill">dist_electron\The_Principal_Setup_v8.0.6.exe</span> و <span class="pill">The_Principal_Portable_v8.0.6.exe</span></td>
+          </tr>
+          <tr>
+            <td><strong>تطبيق الأندرويد (Google Play)</strong></td>
+            <td><span class="pill green">v8.6.1 (42)</span></td>
+            <td><span class="pill">E:\boss\SchoolSystem_Android</span><br />المعرّف: <span class="pill">com.theprincipal.student</span></td>
+          </tr>
+          <tr>
+            <td><strong>تطبيق مولّد الأكواد (KeyGen)</strong></td>
+            <td><span class="pill amber">v2.3 (5)</span></td>
+            <td><span class="pill">E:\boss\The_Principal_KeyGen_Admin_Android</span><br />ملف التثبيت: <span class="pill">The_Principal_KeyGen_Master_v2.3.apk</span></td>
+          </tr>
+          <tr>
+            <td><strong>ملفات SQL السحابية</strong></td>
+            <td><span class="pill">Supabase</span></td>
+            <td><span class="pill">E:\boss\supabase_remote_killswitch.sql</span> و <span class="pill">E:\boss\supabase_master_upgrade_v8.sql</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="grid-2">
+        <div class="card emerald">
+          <h3>📢 قنوات التواصل المعتمدة في التطبيقات</h3>
+          <ul>
+            <li><strong>قناة الواتساب الرسمية:</strong><br /><a href="https://whatsapp.com/channel/0029Vb9C7bs0QeaggKCbuI0J" target="_blank" rel="noopener noreferrer">https://whatsapp.com/channel/0029Vb9C7bs0QeaggKCbuI0J</a></li>
+            <li><strong>البريد الإلكتروني الرسمي:</strong> <span class="pill">vcol42@gmail.com</span></li>
+          </ul>
+        </div>
+        <div class="card blue">
+          <h3>☁️ حدود خطة Supabase (متى تحتاج للترقية؟)</h3>
+          <ul>
+            <li><strong>الخطة المجانية (الحالية):</strong> طلبات API غير محدودة • قاعدة بيانات 500 MB (تكفي ~50–150 مدرسة) • نقل بيانات 5 GB/شهرياً.</li>
+            <li><strong>خطة Pro ($25/شهرياً عند التوسع):</strong> قاعدة بيانات 8 GB • نقل بيانات 250 GB/شهرياً • نسخ احتياطي يومي تلقائي (تتحمّل آلاف المدارس).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer">
+      تم إعداد هذا الدليل الشامل لمنظومة <strong>The Principal</strong> — يمكنك فتحه في أي وقت من سطح المكتب أو طباعته وحفظه كملف PDF من الزر العلوي.
+    </div>
+  </div>
+
+  <script>
+    function copySql(btn) {
+      const code = btn.closest('.sql-item').querySelector('.sql-code').innerText;
+      navigator.clipboard.writeText(code).then(() => {
+        const old = btn.innerText;
+        btn.innerText = 'تم النسخ ✓';
+        btn.style.background = '#059669';
+        setTimeout(() => {
+          btn.innerText = old;
+          btn.style.background = '';
+        }, 2000);
+      });
+    }
+  </script>
+</body>
+</html>
