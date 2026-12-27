@@ -152,11 +152,13 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Run active polling SyncService only while UI is visible; WorkManager handles background sync
-        try {
-            startService(Intent(this, SyncService::class.java))
-        } catch (e: Exception) {
-            e.printStackTrace()
+        // Run active polling SyncService only while UI is visible (strictly skip in Isolated Directorate Portal)
+        if (com.school.system.utils.RoleManager.getSelectedRole(this) != com.school.system.utils.AppRole.DIRECTORATE) {
+            try {
+                startService(Intent(this, SyncService::class.java))
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
     }
 

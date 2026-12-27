@@ -39,7 +39,8 @@ import com.school.system.utils.RoleManager
 fun RoleSelectionScreen(
     onSelectTeacher: () -> Unit,
     onSelectStudent: () -> Unit,
-    onSelectPrincipal: () -> Unit = {}
+    onSelectPrincipal: () -> Unit = {},
+    onSelectDirectorate: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var visible by remember { mutableStateOf(false) }
@@ -199,6 +200,27 @@ fun RoleSelectionScreen(
                         onClick = {
                             RoleManager.setSelectedRole(context, AppRole.PRINCIPAL)
                             onSelectPrincipal()
+                        }
+                    )
+                }
+
+                // Card 4: DIRECTORATE STAFFING (إدارة الملاك — بوابة مستقلة ومعزولة 100%)
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(tween(900)) + slideInVertically(tween(900)) { 60 }
+                ) {
+                    CompactRoleCard(
+                        roleWord = "ملاك",
+                        ctaText = "إدارة الملاك؟ اضغط هنا 👈",
+                        badge = "📊 بوابة إدارة الملاك (المديرية)",
+                        subtitle = "متابعة الشواغر والفائض والحاجة الماسة والتسوية الآلية • قراءة فقط 🔒",
+                        tags = listOf("الشواغر والفائض", "الحاجة الماسة 🚨", "التسوية الآلية", "معزولة 100%"),
+                        primaryColor = Color(0xFF0E7490),
+                        secondaryColor = Color(0xFF0891B2),
+                        accentBorder = Color(0xFF22D3EE),
+                        onClick = {
+                            RoleManager.setSelectedRole(context, AppRole.DIRECTORATE)
+                            onSelectDirectorate()
                         }
                     )
                 }

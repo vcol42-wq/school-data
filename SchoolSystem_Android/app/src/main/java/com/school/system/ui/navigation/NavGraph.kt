@@ -32,6 +32,9 @@ import com.school.system.ui.screens.SplashScreen
 import com.school.system.ui.screens.TeacherPortalScreen
 import com.school.system.ui.screens.OnboardingScreen
 import com.school.system.ui.screens.SettingsViewModel
+import com.school.system.directorate.DirectorateCloudRepository
+import com.school.system.directorate.DirectorateDashboardScreen
+import com.school.system.directorate.DirectorateLoginScreen
 import com.school.system.utils.AppRole
 import com.school.system.utils.RoleManager
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -133,6 +136,7 @@ fun SchoolSystemNavHost(
                         AppRole.TEACHER -> if (config?.isActivated == true) "dashboard" else if (isLocked) "onboarding" else "role_selection"
                         AppRole.STUDENT -> if (studentSessionManager.isSchoolConfigured()) "student_schedule" else if (isLocked) "student_onboarding" else "role_selection"
                         AppRole.PRINCIPAL -> if (config?.isActivated == true && config?.role == "supervisor") "dashboard" else if (isLocked) "principal_onboarding" else "role_selection"
+                        AppRole.DIRECTORATE -> if (DirectorateCloudRepository.hasSavedSession(context)) "directorate_dashboard" else if (isLocked) "directorate_login" else "role_selection"
                     }
                     navController.navigate(nextRoute) {
                         popUpTo("splash") { inclusive = true }
@@ -160,6 +164,47 @@ fun SchoolSystemNavHost(
                     val dest = if (config?.isActivated == true && config?.role == "supervisor") "dashboard" else "principal_onboarding"
                     navController.navigate(dest) {
                         popUpTo("role_selection") { inclusive = true }
+                    }
+                },
+                onSelectDirectorate = {
+                    val dest = if (DirectorateCloudRepository.hasSavedSession(context)) "directorate_dashboard" else "directorate_login"
+                    navController.navigate(dest) {
+                        popUpTo("role_selection") { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        // ==================== ISOLATED DIRECTORATE STAFFING PORTAL (4TH GATE) ====================
+        composable("directorate_login") {
+            DirectorateLoginScreen(
+                onLoginSuccess = {
+                    navController.navigate("directorate_dashboard") {
+                        popUpTo("directorate_login") { inclusive = true }
+                    }
+                },
+                onBackToRoleSelection = {
+                    navController.navigate("role_selection") {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                onNavigateToQrScanner = {
+                    navController.navigate("qr_scanner")
+                },
+                navController = navController
+            )
+        }
+
+        composable("directorate_dashboard") {
+            DirectorateDashboardScreen(
+                onLogoutToRoleSelection = {
+                    navController.navigate("role_selection") {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                onRequireReLogin = {
+                    navController.navigate("directorate_login") {
+                        popUpTo("directorate_dashboard") { inclusive = true }
                     }
                 }
             )

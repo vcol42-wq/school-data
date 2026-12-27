@@ -5,7 +5,8 @@ import android.content.Context
 enum class AppRole(val key: String, val titleAr: String) {
     TEACHER("teacher", "أستاذ / كادر تعليمي"),
     STUDENT("student", "طالب / ولي أمر"),
-    PRINCIPAL("principal", "المدير / الإدارة المدرسية")
+    PRINCIPAL("principal", "المدير / الإدارة المدرسية"),
+    DIRECTORATE("directorate", "إدارة الملاك (المديرية)")
 }
 
 object RoleManager {
@@ -23,6 +24,7 @@ object RoleManager {
                 "teacher" -> AppRole.TEACHER
                 "student" -> AppRole.STUDENT
                 "principal", "supervisor" -> AppRole.PRINCIPAL
+                "directorate", "staffing" -> AppRole.DIRECTORATE
                 else -> null
             }
         }

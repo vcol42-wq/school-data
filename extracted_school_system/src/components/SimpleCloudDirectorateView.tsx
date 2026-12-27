@@ -16,8 +16,13 @@ import {
   UserCheck,
   X,
   FlaskConical,
-  Layers
+  Layers,
+  Smartphone,
+  Copy,
+  QrCode,
+  Power
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { APP_EDITION_LABEL } from '../constants/version';
 import { SchoolTier } from '../types';
 import {
@@ -25,7 +30,8 @@ import {
   AutoSettlementPlan,
   buildSimulationStaffingPool,
   fetchCloudDirectorateStaffing,
-  generateCloudAutoSettlementPlan
+  generateCloudAutoSettlementPlan,
+  manageDirectorateMobileCode
 } from '../utils/directorateCloudSync';
 import { printElement } from '../utils/printHelper';
 
@@ -67,6 +73,50 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
 
   // Click-through Selected School Detail Modal
   const [selectedSchoolDetail, setSelectedSchoolDetail] = useState<CloudStaffingSnapshot | null>(null);
+
+  // Mobile Team Multi-Device Code & QR Modal State
+  const [showMobileCodeModal, setShowMobileCodeModal] = useState<boolean>(false);
+  const [mobileCodeLoading, setMobileCodeLoading] = useState<boolean>(false);
+  const [mobileAccessCode, setMobileAccessCode] = useState<string>('');
+  const [mobileCodeEnabled, setMobileCodeEnabled] = useState<boolean>(true);
+  const [mobileCodeUpdatedAt, setMobileCodeUpdatedAt] = useState<string>('');
+  const [mobileCodeError, setMobileCodeError] = useState<string | null>(null);
+  const [mobileQrDataUrl, setMobileQrDataUrl] = useState<string>('');
+  const [mobileCodeCopied, setMobileCodeCopied] = useState<boolean>(false);
+
+  const loadOrManageMobileCode = async (action: 'get' | 'rotate' | 'disable' | 'enable' = 'get') => {
+    if (!poolPin) {
+      setMobileCodeError('يرجى الدخول بمفتاح الملاك الرئيسي أولاً.');
+      return;
+    }
+    setMobileCodeLoading(true);
+    setMobileCodeError(null);
+    try {
+      const res = await manageDirectorateMobileCode(poolPin, action);
+      if (!res.authorized) {
+        setMobileCodeError(res.error || 'تعذر جلب كود ربط الهواتف.');
+        return;
+      }
+      setMobileAccessCode(res.mobileAccessCode);
+      setMobileCodeEnabled(res.mobileCodeEnabled);
+      setMobileCodeUpdatedAt(res.updatedAt);
+      if (res.mobileAccessCode) {
+        const qrPayload = JSON.stringify({
+          type: 'directorate_staffing',
+          pool: res.pool || activePool,
+          code: res.mobileAccessCode
+        });
+        const dataUrl = await QRCode.toDataURL(qrPayload, {
+          width: 240,
+          margin: 2,
+          color: { dark: '#0f172a', light: '#ffffff' }
+        });
+        setMobileQrDataUrl(dataUrl);
+      }
+    } finally {
+      setMobileCodeLoading(false);
+    }
+  };
 
   // Filters
   const [selectedSchoolId, setSelectedSchoolId] = useState<string>('all');
@@ -439,6 +489,19 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
           >
             <FlaskConical className="w-4 h-4" />
             <span>{dataSourceMode === 'simulation' ? 'العودة للبيانات الحقيقية' : 'محاكاة تجريبية واضحة'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowMobileCodeModal(true);
+              loadOrManageMobileCode('get');
+            }}
+            disabled={!poolPin}
+            className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            <Smartphone className="w-4 h-4" />
+            <span>كود ربط الهواتف (للموظفين والمشرفين)</span>
           </button>
 
           <button
@@ -1555,6 +1618,125 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Mobile Team Multi-Device Code & QR Modal (for Staffing Clerks & Supervisors on Android) */}
+      {showMobileCodeModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 no-print" dir="rtl">
+          <div className="bg-white rounded-3xl border-2 border-cyan-200 shadow-2xl max-w-lg w-full overflow-hidden">
+            <div className="bg-gradient-to-l from-cyan-700 to-teal-700 text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <QrCode className="w-6 h-6 text-cyan-200" />
+                <div>
+                  <h3 className="text-base font-black">كود وباركود ربط هواتف فريق الملاك</h3>
+                  <p className="text-[11px] font-bold text-cyan-100">{poolLabel} • يفتح على عدة هواتف معاً</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMobileCodeModal(false)}
+                className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {mobileCodeError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold leading-relaxed">
+                  {mobileCodeError}
+                </div>
+              )}
+
+              {mobileCodeLoading && !mobileAccessCode ? (
+                <div className="py-10 text-center text-slate-500 font-bold text-sm">
+                  جاري جلب كود ربط الهواتف من السحابة...
+                </div>
+              ) : mobileAccessCode ? (
+                <>
+                  <div className="flex flex-col items-center gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-black ${
+                          mobileCodeEnabled
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                            : 'bg-rose-100 text-rose-800 border border-rose-200'
+                        }`}
+                      >
+                        {mobileCodeEnabled ? '✓ مفعّل لعدة هواتف (موظفو الملاك والمشرفون)' : '⏸️ متوقف مؤقتاً على الهواتف'}
+                      </span>
+                    </div>
+
+                    {mobileQrDataUrl && (
+                      <div className="p-3 bg-white rounded-2xl border-2 border-cyan-100 shadow-sm">
+                        <img src={mobileQrDataUrl} alt="Directorate Team QR" className="w-48 h-48" />
+                      </div>
+                    )}
+
+                    <div className="w-full text-center">
+                      <p className="text-[11px] font-bold text-slate-500 mb-1">كود الربط المتعدد (يُدخل أو يُمسح بالباركود من بوابة الملاك في الأندرويد)</p>
+                      <div className="px-4 py-2.5 rounded-xl bg-slate-900 text-cyan-300 font-mono text-lg font-black tracking-wider select-all">
+                        {mobileAccessCode}
+                      </div>
+                    </div>
+
+                    {mobileCodeUpdatedAt && (
+                      <p className="text-[10.5px] font-bold text-slate-400">
+                        آخر تحديث للكود: {new Date(mobileCodeUpdatedAt).toLocaleString('ar-IQ')}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-cyan-50 border border-cyan-200 text-[11.5px] font-bold text-cyan-950 space-y-1">
+                    <p>• يُستخدم هذا الكود من قِبل <strong>موظفي الملاك والمشرفين</strong> على أكثر من هاتف في وقت واحد دون الحاجة لمشاركة مفتاح الملاك الرئيسي (<span className="font-mono">MLK-...</span>).</p>
+                    <p>• صلاحية الهواتف هي <strong>قراءة وتحليل ومقترحات تسوية فقط 🔒</strong> بدون أي تعديل على المدارس.</p>
+                    <p>• عند الضغط على <strong>«توليد كود جديد»</strong> يُلغى الكود القديم فوراً من جميع الهواتف.</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(mobileAccessCode);
+                        setMobileCodeCopied(true);
+                        setTimeout(() => setMobileCodeCopied(false), 2000);
+                      }}
+                      className="px-3 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Copy className="w-4 h-4" />
+                      <span>{mobileCodeCopied ? 'تم النسخ ✓' : 'نسخ الكود'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={mobileCodeLoading}
+                      onClick={() => {
+                        if (window.confirm('هل تريد توليد كود جديد وإلغاء الكود الحالي فوراً من جميع الهواتف المرتبطة؟')) {
+                          loadOrManageMobileCode('rotate');
+                        }
+                      }}
+                      className="px-3 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${mobileCodeLoading ? 'animate-spin' : ''}`} />
+                      <span>توليد كود جديد</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={mobileCodeLoading}
+                      onClick={() => loadOrManageMobileCode(mobileCodeEnabled ? 'disable' : 'enable')}
+                      className={`px-3 py-2.5 rounded-xl text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                        mobileCodeEnabled ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                      }`}
+                    >
+                      <Power className="w-4 h-4" />
+                      <span>{mobileCodeEnabled ? 'إيقاف الهواتف' : 'تفعيل الهواتف'}</span>
+                    </button>
+                  </div>
+                </>
+              ) : null}
             </div>
           </div>
         </div>

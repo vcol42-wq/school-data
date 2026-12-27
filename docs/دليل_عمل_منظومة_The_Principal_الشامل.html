@@ -457,7 +457,7 @@
       </div>
       <div class="badges">
         <span class="badge gold">💻 سطح المكتب: v8.0.6 Super Edition</span>
-        <span class="badge">📱 تطبيق الأندرويد: v8.6.1 (Build 42)</span>
+        <span class="badge">📱 تطبيق الأندرويد: v8.6.2 (Build 43 • 4 بوابات معزولة)</span>
         <span class="badge">🔑 مولّد الأكواد: KeyGen v2.3 (Build 5 • محمي بالبصمة)</span>
         <span class="badge">☁️ السحابة: Supabase Multi-Tenant + RLS</span>
       </div>
@@ -500,10 +500,11 @@
         <div>&nbsp;&nbsp;&nbsp;├── يُدخل كود <span class="flow-blue">MLK-PRI / MLK-SEC</span> ◄── يفتح بوابة الملاكات المعزولة (قراءة تحليلية شاملة للمدارس المرخّصة)</div>
         <div>&nbsp;&nbsp;&nbsp;└── أو يعمل <span class="flow-highlight">كمستخدم مستقل أوفلاين (SCH-LOCAL-*)</span> مجاناً محلياً بدون سحابة ولا يظهر للملاكات</div>
         <br />
-        <div><span class="flow-highlight">③ تطبيق الأندرويد (Android v8.6.1 — على هواتف المدير والأساتذة والطلاب)</span></div>
+        <div><span class="flow-highlight">③ تطبيق الأندرويد (Android v8.6.2 — على هواتف المدير والأساتذة والطلاب ومشرفي الملاك)</span></div>
         <div>&nbsp;&nbsp;&nbsp;├── <strong>المدير / المشرف:</strong> متابعة الجدول والطلاب والكادر وإرسال التوجيهات والصور</div>
         <div>&nbsp;&nbsp;&nbsp;├── <strong>الأستاذ:</strong> <span class="flow-green">لا يرفع الدرجات للسحابة إلا بالكود الخاص به (المولّد من الإدارة + بصمة الهاتف)</span>، ولا تظهر للطلاب إلا بعد <strong>إذنه وتحديده للأشهر المسموح بنشرها</strong></div>
-        <div>&nbsp;&nbsp;&nbsp;└── <strong>الطالب / ولي الأمر:</strong> الجدول والتوجيهات بالرمز الموحد؛ أما <strong>الدرجات والغيابات</strong> فلا تظهر إلا بعد <strong>تفعيل الكود/الباركود الشخصي الفريد للطالب</strong> + <strong>إذن الأستاذ بنشر الشهر</strong></div>
+        <div>&nbsp;&nbsp;&nbsp;├── <strong>الطالب / ولي الأمر:</strong> الجدول والتوجيهات بالرمز الموحد؛ أما <strong>الدرجات والغيابات</strong> فلا تظهر إلا بعد <strong>تفعيل الكود/الباركود الشخصي الفريد للطالب</strong> + <strong>إذن الأستاذ بنشر الشهر</strong></div>
+        <div>&nbsp;&nbsp;&nbsp;└── <strong>📊 بوابة إدارة الملاك (المديرية — معزولة 100%):</strong> تفتح على <strong>أكثر من هاتف في نفس الوقت</strong> (لموظفي الملاك والمشرفين) عبر <strong>كود أو باركود (<span class="flow-blue">DIR-PRI / DIR-SEC</span>) يُولّده مسؤول الملاك من بوابة الملاك في سطح المكتب</strong> (مع إمكانية تغييره أو إيقافه فوراً بأي لحظة) — <strong>قراءة وتحليل فقط 🔒</strong></div>
       </div>
 
       <div class="grid-3">
@@ -675,8 +676,8 @@
       <div class="section-header">
         <div class="section-num bg-emerald">4</div>
         <div>
-          <h2>التطبيق الثالث: تطبيق الأندرويد (The Principal Android v8.6.1)</h2>
-          <div class="section-sub">تطبيق موحّد واحد (com.theprincipal.student) يضم ثلاث بوابات معزولة للمدير والأستاذ والطالب</div>
+          <h2>التطبيق الثالث: تطبيق الأندرويد (The Principal Android v8.6.2)</h2>
+          <div class="section-sub">تطبيق موحّد واحد (com.theprincipal.student) يضم أربع بوابات معزولة تماماً (طالب • أستاذ • مدير • إدارة الملاك)</div>
         </div>
       </div>
 
@@ -708,6 +709,22 @@
             <li><strong>بطاقة الدرجات التراكمية ومؤشر الحضور:</strong> تُحفظ الدرجات والعدد التراكمي الدائم للغيابات محلياً على الهاتف (لا تمحى الأشهر السابقة)، مع مؤشر واضح للحضور (أخضر) والغياب (أحمر).</li>
           </ul>
         </div>
+      </div>
+
+      <div class="card" style="border-color:#0891b2; background:#f0fdfa; margin-top:14px; margin-bottom:14px;">
+        <h3>📊 4) بوابة إدارة الملاك (المديرية) — بوابة رابعة مستقلة ومعزولة 100% (جديد في v8.6.2)</h3>
+        <ul>
+          <li><strong>الدخول المتعدد بكود وباركود يصدر من بوابة الملاك بسطح المكتب (جديد):</strong> يضغط مسؤول الملاك في سطح المكتب على زر <strong>«📱 كود ربط الهواتف (للموظفين والمشرفين)»</strong> فيظهر له كود متعدد الأجهزة (<span class="pill blue">DIR-PRI-...</span> للابتدائي أو <span class="pill blue">DIR-SEC-...</span> للثانوي) وباركود QR؛ يمسحه أو يدخله <strong>موظفو الملاك والمشرفون على أكثر من هاتف في نفس الوقت</strong> دون كشف المفتاح الرئيسي (<span class="pill">MLK-...</span>)، ومع زر <strong>«🔄 توليد كود جديد»</strong> لإلغاء الكود القديم فوراً من جميع الهواتف أو <strong>«إيقاف الهواتف»</strong> بأي لحظة!</li>
+          <li><strong>عزل معماري تام 100%:</strong> تخزين مستقل (<span class="pill">directorate_portal_isolated_prefs</span>)، إيقاف فوري لخدمة <span class="pill">SyncService</span> المدرسية، صفر وصول لقاعدة بيانات المدرسة أو الدرجات، <strong>قراءة وتحليل فقط (Read-Only)</strong>، وصفر بيانات شخصية حساسة.</li>
+          <li><strong>4 تبويبات تنفيذية متكاملة على الهاتف:</strong>
+            <ol style="margin:6px 0 0;">
+              <li><strong>🏫 المدارس:</strong> تثبيت مدارس <strong>الحاجة الماسة في الأعلى بنبض لوني أحمر</strong> + مؤشر <strong>🚨 حاجة ماسة</strong> + عدد الشعب والصفوف الخالية الصالحة + نافذة تفاصيل الكادر (بالرمز <span class="pill blue">STF-001</span>) وميزان المواد لكل مدرسة.</li>
+              <li><strong>🚨 الحاجة الماسة وميزان المواد:</strong> فلترة سريعة (الكل / حاجة ماسة / شاغر / فائض / مكتفية) مع التمييز الدقيق بين <strong>الحاجة الماسة بلا أستاذ</strong> و<strong>المسدود مؤقتاً من اختصاص آخر</strong>.</li>
+              <li><strong>👨‍🏫 كشف الأنصبة:</strong> بحث فوري بالاسم أو رمز <span class="pill blue">STF-</span> أو الاختصاص مع عرض النصاب الفعلي مقابل القانوني وحالة/عذر كل أستاذ (إدارة، إجازة، إرشاد، تنسيب...).</li>
+              <li><strong>⚡ مقترحات التسوية الآلية وسدّ الشواغر:</strong> يطبق الضوابط الوزارية كاملة (الأولوية 1 للحاجة الماسة ← الأولوية 2 للمسدود من اختصاص آخر ← الأولوية 3 لعجز النصاب • الأحدث مباشرة أولاً • حظر الكادر النسوي على المسائي • تطابق الجنس) مع زر <strong>اعتماد</strong> و<strong>نسخ/مشاركة كتاب التسوية عبر الواتساب</strong> بضغطة زر!</li>
+            </ol>
+          </li>
+        </ul>
       </div>
 
       <div class="callout">
@@ -846,7 +863,7 @@ WHERE control_key = 'emergency_kill_switch';</pre>
           </tr>
           <tr>
             <td><strong>تطبيق الأندرويد (Google Play)</strong></td>
-            <td><span class="pill green">v8.6.1 (42)</span></td>
+            <td><span class="pill green">v8.6.2 (43)</span></td>
             <td><span class="pill">E:\boss\SchoolSystem_Android</span><br />المعرّف: <span class="pill">com.theprincipal.student</span></td>
           </tr>
           <tr>

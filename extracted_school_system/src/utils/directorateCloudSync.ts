@@ -113,6 +113,93 @@ export interface CloudStaffingSnapshot {
   subject_summary: CloudSubjectBalanceSummary[];
 }
 
+export interface DirectorateMobileCodeResponse {
+  authorized: boolean;
+  pool: SchoolTier | null;
+  label: string;
+  mobileAccessCode: string;
+  mobileCodeEnabled: boolean;
+  updatedAt: string;
+  error?: string;
+}
+
+/**
+ * Manages the multi-device mobile team access code (DIR-PRI-... / DIR-SEC-...)
+ * from the Desktop Directorate Portal using the authenticated Master Pool Key (MLK-PRI / MLK-SEC).
+ * Allows staffing clerks and supervisors to connect simultaneously on multiple Android phones
+ * while keeping the Master KeyGen key private and revocable with 1 click.
+ */
+export async function manageDirectorateMobileCode(
+  masterPin: string,
+  action: 'get' | 'rotate' | 'disable' | 'enable' = 'get'
+): Promise<DirectorateMobileCodeResponse> {
+  const cleanPin = (masterPin || '').trim().toUpperCase();
+  if (!cleanPin) {
+    return {
+      authorized: false,
+      pool: null,
+      label: '',
+      mobileAccessCode: '',
+      mobileCodeEnabled: false,
+      updatedAt: '',
+      error: 'يرجى الدخول بمفتاح الملاك الرئيسي أولاً.'
+    };
+  }
+
+  try {
+    const client = getSupabase();
+    const { data, error } = await client.rpc('manage_directorate_mobile_code', {
+      p_master_pin: cleanPin,
+      p_action: action
+    });
+
+    if (error) {
+      return {
+        authorized: false,
+        pool: null,
+        label: '',
+        mobileAccessCode: '',
+        mobileCodeEnabled: false,
+        updatedAt: '',
+        error: error.message.includes('manage_directorate_mobile_code')
+          ? 'دالة كود الهواتف (manage_directorate_mobile_code) غير مفعّلة في Supabase بعد. شغّل ملف supabase_directorate_staffing_addon.sql المحدّث في SQL Editor.'
+          : `تعذر الاتصال بالسحابة: ${error.message}`
+      };
+    }
+
+    if (!data || data.authorized !== true) {
+      return {
+        authorized: false,
+        pool: null,
+        label: '',
+        mobileAccessCode: '',
+        mobileCodeEnabled: false,
+        updatedAt: '',
+        error: data?.message || 'غير مصرح بإدارة كود الهواتف بهذا المفتاح.'
+      };
+    }
+
+    return {
+      authorized: true,
+      pool: data.pool === 'primary' ? 'primary' : 'secondary',
+      label: data.label || '',
+      mobileAccessCode: String(data.mobile_access_code || '').trim().toUpperCase(),
+      mobileCodeEnabled: data.mobile_code_enabled !== false,
+      updatedAt: data.mobile_code_updated_at || new Date().toISOString()
+    };
+  } catch (err: any) {
+    return {
+      authorized: false,
+      pool: null,
+      label: '',
+      mobileAccessCode: '',
+      mobileCodeEnabled: false,
+      updatedAt: '',
+      error: err?.message || 'حدث خطأ أثناء الاتصال بالسحابة.'
+    };
+  }
+}
+
 export interface CloudDirectorateResponse {
   authorized: boolean;
   pool: SchoolTier | null;
