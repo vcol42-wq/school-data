@@ -34,6 +34,8 @@ import {
 import { DirectivesModal } from './DirectivesModal';
 import { sendDirective, compressImageForDirective } from '../utils/syncService';
 import { APP_EDITION_LABEL } from '../constants/version';
+import { computeActiveTimelineState } from '../utils/timingHelper';
+import { isDesktopActivated } from '../utils/licenseService';
 
 interface MainLauncherProps {
   setActiveView: (view: ActiveView) => void;
@@ -121,21 +123,46 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
   }, []);
   const dayNames = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const todayRows = scheduleMap?.[dayNames[now.getDay()]] || [];
-  const schoolStart = (config?.schoolStartHour || '08:00').split(':').map(Number);
-  const lessonMinutes = config?.lessonDurationMinutes || 45;
-  const breakMinutes = config?.breakDurationMinutes || 10;
-  const elapsed = (now.getHours() * 60 + now.getMinutes()) - ((schoolStart[0] || 8) * 60 + (schoolStart[1] || 0));
-  const elapsedSeconds = (now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) - ((schoolStart[0] || 8) * 3600 + (schoolStart[1] || 0) * 60);
-  const slotSize = lessonMinutes + breakMinutes;
-  const currentSlot = elapsed >= 0 ? Math.floor(elapsed / slotSize) : -1;
-  const minuteInSlot = elapsed >= 0 ? elapsed % slotSize : 0;
-  const currentIsBreak = currentSlot >= 0 && minuteInSlot >= lessonMinutes;
-  const currentLessonRemaining = currentSlot >= 0 ? (currentIsBreak ? slotSize * 60 - (elapsedSeconds % (slotSize * 60)) : lessonMinutes * 60 - (elapsedSeconds % (slotSize * 60))) : 0;
-  const currentLessonLabel = currentSlot >= 0 && currentSlot < 6
-    ? (currentIsBreak ? `الفرصة بعد الدرس ${currentSlot + 1}` : `الدرس ${currentSlot + 1}`)
-    : elapsed < 0 ? 'قبل بداية الدوام' : 'انتهى الدوام';
-  const scheduledGaps = todayRows.filter((row: any) => currentSlot >= 0 && currentSlot < 6 && row.lessons?.[`lesson${currentSlot + 1}`]?.isOff).length;
+  const timeline = computeActiveTimelineState(config || {}, now);
+  const currentLessonSlotIdx = timeline.activeSlot?.type === 'lesson' ? (timeline.activeSlot.index - 1) : -1;
+  const scheduledGaps = todayRows.filter((row: any) => currentLessonSlotIdx >= 0 && currentLessonSlotIdx < 6 && row.lessons?.[`lesson${currentLessonSlotIdx + 1}`]?.isOff).length;
+
+  const isInActiveSlot = timeline.status === 'in_lesson' || timeline.status === 'in_break';
+  const currentLessonLabel = isInActiveSlot
+    ? timeline.currentTitle
+    : timeline.status === 'before_school'
+      ? 'قبل بداية الدوام'
+      : 'انتهى الدوام';
+
+  // Exact countdown: MM:SS during lessons/breaks, and real HH:MM until NEXT school start when outside school hours
+  const currentSecOfDay = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  const secondsUntilNextSchoolStart = timeline.status === 'before_school'
+    ? Math.max(0, timeline.dayStartSec - currentSecOfDay)
+    : Math.max(0, (24 * 3600 - currentSecOfDay) + timeline.dayStartSec);
+
+  const remainingCaption = isInActiveSlot
+    ? 'الوقت المتبقي'
+    : 'لبداية الدوام القادم';
+
   const formatMinutes = (seconds: number) => `${String(Math.max(0, Math.floor(seconds / 60))).padStart(2, '0')}:${String(Math.max(0, Math.floor(seconds % 60))).padStart(2, '0')}`;
+  const formatHoursMinutes = (seconds: number) => {
+    const totalMins = Math.max(0, Math.ceil(seconds / 60));
+    const hrs = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    return hrs > 0 ? `${hrs} س و ${String(mins).padStart(2, '0')} د` : `${mins} دقيقة`;
+  };
+  const remainingDisplay = isInActiveSlot
+    ? formatMinutes(timeline.remainingSeconds)
+    : formatHoursMinutes(secondsUntilNextSchoolStart);
+
+  const hasValidCloudPairing = Boolean(
+    isDesktopActivated() &&
+    config?.pairingCode &&
+    config.pairingCode !== '112233' &&
+    activeSchoolId &&
+    activeSchoolId !== 'school_01' &&
+    !activeSchoolId.startsWith('SCH-LOCAL-')
+  );
 
   const launcherItems = [
     // 1. الجدول والحصص
@@ -342,19 +369,25 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
             </button>
           )}
 
-          {/* Generated School Pairing Codes Badge -> Direct Link to 3-Role Sync Center */}
-          <button 
-            type="button"
-            onClick={() => setActiveView('sync_center')}
-            title="عرض باركود وأكواد الربط الثلاثية (المدرس • الطالب • المدير)"
-            className="flex items-center gap-1.5 bg-gradient-to-r from-amber-300 to-yellow-300 text-slate-950 px-3 py-1.5 rounded-xl border border-amber-200 shadow-sm cursor-pointer hover:brightness-105 transition-all font-black text-xs"
-          >
-            <QrCode className="w-4 h-4 text-indigo-950" />
-            <span className="text-[11px] font-black text-slate-900">باركود الربط:</span>
-            <span className="font-mono bg-indigo-950 text-amber-300 px-1.5 py-0.5 rounded text-[11px]">
-              {config?.pairingCode || '112233'}
-            </span>
-          </button>
+          {/* Generated School Pairing Codes Badge (ONLY shown when licensed & cloud-paired; NEVER shows fake 112233!) */}
+          {hasValidCloudPairing ? (
+            <button 
+              type="button"
+              onClick={() => setActiveView('sync_center')}
+              title="عرض باركود وأكواد الربط الثلاثية (المدرس • الطالب • المدير)"
+              className="flex items-center gap-1.5 bg-gradient-to-r from-amber-300 to-yellow-300 text-slate-950 px-3 py-1.5 rounded-xl border border-amber-200 shadow-sm cursor-pointer hover:brightness-105 transition-all font-black text-xs"
+            >
+              <QrCode className="w-4 h-4 text-indigo-950" />
+              <span className="text-[11px] font-black text-slate-900">باركود الربط:</span>
+              <span className="font-mono bg-indigo-950 text-amber-300 px-1.5 py-0.5 rounded text-[11px]">
+                {config.pairingCode}
+              </span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-1.5 bg-sky-950/60 text-sky-100 px-3 py-1.5 rounded-xl border border-sky-300/40 font-black text-[11px]">
+              <span>💻 عمل محلي أوفلاين</span>
+            </div>
+          )}
 
           {/* Quick Counts Pill */}
           <div className="flex items-center gap-2 text-xs font-black bg-white/95 px-2.5 py-1.5 rounded-xl text-slate-800 shadow-2xs">
@@ -375,7 +408,7 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
             </div>
             <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3">
               <div><span className="block text-xs text-white/85 font-bold">الحالة الآن</span><strong className="text-2xl text-white font-black">{currentLessonLabel}</strong></div>
-              <div><span className="block text-xs text-amber-200 font-bold">الوقت المتبقي</span><strong className="text-3xl font-mono dir-ltr text-amber-300 font-black tracking-wider">{formatMinutes(currentLessonRemaining)}</strong></div>
+              <div><span className="block text-xs text-amber-200 font-bold">{remainingCaption}</span><strong className="text-2xl sm:text-3xl font-mono text-amber-300 font-black tracking-wide">{remainingDisplay}</strong></div>
             </div>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 lg:w-[48%] gap-3">

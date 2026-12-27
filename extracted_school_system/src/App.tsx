@@ -75,6 +75,7 @@ import {
 import { exportSchoolData, importGradesAndAttendance, purgeSchoolDataFromCloud, syncAndMergeAndroidPrincipalChanges } from './utils/syncService';
 import { getSupabase } from './utils/supabaseClient';
 import { sanitizeStudents } from './utils/syncEngine';
+import { ensureStudentCodes } from './utils/studentIdentity';
 import { isDesktopActivated } from './utils/licenseService';
 
 
@@ -145,10 +146,11 @@ export default function App() {
         const list = JSON.parse(saved);
         if (Array.isArray(list)) {
           const { sanitized, hasRepairs } = sanitizeStudents(list);
-          if (hasRepairs) {
-            localStorage.setItem('diyala_school_students', JSON.stringify(sanitized));
+          const { updated: withCodes, changed: codesAdded } = ensureStudentCodes(sanitized);
+          if (hasRepairs || codesAdded) {
+            localStorage.setItem('diyala_school_students', JSON.stringify(withCodes));
           }
-          return sanitized;
+          return withCodes;
         }
       }
       return defaultStudents;
@@ -352,7 +354,7 @@ export default function App() {
 
     const activeSchoolId = config.schoolId;
     const activeSchoolName = config.schoolName;
-    const activePairingCode = config.pairingCode || '112233';
+    const activePairingCode = config.pairingCode || '';
     const activeEmail = config.adminEmail || '';
 
     const timer = setTimeout(async () => {

@@ -43,21 +43,29 @@ export const printElement = (
     return;
   }
 
-  // Clone content and remove zoom/transform styles
+  // Clone content and remove zoom/transform styles + sanitize any stray "لا يوجد" in header lines
   const clone = elem.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('p, span, div').forEach((node) => {
+    if (node.children.length === 0 && (node.textContent || '').trim() === 'لا يوجد') {
+      const parent = node.parentElement;
+      if (parent && parent.closest('header, .border-b-2, .print-header, #printing-center-document-canvas')) {
+        node.remove();
+      }
+    }
+  });
   clone.style.transform = 'none';
   clone.style.boxShadow = 'none';
-  clone.style.border = '2px solid #0f172a';
-  clone.style.padding = '10mm 12mm';
+  clone.style.border = '1.5px solid #1e293b';
+  clone.style.padding = '12mm 14mm';
   clone.style.margin = '0 auto';
   clone.style.width = orientation === 'landscape' ? '297mm' : '210mm';
-  clone.style.maxWidth = '100%';
   clone.style.minHeight = orientation === 'landscape' ? '210mm' : '297mm';
   clone.style.maxWidth = orientation === 'landscape' ? '297mm' : '210mm';
   clone.style.display = 'flex';
   clone.style.flexDirection = 'column';
   clone.style.justifyContent = 'space-between';
   clone.style.boxSizing = 'border-box';
+  clone.style.backgroundColor = '#ffffff';
 
   // Collect parent style tags & linked CSS stylesheets
   const styleTags = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
@@ -71,7 +79,7 @@ export const printElement = (
     <head>
       <meta charset="utf-8">
       <title>${title}</title>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400;1,700&family=Tajawal:wght@400;700;900&display=swap">
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400;1,700&family=Tajawal:wght@400;500;700;800;900&display=swap">
       ${styleTags}
       <style>
         @page {
@@ -97,15 +105,17 @@ export const printElement = (
             min-height: ${orientation === 'landscape' ? '210mm' : '297mm'} !important;
             margin: 0 auto !important;
             border-radius: 0 !important;
+            box-shadow: none !important;
           }
         }
         body {
-          font-family: 'Amiri', 'Traditional Arabic', 'Tajawal', serif;
+          font-family: 'Tajawal', 'Amiri', 'Segoe UI', Tahoma, sans-serif;
           direction: rtl;
           margin: 0;
           padding: 0;
           background: #ffffff !important;
           color: #0f172a !important;
+          line-height: 1.65;
           box-sizing: border-box;
           -webkit-print-color-adjust: exact !important;
           print-color-adjust: exact !important;
@@ -113,37 +123,54 @@ export const printElement = (
         * {
           box-sizing: border-box;
         }
+        h1, h2, h3, .font-amiri {
+          font-family: 'Amiri', 'Tajawal', serif;
+        }
         img {
           max-width: 100%;
           height: auto;
           object-fit: contain;
         }
         img[alt*="وزارة التربية"], .ministry-logo, .ministry-emblem {
-          width: 110px !important;
-          height: 110px !important;
-          max-width: 110px !important;
-          max-height: 110px !important;
+          width: 96px !important;
+          height: 96px !important;
+          max-width: 96px !important;
+          max-height: 96px !important;
           object-fit: contain !important;
         }
         img[alt*="الختم"], .official-seal, .official-stamp {
-          width: 80px !important;
-          height: 80px !important;
-          max-width: 80px !important;
-          max-height: 80px !important;
+          width: 78px !important;
+          height: 78px !important;
+          max-width: 78px !important;
+          max-height: 78px !important;
         }
         table {
           width: 100% !important;
           border-collapse: collapse !important;
           page-break-inside: auto;
+          font-size: 11.5px;
+        }
+        thead {
+          display: table-header-group;
         }
         tr {
           page-break-inside: avoid;
           page-break-after: auto;
         }
-        th, td {
+        th {
+          background-color: #f1f5f9 !important;
+          border: 1.2px solid #334155 !important;
+          color: #0f172a !important;
+          font-weight: 800 !important;
+          padding: 7px 8px !important;
+        }
+        td {
           border: 1px solid #94a3b8 !important;
           color: #0f172a !important;
-          padding: 4px 6px !important;
+          padding: 6px 8px !important;
+        }
+        tbody tr:nth-child(even) td {
+          background-color: #f8fafc !important;
         }
       </style>
     </head>

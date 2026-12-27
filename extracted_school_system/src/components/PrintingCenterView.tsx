@@ -204,7 +204,7 @@ const PrintingCenterViewInner: React.FC<PrintingCenterViewProps> = ({
       id: 'staff_direct',
       title: 'كتاب مباشرة أستاذ / معلم',
       icon: '🏢',
-      recipient: `إلى / ${(config?.directorateName || 'الإدارة التعليمية')} / قسم الموارد البشرية`,
+      recipient: `إلى / ${(config?.directorateName && config.directorateName !== 'لا يوجد' ? config.directorateName : 'الجهة المعنية')} / قسم الموارد البشرية`,
       subject: 'مباشرة كادر تدريسي',
       body: 'تحية طيبة ...<br/>إشارة إلى كتابكم المرقم (...................) في (    /    / 2026م) باشر السيد / السيدة <b>{اسم_المعلم}</b> اختصاص (............................) في يوم (................) الموافق (    /    / 2026م) (قبل الظهيرة / بعد الظهيرة).<br/><br/>للتفضل بالعلم واتخاذ اللازم مع التقدير......',
       copiesTo: ['قسم الموارد البشرية', 'سجل المباشرات']
@@ -249,7 +249,7 @@ const PrintingCenterViewInner: React.FC<PrintingCenterViewProps> = ({
       id: 'doc_validity',
       title: 'كتاب صحة صدور وثيقة طالب',
       icon: '📜',
-      recipient: `إلى ${(config?.directorateName || 'الإدارة التعليمية')} / قسم الامتحانات`,
+      recipient: `إلى ${(config?.directorateName && config.directorateName !== 'لا يوجد' ? config.directorateName : 'الجهة المعنية')} / قسم الامتحانات`,
       subject: 'صحة صدور وثيقة',
       body: 'تحية طيبة ..<br/>نؤيد لكم صحة صدور الوثيقة المرقمة (..................) وذي العدد (...................) في (    /    / 2026م) العائدة للطالب <b>{اسم_الطالب}</b> في الصف <b>{الصف_والشعبة}</b> والصادرة من مدرستنا وتتحمل إدارة المدرسة صحة المعلومات الواردة فيها.<br/><br/>للعلم مع التقدير.....',
       copiesTo: ['قسم الامتحانات', 'أرشيف صحة الصدور']
@@ -258,7 +258,7 @@ const PrintingCenterViewInner: React.FC<PrintingCenterViewProps> = ({
       id: 'sick_leave',
       title: 'كتاب إجازة مرضية لكادر مدرسة',
       icon: '🩺',
-      recipient: `إلى / ${(config?.directorateName || 'الإدارة التعليمية')} / قسم الموارد البشرية`,
+      recipient: `إلى / ${(config?.directorateName && config.directorateName !== 'لا يوجد' ? config.directorateName : 'الجهة المعنية')} / قسم الموارد البشرية`,
       subject: 'إجازة مرضية لكادر تدريسي',
       body: 'تحية طيبة ...<br/>إشارة إلى كتاب المستشفى العام المرقم (...................) في (    /    / 2026م) منح السيد / السيدة <b>{اسم_المعلم}</b> إجازة مرضية لمدة (...................) اعتباراً من تاريخ (    /    / 2026م).<br/><br/>للتفضل بالعلم واتخاذ اللازم مع التقدير......',
       copiesTo: ['قسم الموارد البشرية', 'سجل الإجازات المرضية']
@@ -903,15 +903,12 @@ const PrintingCenterViewInner: React.FC<PrintingCenterViewProps> = ({
               )}
             </div>
 
-            {/* Top Universal School Header Grid - 3 Equal Columns */}
-            <div className="relative z-10 grid grid-cols-3 items-center border-b-2 border-slate-900 pb-3 font-amiri min-h-[90px]">
+            {/* Top Universal School Header Grid - Crisp Executive Design (ONLY School Name, NEVER "لا يوجد") */}
+            <div className="relative z-10 grid grid-cols-3 items-center border-b-2 border-slate-900 pb-4 mb-2 font-amiri min-h-[84px]">
               
-              {/* Right Side: School Name & Optional Education Directorate */}
-              <div className="text-right font-black text-slate-950 font-amiri leading-relaxed flex flex-col justify-center">
-                {config?.directorateName && (
-                  <p className="text-xs font-bold text-slate-600">{config.directorateName}</p>
-                )}
-                <p className="font-extrabold text-lg md:text-xl text-slate-950">
+              {/* Right Side: ONLY Clean School Name */}
+              <div className="text-right font-black text-slate-950 font-amiri leading-snug flex flex-col justify-center">
+                <p className="font-black text-xl md:text-2xl text-slate-950 tracking-tight">
                   {config?.schoolName || 'إدارة المدرسة'}
                 </p>
               </div>

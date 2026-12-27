@@ -59,10 +59,15 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                 >
                   {/* Top Bar */}
                   <div className="bg-gradient-to-l from-emerald-700 to-emerald-800 text-white px-3.5 py-2.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <span className="w-6 h-6 rounded-lg bg-amber-400 text-slate-950 font-mono font-black text-xs flex items-center justify-center shrink-0">
                         {idx + 1}
                       </span>
+                      {std.studentCode && (
+                        <span className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono text-[10px] font-black text-amber-200 shrink-0">
+                          {std.studentCode}
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => onSelectDetail(std)}
@@ -246,6 +251,11 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                         title={phoneChange?.oldName ? `عُدّل من الهاتف — الاسم السابق: ${phoneChange.oldName}` : 'انقر لعرض ملف ومعلومات الطالب المفصلة'}
                       >
                         <div className="flex items-center gap-1.5 justify-start">
+                          {std.studentCode && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-mono text-[10px] font-black shrink-0">
+                              {std.studentCode}
+                            </span>
+                          )}
                           <span>{[std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName].filter(v => v && !isUnknownFieldValue(v)).join(' ')}</span>
                           {std.disambiguationMark && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 border border-indigo-300 text-[10px] font-black">

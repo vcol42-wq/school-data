@@ -2089,8 +2089,7 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
             {/* Header Universal Letterhead */}
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
               <div className="text-right text-xs font-bold space-y-1">
-                {config.directorateName && <p className="text-slate-700">{config.directorateName}</p>}
-                <p className="text-base font-black text-slate-950">{config.schoolName}</p>
+                <p className="text-lg font-black text-slate-950">{config.schoolName}</p>
                 {config.managerName && <p className="text-slate-600">الإدارة: {config.managerName}</p>}
               </div>
 

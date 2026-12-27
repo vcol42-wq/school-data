@@ -582,7 +582,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 </div>
                 <div className="overflow-hidden">
                   <h3 className="text-sm font-bold text-slate-900 truncate">{config.schoolName}</h3>
-                  <p className="text-xs text-indigo-600 truncate">{config.directorateName}</p>
+                  {config.directorateName && config.directorateName !== 'لا يوجد' && (
+                    <p className="text-xs text-indigo-600 truncate">{config.directorateName}</p>
+                  )}
                 </div>
               </div>
             </div>

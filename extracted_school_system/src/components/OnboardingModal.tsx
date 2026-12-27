@@ -225,9 +225,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     }
 
     const computedVacantClassrooms = Math.max(0, parsedTotalClassrooms - parsedUsedClassrooms);
-    const cleanDirectorate = directorateName.trim() || 'لا يوجد';
-    const cleanSection = sectionName.trim() || 'لا يوجد';
-    const cleanEmail = email.trim().toLowerCase() || 'لا يوجد';
+    const cleanDirectorate = directorateName.trim();
+    const cleanSection = sectionName.trim();
+    const cleanEmail = email.trim().toLowerCase();
     setIsLoading(true);
 
     try {
@@ -300,14 +300,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         }
       }
 
-      // 3. Save to localStorage
+      // 3. Save to localStorage & explicitly clear any leftover stale data so a NEW school starts 100% spotless!
+      const emptySchedule = { 'الأحد': [], 'الإثنين': [], 'الثلاثاء': [], 'الأربعاء': [], 'الخميس': [] };
       localStorage.setItem('diyala_school_id', generatedId);
       localStorage.setItem('diyala_school_pairing_code', generatedTeacherCode);
       localStorage.setItem('diyala_pairing_code', generatedTeacherCode);
       localStorage.setItem('diyala_student_pairing_code', generatedStudentCode);
       localStorage.setItem('diyala_principal_pairing_code', generatedPrincipalCode);
-      localStorage.setItem('diyala_admin_email', email.trim().toLowerCase());
-      localStorage.setItem('diyala_school_name', schoolName.trim());
+      localStorage.setItem('diyala_admin_email', cleanEmail);
+      localStorage.setItem('diyala_school_name', cleanSchoolName);
+      localStorage.setItem('diyala_school_students', JSON.stringify([]));
+      localStorage.setItem('diyala_school_staff', JSON.stringify([]));
+      localStorage.setItem('diyala_school_schedule', JSON.stringify(emptySchedule));
+      localStorage.setItem('diyala_school_documents', JSON.stringify([]));
 
       if (isLicenseValid) {
         refreshSupabaseClient(generatedId);
@@ -331,7 +336,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         studentPairingCode: generatedStudentCode,
         principalPairingCode: generatedPrincipalCode,
         adminEmail: cleanEmail,
-        isOfflineStandalone: offlineModeActive || !isLicenseValid
+        isOfflineStandalone: offlineModeActive || !isLicenseValid,
+        restoredStudents: [],
+        restoredTeachers: [],
+        restoredSchedule: emptySchedule
       });
 
       if (isLicenseValid) {

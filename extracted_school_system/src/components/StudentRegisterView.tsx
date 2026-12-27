@@ -21,6 +21,7 @@ import {
   isUnknownFieldValue,
   cleanLegacySyntheticStudentFields
 } from '../utils/syncEngine';
+import { getNextStudentCode, ensureStudentCodes } from '../utils/studentIdentity';
 import {
   GraduationCap, 
   Search, 
@@ -356,6 +357,7 @@ function normalizeForSearch(str: string): string {
     const studentToAdd: Student = {
       ...newStudent as Student,
       id: generateUniqueStudentId(),
+      studentCode: getNextStudentCode(students),
       sequence: students.length + 1,
       firstName,
       secondName,
@@ -788,8 +790,9 @@ function normalizeForSearch(str: string): string {
       };
     });
 
-    setStudents(updatedList);
-    localStorage.setItem('diyala_school_students', JSON.stringify(updatedList));
+    const { updated: codedUpdatedList } = ensureStudentCodes(updatedList);
+    setStudents(codedUpdatedList);
+    localStorage.setItem('diyala_school_students', JSON.stringify(codedUpdatedList));
     window.dispatchEvent(new Event('school_data_updated'));
 
     // Automatically focus on the imported section in the view!

@@ -223,7 +223,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         directorateName: '',
         sectionName: '',
         passcode: '',
-        developerCode: '9999',
+        developerCode: '',
         lessonDurationMinutes: 45,
         breakDurationMinutes: 10,
         schoolStartHour: '08:00',
@@ -241,11 +241,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Handle Security Login
   const handleAuthSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (enteredPasscode === config.passcode || enteredPasscode === config.developerCode) {
+    if (enteredPasscode === config.passcode || (config.developerCode && enteredPasscode === config.developerCode)) {
       setIsAuthenticated(true);
       setAuthError('');
     } else {
-      setAuthError('رمز الدخول غير صحيح، يرجى كتابة رمز المدير أو المبرمج.');
+      setAuthError('رمز الدخول غير صحيح، يرجى كتابة رمز المدير المعتمد.');
     }
   };
 
@@ -892,33 +892,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Section 3: Passcodes */}
+        {/* Section 3: Passcode */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
           <h3 className="text-base font-black text-slate-900 border-b border-slate-100 pb-2.5 flex items-center gap-2">
             <Key className="w-5 h-5 text-indigo-600" />
-            <span>3. تغيير رموز الحماية للدخول (رمز المدير ورمز المبرمج)</span>
+            <span>3. رمز الحماية للدخول إلى الإعدادات (رمز المدير)</span>
           </h3>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">رمز المدير للدخول للإعدادات:</label>
-              <input
-                type="text"
-                value={formConfig.passcode}
-                onChange={e => setFormConfig(p => ({ ...p, passcode: e.target.value }))}
-                className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-mono font-bold"
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">رمز المبرمج الرئيسي (Developer Code):</label>
-              <input
-                type="text"
-                value={formConfig.developerCode}
-                onChange={e => setFormConfig(p => ({ ...p, developerCode: e.target.value }))}
-                className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-mono font-bold text-indigo-700"
-              />
-            </div>
+          <div className="max-w-md text-xs">
+            <label className="block font-bold text-slate-700 mb-1">رمز المدير للدخول للإعدادات:</label>
+            <input
+              type="password"
+              value={formConfig.passcode}
+              onChange={e => setFormConfig(p => ({ ...p, passcode: e.target.value }))}
+              className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-mono font-bold"
+              placeholder="أدخل رمز الحماية..."
+            />
           </div>
         </div>
 

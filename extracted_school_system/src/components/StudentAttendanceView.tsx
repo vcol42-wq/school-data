@@ -78,7 +78,9 @@ export const StudentAttendanceView: React.FC<StudentAttendanceViewProps> = ({
         const fullName = `${s.firstName} ${s.secondName || ''} ${s.thirdName || ''} ${s.fourthName || ''} ${s.titleName || ''}`.toLowerCase();
         const q = searchQuery.toLowerCase().trim();
         if (q) {
-          return fullName.includes(q) || (s.recordNumber && s.recordNumber.includes(q));
+          return fullName.includes(q) ||
+            (s.recordNumber && s.recordNumber.toLowerCase().includes(q)) ||
+            (s.studentCode && s.studentCode.toLowerCase().includes(q));
         }
         return true;
       })
@@ -281,12 +283,12 @@ export const StudentAttendanceView: React.FC<StudentAttendanceViewProps> = ({
 
           {/* Search */}
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">بحث بالاسم أو القيد</label>
+            <label className="block text-xs font-bold text-slate-600 mb-1">بحث بالاسم أو الرمز (STU-) أو القيد</label>
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
               <input
                 type="text"
-                placeholder="ابحث عن اسم الطالب..."
+                placeholder="ابحث بالاسم أو الرمز STU-001..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl pr-9 pl-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500"
@@ -329,8 +331,22 @@ export const StudentAttendanceView: React.FC<StudentAttendanceViewProps> = ({
                   return (
                     <tr key={std.id} className="hover:bg-slate-50 transition">
                       <td className="py-2 px-1 border-r border-slate-200 font-mono font-bold text-slate-600">{idx + 1}</td>
-                      <td className="py-2 px-1.5 border-r border-slate-200 font-mono text-slate-700">{std.recordNumber || '-'}</td>
-                      <td className="py-2 px-2 border-r border-slate-200 text-right font-bold text-slate-900">{fullName}</td>
+                      <td className="py-2 px-1.5 border-r border-slate-200 font-mono text-slate-700">{std.recordNumber && std.recordNumber !== 'لا يوجد' ? std.recordNumber : '-'}</td>
+                      <td className="py-2 px-2 border-r border-slate-200 text-right font-bold text-slate-900">
+                        <div className="flex items-center gap-1.5">
+                          {std.studentCode && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-mono text-[10px] font-black shrink-0">
+                              {std.studentCode}
+                            </span>
+                          )}
+                          <span>{fullName}</span>
+                          {std.disambiguationMark && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-mono text-[10px] font-black">
+                              ({std.disambiguationMark})
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td className="py-2 px-1.5 border-r border-slate-200 text-slate-700">{std.currentGrade}</td>
                       <td className="py-2 px-1.5 border-r border-slate-200 text-slate-700">{std.section}</td>
                       <td className="py-2 px-2 border-r border-slate-200 font-mono font-black text-xs">
@@ -394,14 +410,13 @@ export const StudentAttendanceView: React.FC<StudentAttendanceViewProps> = ({
               <div className="border-4 border-double border-slate-700 p-6 rounded-xl text-center bg-amber-50/20">
                 <div className="flex justify-between items-center text-xs font-bold text-slate-600 mb-4 border-b border-slate-300 pb-2">
                   <div className="text-right">
-                    {config.directorateName && <p>{config.directorateName}</p>}
-                    <p className="font-black text-slate-900 text-sm">{config.schoolName || 'إدارة المدرسة'}</p>
+                    <p className="font-black text-slate-900 text-base">{config.schoolName || 'إدارة المدرسة'}</p>
                   </div>
                   <div>
                     <h2 className="text-base font-black text-rose-800">
                       {warningModalStudent.absencesCount && warningModalStudent.absencesCount > 6 ? 'إنذار نهائي وتنبيه بالفصل' : 'إنذار غياب رسمي'}
                     </h2>
-                    <p>الرقم: م / غ / {warningModalStudent.recordNumber || '---'}</p>
+                    <p>الرمز: {warningModalStudent.studentCode || warningModalStudent.recordNumber || '---'}</p>
                   </div>
                   <div className="text-left">
                     <p>التاريخ: {new Date().toLocaleDateString('ar')}</p>

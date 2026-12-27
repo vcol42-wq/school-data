@@ -601,8 +601,17 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
     initializeProfiles();
   }, [staffList, scheduleMap, activeSchoolId, saveProfilesState, getOrAssignPin]);
 
-  // Fetch Cloud assignments on mount and reconcile with profiles
+  // Fetch Cloud assignments on mount and reconcile with profiles (strictly skipped in Offline Standalone Mode!)
+  const isOfflineLocalSchool = !isActivated || !activeSchoolId || activeSchoolId === 'school_01' || activeSchoolId.startsWith('SCH-LOCAL-');
+
   const fetchCloudAssignments = useCallback(async () => {
+    if (isOfflineLocalSchool) {
+      setStatusMessage({
+        type: 'info',
+        text: '💻 وضع العمل المحلي (أوفلاين): هذه الأكواد للعرض المحلي فقط ولن تُرسل للسحابة إلا بعد تفعيل ترخيص الربط السحابي.'
+      });
+      return;
+    }
     setIsLoading(true);
     try {
       const client = getSupabase(activeSchoolId);
@@ -709,6 +718,14 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
 
   // SYNC TO SUPABASE CLOUD (1-Click Central Sync)
   const handleSyncToCloud = async () => {
+    if (isOfflineLocalSchool) {
+      setShowLicenseModal(true);
+      setStatusMessage({
+        type: 'info',
+        text: '🔒 يلزم تفعيل الربط السحابي أولاً (كود BOSS-L1) قبل اعتماد ومزامنة أكواد المعلمين والمشرف إلى هواتف الأندرويد.'
+      });
+      return;
+    }
     const flattened = flattenProfilesToAssignments(profiles);
     if (flattened.length === 0) {
       alert('لا توجد مهام تدريسية للكادر الفعلي لحفظها.');

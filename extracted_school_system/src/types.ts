@@ -186,6 +186,7 @@ export interface StudentNote {
 
 export interface Student {
   id: string;
+  studentCode?: string; // الرمز التعريفي الفريد الدائم للطالب (STU-001...) يولّد تلقائياً عند الإدخال ويلتصق باسمه
   sequence?: number;
   recordNumber: string;
   registerPageNumber?: string;

@@ -31,8 +31,7 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
         {/* Header Universal School Letterhead */}
         <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
           <div className="text-right text-xs font-bold space-y-1">
-            {config.directorateName && <p className="font-bold text-slate-700">{config.directorateName}</p>}
-            <p className="font-black text-base text-slate-950">{config.schoolName || 'إدارة المدرسة'}</p>
+            <p className="font-black text-lg text-slate-950">{config.schoolName || 'إدارة المدرسة'}</p>
             {config.managerName && <p className="text-slate-600">الإدارة: {config.managerName}</p>}
           </div>
 
