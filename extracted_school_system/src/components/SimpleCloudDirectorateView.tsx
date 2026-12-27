@@ -172,6 +172,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     const rows: {
       schoolId: string;
       schoolName: string;
+      staffCode: string;
       name: string;
       jobTitle: string;
       subject: string;
@@ -190,6 +191,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
         rows.push({
           schoolId: s.school_id,
           schoolName: s.school_name,
+          staffCode: st.staff_code || '',
           name: st.name,
           jobTitle: st.job_title,
           subject: st.actual_subject || st.specialization || 'عام',
@@ -1339,7 +1341,14 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                       <td className="p-3.5 text-slate-400 font-mono">{idx + 1}</td>
                       <td className="p-3.5 text-slate-600 text-xs font-black">{t.schoolName}</td>
                       <td className="p-3.5">
-                        <p className="font-black text-slate-900">{t.name}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {t.staffCode && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800 font-mono text-[10px] font-black">
+                              {t.staffCode}
+                            </span>
+                          )}
+                          <p className="font-black text-slate-900">{t.name}</p>
+                        </div>
                         <p className="text-[11px] text-slate-400">{t.jobTitle}</p>
                       </td>
                       <td className="p-3.5">

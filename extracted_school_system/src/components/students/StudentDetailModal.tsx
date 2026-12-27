@@ -62,9 +62,10 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
       registerPageNumber: String(draft.registerPageNumber || '').trim() || UNKNOWN_FIELD_LABEL,
       motherName: draft.motherName.trim(),
       birthDate: String(draft.birthDate || '').trim() || UNKNOWN_FIELD_LABEL,
-      nationalCardNumber: String(draft.nationalCardNumber || '').trim() || UNKNOWN_FIELD_LABEL,
-      guardianPhone: String(draft.guardianPhone || '').trim() || UNKNOWN_FIELD_LABEL,
-      address: String(draft.address || '').trim() || UNKNOWN_FIELD_LABEL,
+      // Strict Zero-Sensitive-PII Policy: never store national IDs, phone numbers, or home addresses
+      nationalCardNumber: UNKNOWN_FIELD_LABEL,
+      guardianPhone: UNKNOWN_FIELD_LABEL,
+      address: UNKNOWN_FIELD_LABEL,
       conductScore: String(draft.conductScore || '').trim() || UNKNOWN_FIELD_LABEL
     };
     onUpdate(normalizedDraft);
@@ -167,13 +168,12 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 />
               </div>
               <div>
-                <label className="text-slate-800 font-bold block mb-1">رقم البطاقة الموحدة:</label>
+                <label className="text-slate-800 font-bold block mb-1">المواليد (اختياري):</label>
                 <input
-                  type="text"
-                  value={editableValue(draft.nationalCardNumber)}
-                  onChange={e => setDraft({ ...draft, nationalCardNumber: e.target.value })}
-                  placeholder="لا يوجد"
-                  className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-blue-900 font-mono font-black focus:border-emerald-600 outline-none"
+                  type="date"
+                  value={editableValue(draft.birthDate)}
+                  onChange={e => setDraft({ ...draft, birthDate: e.target.value })}
+                  className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-mono font-black focus:border-emerald-600 outline-none"
                 />
               </div>
               <div>
@@ -199,38 +199,30 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Section 2: Academic Grade, Section, and Contacts */}
+          {/* Section 2: Academic Grade & Section (Zero Sensitive PII) */}
           <div className="p-4 rounded-2xl bg-blue-50/50 border-2 border-blue-200 space-y-3">
             <h4 className="font-black text-sm text-blue-950 border-b border-blue-200 pb-1">
-              2. الصف، الشعبة، وبيانات التواصل والسكن
+              2. الصف، الشعبة، وتقييم السلوك (بدون أرقام هواتف أو عناوين سكن حمايةً للخصوصية)
             </h4>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
-                <label className="text-slate-800 font-bold block mb-1">الصف الدراسي:</label>
+                <label className="text-slate-800 font-bold block mb-1">الصف الدراسي <span className="text-rose-600">*</span>:</label>
                 <input
                   type="text"
+                  required
                   value={draft.currentGrade || ''}
                   onChange={e => setDraft({ ...draft, currentGrade: e.target.value })}
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black focus:border-blue-600 outline-none"
                 />
               </div>
               <div>
-                <label className="text-slate-800 font-bold block mb-1">الشعبة:</label>
+                <label className="text-slate-800 font-bold block mb-1">الشعبة <span className="text-rose-600">*</span>:</label>
                 <input
                   type="text"
+                  required
                   value={draft.section || ''}
                   onChange={e => setDraft({ ...draft, section: e.target.value })}
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black focus:border-blue-600 outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-slate-800 font-bold block mb-1">هاتف ولي الأمر:</label>
-                <input
-                  type="text"
-                  value={editableValue(draft.guardianPhone)}
-                  onChange={e => setDraft({ ...draft, guardianPhone: e.target.value })}
-                  placeholder="لا يوجد"
-                  className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-mono font-black focus:border-blue-600 outline-none dir-ltr"
                 />
               </div>
               <div>
@@ -241,16 +233,6 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   onChange={e => setDraft({ ...draft, conductScore: e.target.value })}
                   placeholder="لا يوجد"
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-emerald-800 font-black focus:border-blue-600 outline-none"
-                />
-              </div>
-              <div className="col-span-2 md:col-span-4">
-                <label className="text-slate-800 font-bold block mb-1">محل السكن والعنوان التفصيلي:</label>
-                <input
-                  type="text"
-                  value={editableValue(draft.address)}
-                  onChange={e => setDraft({ ...draft, address: e.target.value })}
-                  placeholder="لا يوجد"
-                  className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black focus:border-blue-600 outline-none"
                 />
               </div>
             </div>

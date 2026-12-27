@@ -88,7 +88,7 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                     </div>
                   </div>
 
-                  {/* Real Fields Grid */}
+                  {/* Privacy-Safe Educational Fields Grid (No visible mother name, national ID, or phone!) */}
                   <div className="p-3.5 grid grid-cols-2 gap-2 text-[11px] bg-amber-50/30">
                     <div className="bg-white rounded-xl p-2 border border-slate-200">
                       <div className="text-[10px] text-slate-500 font-bold">رقم القيد</div>
@@ -97,21 +97,21 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                       </div>
                     </div>
                     <div className="bg-white rounded-xl p-2 border border-slate-200">
-                      <div className="text-[10px] text-slate-500 font-bold">اسم الأم</div>
-                      <div className={`font-black mt-0.5 truncate ${isUnknownFieldValue(std.motherName) ? 'text-amber-700' : 'text-purple-900'}`}>
-                        {motherDisplay}
+                      <div className="text-[10px] text-slate-500 font-bold">الصف / الشعبة</div>
+                      <div className="font-black mt-0.5 truncate text-slate-900">
+                        {std.currentGrade} ({std.section})
                       </div>
                     </div>
                     <div className="bg-white rounded-xl p-2 border border-slate-200">
-                      <div className="text-[10px] text-slate-500 font-bold">البطاقة الموحدة</div>
-                      <div className={`font-mono font-black mt-0.5 truncate ${isUnknownFieldValue(std.nationalCardNumber) ? 'text-amber-700' : 'text-slate-900'}`}>
-                        {natDisplay}
+                      <div className="text-[10px] text-slate-500 font-bold">التمييز والملف</div>
+                      <div className="font-black mt-0.5 truncate text-indigo-800">
+                        {std.disambiguationMark ? `علامة تمييز (${std.disambiguationMark})` : 'محفوظ بالملف 🔒'}
                       </div>
                     </div>
                     <div className="bg-white rounded-xl p-2 border border-slate-200">
-                      <div className="text-[10px] text-slate-500 font-bold">هاتف ولي الأمر</div>
-                      <div className={`font-mono font-black mt-0.5 truncate ${isUnknownFieldValue(std.guardianPhone) ? 'text-amber-700' : 'text-emerald-900'}`}>
-                        {phoneDisplay}
+                      <div className="text-[10px] text-slate-500 font-bold">المواد المسجّلة</div>
+                      <div className="font-mono font-black mt-0.5 truncate text-emerald-900">
+                        {marksCount} مادة
                       </div>
                     </div>
                   </div>
@@ -185,7 +185,7 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                 <th className="py-2.5 px-1.5 border-r border-slate-700 w-20 text-center whitespace-nowrap">الصف</th>
                 <th className="py-2.5 px-1 border-r border-slate-700 w-12 text-center whitespace-nowrap">الشعبة</th>
                 <th className="py-2.5 px-2 border-r border-slate-700 text-right whitespace-nowrap text-white">اسم الطالب الرباعي</th>
-                <th className="py-2.5 px-1.5 border-r border-slate-700 text-right whitespace-nowrap text-emerald-200">اسم الأم</th>
+                <th className="py-2.5 px-1.5 border-r border-slate-700 text-center whitespace-nowrap text-emerald-200">الخصوصية / التمييز</th>
                 <th className="py-2.5 px-1 border-r border-slate-700 text-center whitespace-nowrap w-20 bg-slate-800 text-amber-200">النتيجة</th>
                 <th className="py-2.5 px-1.5 border-r border-slate-700 text-center whitespace-nowrap w-20">الدرجات</th>
                 <th className="py-2.5 px-1 border-r border-slate-700 text-center whitespace-nowrap w-16 text-rose-300">الغيابات</th>
@@ -246,7 +246,12 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                         title={phoneChange?.oldName ? `عُدّل من الهاتف — الاسم السابق: ${phoneChange.oldName}` : 'انقر لعرض ملف ومعلومات الطالب المفصلة'}
                       >
                         <div className="flex items-center gap-1.5 justify-start">
-                          <span>{[std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName].filter(Boolean).join(' ')}</span>
+                          <span>{[std.firstName, std.secondName, std.thirdName, std.fourthName, std.titleName].filter(v => v && !isUnknownFieldValue(v)).join(' ')}</span>
+                          {std.disambiguationMark && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 border border-indigo-300 text-[10px] font-black">
+                              ({std.disambiguationMark})
+                            </span>
+                          )}
                           {phoneChange && (
                             <span
                               className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9.5px] font-black shadow-2xs"
@@ -260,12 +265,20 @@ export const StudentRosterTable: React.FC<StudentRosterTableProps> = ({
                       </td>
                       <td
                         onClick={() => onSelectDetail(std)}
-                        className={`py-2 px-2 border-r-2 border-slate-300 text-right whitespace-nowrap text-xs cursor-pointer hover:bg-purple-50 transition-all ${
-                          isUnknownFieldValue(std.motherName) ? 'text-amber-700 font-bold' : 'text-purple-950 font-black'
-                        }`}
-                        title="انقر لتعديل اسم الأم وبيانات الطالب"
+                        className="py-2 px-2 border-r-2 border-slate-300 text-center whitespace-nowrap text-xs cursor-pointer hover:bg-purple-50 transition-all"
+                        title="اسم الأم محفوظ بخصوصية داخل ملف الطالب (انقر لفتح الملف)"
                       >
-                        {displayOrUnknown(std.motherName)}
+                        {std.disambiguationMark ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10.5px] font-black">
+                            علامة تمييز ({std.disambiguationMark})
+                          </span>
+                        ) : isUnknownFieldValue(std.motherName) ? (
+                          <span className="text-amber-700 font-bold text-[10.5px]">ناقص بالملف</span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] font-bold">
+                            محفوظ بالملف 🔒
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 px-1 border-r-2 border-slate-300 text-center whitespace-nowrap">
                         <span className={`px-2 py-0.5 rounded-full font-black text-[11px] shadow-xs ${

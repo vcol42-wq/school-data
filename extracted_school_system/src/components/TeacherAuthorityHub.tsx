@@ -59,6 +59,7 @@ export interface SubjectAssignmentRecord {
 // Teacher Profile (Teacher-Centric PIN Architecture)
 export interface TeacherAuthorityProfile {
   teacherId: string;
+  staffCode?: string; // الرمز التعريفي الفريد للأستاذ في سجل الملاك والجدول (STF-001...)
   teacherName: string;
   jobTitle: string;
   specialization: string;
@@ -572,6 +573,7 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
 
           return {
             teacherId: tId,
+            staffCode: stf.staffCode || '',
             teacherName: tName,
             jobTitle: stf.jobTitle || (isExempt ? 'إداري / متفرغ' : 'مدرس'),
             specialization: stf.specialization || 'عام',
@@ -816,6 +818,7 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
         if (isExempt) {
           return {
             teacherId: tId,
+            staffCode: stf.staffCode || '',
             teacherName: tName,
             jobTitle: stf.jobTitle || 'إداري / متفرغ',
             specialization: stf.specialization || 'إدارة',
@@ -1625,8 +1628,13 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
                               {(prof.teacherName || '؟').charAt(0)}
                             </div>
                             <div>
-                              <div className="font-black text-slate-900 text-sm">
-                                {prof.teacherName}
+                              <div className="font-black text-slate-900 text-sm flex items-center gap-1.5 flex-wrap">
+                                {prof.staffCode && (
+                                  <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800 font-mono text-[10px] font-black">
+                                    {prof.staffCode}
+                                  </span>
+                                )}
+                                <span>{prof.teacherName}</span>
                               </div>
                               <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-bold mt-0.5">
                                 <span className="text-indigo-700">{prof.jobTitle}</span>
@@ -2184,9 +2192,16 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
                   >
                     <div className="flex items-start justify-between border-b border-slate-200 pb-2">
                       <div>
-                        <div className="text-[10px] font-black text-indigo-700">جمهورية العراق - وزارة التربية</div>
-                        <div className="text-xs font-black text-slate-800">{config.schoolName || 'المدرسة النموذجية'}</div>
-                        <div className="text-sm font-black text-slate-900 mt-0.5">الأستاذ: {prof.teacherName}</div>
+                        <div className="text-[10px] font-black text-indigo-700">إدارة المدرسة • بطاقة تفويض الأستاذ</div>
+                        <div className="text-xs font-black text-slate-800">{config.schoolName || 'إدارة المدرسة'}</div>
+                        <div className="text-sm font-black text-slate-900 mt-0.5 flex items-center gap-1.5">
+                          <span>الأستاذ: {prof.teacherName}</span>
+                          {prof.staffCode && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800 font-mono text-[10px] font-black">
+                              {prof.staffCode}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="text-left shrink-0">
                         <div className="text-[9px] font-bold text-slate-400">معرف المدرسة:</div>

@@ -1,4 +1,5 @@
 import { getSupabase } from './supabaseClient';
+import { ensureStaffIdentityCodes, getStaffTripletName } from './staffIdentity';
 import { Student, StaffMember, StudentMark, DayScheduleMap, AppConfig } from '../types';
 import { buildCloudStaffingSnapshot } from './directorateCloudSync';
 import { isDesktopActivated } from './licenseService';
@@ -399,19 +400,17 @@ export async function exportSchoolData(
       }
     }
 
-    // 2. Export Teachers (Clean old duplicates and use stable IDs)
-    const teachersPayload = staff.map((member, idx) => {
-      const cleanPhone = (member.phoneNumber || '').replace(/\D/g, '');
-      const cleanNat = (member.nationalCardNumber || '').replace(/\D/g, '');
-      const stableId = member.id && !member.id.startsWith('stf-xls-')
-        ? member.id
-        : (cleanPhone.length >= 8 ? `stf-${cleanPhone}` : (cleanNat.length >= 8 ? `stf-${cleanNat}` : `stf-idx-${idx + 1}`));
+    // 2. Export Teachers (Strict Non-PII Unique Identity: `${schoolId}_${staffCode}` — ZERO duplicates, ZERO phones/national IDs!)
+    const { normalized: dedupedStaff } = ensureStaffIdentityCodes(staff);
+    const teachersPayload = dedupedStaff.map((member, idx) => {
+      const staffCode = member.staffCode || `STF-${String(idx + 1).padStart(3, '0')}`;
+      const stableId = `${schoolId}_${staffCode}`;
 
       return {
         id: stableId,
         school_id: schoolId,
-        name: `${member.firstName} ${member.secondName || ''} ${member.thirdName || ''}`.trim() || 'معلم',
-        email: member.phoneNumber || '',
+        name: getStaffTripletName(member) || 'معلم',
+        email: '',
         specialization: member.specialization || 'عام'
       };
     });
@@ -487,11 +486,9 @@ export async function exportSchoolData(
     const assignmentMap = new Map<string, any>();
 
     const getStaffStableId = (member: StaffMember, idx: number) => {
-      const cleanPhone = (member.phoneNumber || '').replace(/\D/g, '');
-      const cleanNat = (member.nationalCardNumber || '').replace(/\D/g, '');
-      return member.id && !member.id.startsWith('stf-xls-')
+      return member.id && !member.id.startsWith('stf-xls-') && !/^stf-\d{8,}$/.test(member.id)
         ? member.id
-        : (cleanPhone.length >= 8 ? `stf-${cleanPhone}` : (cleanNat.length >= 8 ? `stf-${cleanNat}` : `stf-idx-${idx + 1}`));
+        : `stf-idx-${idx + 1}`;
     };
 
     const findStaff = (teacherNameOrId: string) => {

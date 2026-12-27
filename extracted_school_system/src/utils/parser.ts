@@ -635,9 +635,8 @@ export function parseSingleSheetRows(sheetName: string, rawRows: any[][], starti
       ? String(row[motherColIndex]).trim()
       : 'لا يوجد';
 
-    const nationalCardNumber = nationalIdColIndex >= 0 && row[nationalIdColIndex] && String(row[nationalIdColIndex]).trim()
-      ? String(row[nationalIdColIndex]).trim()
-      : 'لا يوجد';
+    // Strict Zero-Sensitive-PII Policy: never import or retain national IDs, phones, or home addresses
+    const nationalCardNumber = 'لا يوجد';
 
     const absences = absencesColIndex >= 0 && row[absencesColIndex] 
       ? parseInt(String(row[absencesColIndex]), 10) || 0 
@@ -852,13 +851,8 @@ export async function parseExcelFileForStaff(file: File): Promise<StaffMember[]>
               mappedStatus = 'منسب إلى المدرسة';
             }
 
-            const cleanPhone = getRowValue(row, ['رقم هاتف المنتسب', 'الهاتف', 'الموبايل', 'رقم الهاتف']).replace(/\D/g, '');
-            const cleanNatId = getRowValue(row, ['رقم البطاقة الوطنية', 'الموحدة', 'الرقم الوطني', 'البطاقة الوطنية']).replace(/\D/g, '');
-            const deterministicStaffId = cleanPhone && cleanPhone.length >= 8 
-              ? `stf-${cleanPhone}` 
-              : (cleanNatId && cleanNatId.length >= 8 
-                ? `stf-${cleanNatId}` 
-                : `stf-idx-${globalIndex + 1}`);
+            // Strict Zero-Sensitive-PII Policy: NEVER import phone numbers, national IDs, ration cards, home addresses, or bank IBANs
+            const deterministicStaffId = `stf-idx-${globalIndex + 1}`;
 
             const cleanFirstDirectYear = getRowValue(row, ['سنة المباشرة الاولى', 'سنة2']);
             const parsedServiceYears = Number(getRowValue(row, ['الخدمة', 'سنوات الخدمة']));
@@ -890,11 +884,11 @@ export async function parseExcelFileForStaff(file: File): Promise<StaffMember[]>
               birthDay: getRowValue(row, ['يوم الميلاد', 'يوم1', 'يوم']) || 'لا يوجد',
               birthMonth: getRowValue(row, ['شهر الميلاد', ' شهر', 'شهر']) || 'لا يوجد',
               birthYear: getRowValue(row, ['سنة الميلاد', 'سنة1', 'سنة']) || 'لا يوجد',
-              nationalCardNumber: cleanNatId || 'لا يوجد',
-              rationCardNumber: getRowValue(row, ['رقم البطاقة التموينية', 'التموينية']) || 'لا يوجد',
-              rationCenterNumber: getRowValue(row, ['رقم مركز التموين', 'مركز التموين']) || 'لا يوجد',
-              spouseOccupation: getRowValue(row, ['مهنة الزوج /الزوجة', 'مهنة الزوج', 'مهنة الزوجة']) || 'لا يوجد',
-              phoneNumber: cleanPhone || 'لا يوجد',
+              nationalCardNumber: 'لا يوجد',
+              rationCardNumber: 'لا يوجد',
+              rationCenterNumber: 'لا يوجد',
+              spouseOccupation: 'لا يوجد',
+              phoneNumber: 'لا يوجد',
               specialization: spec || 'لا يوجد',
               actualSubjectTaught: actualSubject || 'لا يوجد',
               firstDirectDay: getRowValue(row, ['يوم المباشرة الاولى', 'يوم2']) || 'لا يوجد',
@@ -910,10 +904,10 @@ export async function parseExcelFileForStaff(file: File): Promise<StaffMember[]>
               appointmentOrderNo: getRowValue(row, ['الماستر', 'رقم الامر الاداري بالتعيين', 'أمر التعيين']) || 'لا يوجد',
               firstDirectOrderNo: getRowValue(row, ['رقم الامر الاداري بالمباشرة الاولى', 'أمر المباشرة الأولى']) || 'لا يوجد',
               functionalTitle: getRowValue(row, ['العنوان الوظيفي', 'العنوان']) || rawJobTitle,
-              residenceDistrict: getRowValue(row, ['محل السكن (قضاء - ناحية', 'محل السكن', 'السكن', 'العنوان']) || 'لا يوجد',
-              nearestLandmark: getRowValue(row, ['اقرب نقطة دالة', 'نقطة دالة']) || 'لا يوجد',
-              residenceCardNumber: getRowValue(row, ['رقم بطاقة السكن', 'بطاقة السكن']) || 'لا يوجد',
-              salaryAccountNumber: getRowValue(row, ['الرقم الحسابي من قائمة الراتب', 'الحساب المالي', 'الراتب']) || 'لا يوجد',
+              residenceDistrict: 'لا يوجد',
+              nearestLandmark: 'لا يوجد',
+              residenceCardNumber: 'لا يوجد',
+              salaryAccountNumber: 'لا يوجد',
               classesTaught: isZeroRole ? [] : parsedClasses,
               sectionsTaughtCount: isZeroRole ? 0 : (Number(getRowValue(row, ['عدد الشعب', 'الشعب'])) || parsedClasses.length),
               teachingQuota: quota

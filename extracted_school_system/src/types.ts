@@ -73,6 +73,7 @@ export interface AppConfig {
 export interface ScheduleCell {
   subject: string;
   teacherName: string;
+  teacherCode?: string; // الرمز التعريفي الفريد للأستاذ (STF-001...) لربط الجدول بالسجل والملاك بلا تكرار
   isOff: boolean;
 }
 
@@ -208,6 +209,7 @@ export interface Student {
   fourthName?: string;
   titleName?: string;
   motherName?: string;
+  disambiguationMark?: string; // علامة تمييز محايدة عند تشابه الأسماء (مثل 1 أو 2) بدون إظهار اسم الأم
   birthDate?: string;
   gender?: 'male' | 'female' | 'لا يوجد';
   nationalCardNumber?: string;
@@ -228,12 +230,14 @@ export interface Student {
 // 3. Staff Member Types
 export interface StaffMember {
   id: string;
+  staffCode?: string; // الرمز التعريفي الفريد الثابت في سجل الملاك والجدول والأكواد (STF-001, STF-002...)
   jobTitle: string;
   firstName: string;
   secondName: string;
   thirdName: string;
   fourthName: string;
   titleName: string;
+  disambiguationMark?: string; // علامة تمييز محايدة عند تشابه الأسماء في الملاك (مثل 1 أو 2) بدون إظهار اسم الأم
   motherName: string;
   gender?: 'male' | 'female';
   birthDay: string;

@@ -511,6 +511,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         const isFullVacantOff = Boolean(cellForm.isOff || !cleanSubject || cleanSubject.includes('شاغر'));
         // Type 2 Vacancy (Subject exists in schedule, but NO teacher assigned -> Urgent Need!)
         const isTeacherOnlyVacant = !isFullVacantOff && (!cleanTeacher || cleanTeacher === 'شاغر' || cleanTeacher === 'شاغر (بلا أستاذ)');
+        const matchedStaffObj = !isFullVacantOff && !isTeacherOnlyVacant
+          ? staffList.find(s => (s.fullName || `${s.firstName} ${s.secondName} ${s.thirdName || ''}`).trim() === cleanTeacher)
+          : undefined;
         return {
           ...row,
           lessons: {
@@ -518,6 +521,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             [editingCell.lessonKey]: {
               subject: isFullVacantOff ? 'شاغر / نشاط حر' : cleanSubject,
               teacherName: isFullVacantOff ? 'شاغر' : (isTeacherOnlyVacant ? 'شاغر (بلا أستاذ)' : cleanTeacher),
+              teacherCode: isFullVacantOff || isTeacherOnlyVacant ? undefined : (cellForm.teacherCode || matchedStaffObj?.staffCode),
               isOff: isFullVacantOff
             }
           }
@@ -1251,10 +1255,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     value={cellForm.teacherName}
                     onChange={e => {
                       const val = e.target.value;
-                      const selectedStaff = staffList.find(s => (s.fullName || `${s.firstName} ${s.secondName}`).trim() === val);
+                      const selectedStaff = staffList.find(s => (s.fullName || `${s.firstName} ${s.secondName} ${s.thirdName || ''}`).trim() === val);
                       setCellForm(prev => ({
                         ...prev,
                         teacherName: val,
+                        teacherCode: selectedStaff?.staffCode,
                         isOff: val === 'شاغر',
                         subject: selectedStaff?.actualSubjectTaught || selectedStaff?.specialization || prev.subject
                       }));
@@ -1263,9 +1268,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   >
                     <option value="">-- اضغط لاختيار أستاذ من كادر المدرسة --</option>
                     {staffList.map(stf => {
-                      const name = (stf.fullName || `${stf.firstName} ${stf.secondName}`).trim();
+                      const name = (stf.fullName || `${stf.firstName} ${stf.secondName} ${stf.thirdName || ''}`).trim();
+                      const codeTag = stf.staffCode ? `[${stf.staffCode}] ` : '';
                       const spec = stf.specialization ? ` (${stf.specialization})` : '';
-                      return <option key={stf.id} value={name}>{name}{spec}</option>;
+                      return <option key={stf.id} value={name}>{codeTag}{name}{spec}</option>;
                     })}
                     <option value="شاغر">شاغر (بدون أستاذ)</option>
                   </select>
@@ -1424,9 +1430,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                             onChange={e => {
                               const chosen = e.target.value;
                               if (!chosen) return;
+                              const chosenStaff = staffList.find(s => (s.fullName || `${s.firstName} ${s.secondName} ${s.thirdName || ''}`).trim() === chosen);
                               setCellForm(prev => ({
                                 ...prev,
                                 teacherName: chosen,
+                                teacherCode: chosenStaff?.staffCode,
                                 isOff: false
                               }));
                               setShowCoverTeacherBox(false);
@@ -1435,9 +1443,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           >
                             <option value="">-- اختر أي أستاذ من جميع الاختصاصات لسد الشاغر --</option>
                             {staffList.map(stf => {
-                              const name = (stf.fullName || `${stf.firstName} ${stf.secondName}`).trim();
+                              const name = (stf.fullName || `${stf.firstName} ${stf.secondName} ${stf.thirdName || ''}`).trim();
+                              const codeTag = stf.staffCode ? `[${stf.staffCode}] ` : '';
                               const spec = stf.specialization ? ` — اختصاص: ${stf.specialization}` : '';
-                              return <option key={stf.id} value={name}>{name}{spec}</option>;
+                              return <option key={stf.id} value={name}>{codeTag}{name}{spec}</option>;
                             })}
                           </select>
 

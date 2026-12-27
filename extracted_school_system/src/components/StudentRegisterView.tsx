@@ -315,23 +315,43 @@ function normalizeForSearch(str: string): string {
       return existingName === normalizedNewName;
     });
 
+    let disambiguationMark = (newStudent.disambiguationMark || '').trim();
     if (isDuplicate) {
-      setAddStudentFeedback({
-        type: 'error',
-        text: '⚠️ هذا الطالب موجود بالفعل في السجل! تم منع الإضافة المكررة.'
-      });
-      return;
+      const sameNameCount = students.filter(s => {
+        const existingName = normalizeForSearch(
+          [s.firstName, s.secondName, s.thirdName, s.fourthName, s.titleName]
+            .filter(v => v && !isUnknownFieldValue(v))
+            .join(' ')
+            .trim()
+        );
+        return existingName === normalizedNewName;
+      }).length;
+      const nextMark = String(sameNameCount + 1);
+      const allowWithMark = window.confirm(
+        `⚠️ تنبيه تشابه أسماء في سجل الطلبة:\nالاسم (${cleanFullName}) موجود مسبقاً.\n\n` +
+        `• إذا كان نفس الطالب: اضغط «إلغاء» لمنع التكرار.\n` +
+        `• إذا كان طالباً آخر بتشابه أسماء: اضغط «موافق» لإضافته بعلامة تمييز محايدة (${nextMark}) بدون إظهار اسم الأم.`
+      );
+      if (!allowWithMark) {
+        setAddStudentFeedback({
+          type: 'error',
+          text: '⚠️ تم منع الإضافة المكررة. لإضافة طالب آخر بتشابه أسماء أضفه بعلامة التمييز.'
+        });
+        return;
+      }
+      disambiguationMark = nextMark;
     }
 
-    // Real Data Integrity: NEVER fabricate fake record numbers, mother names, or addresses.
-    // Any optional field left empty by the admin is cleanly stored as 'لا يوجد'.
+    const finalDisplayFullName = disambiguationMark ? `${cleanFullName} (${disambiguationMark})` : cleanFullName;
+
+    // Strict Zero-Sensitive-PII Policy: never store national IDs, phones, or home addresses
     const cleanRecordNumber = (newStudent.recordNumber || '').trim() || UNKNOWN_FIELD_LABEL;
     const cleanMotherName = motherNameVal;
     const cleanBirthDate = (newStudent.birthDate || '').trim() || UNKNOWN_FIELD_LABEL;
-    const cleanNationalCard = (newStudent.nationalCardNumber || '').trim() || UNKNOWN_FIELD_LABEL;
+    const cleanNationalCard = UNKNOWN_FIELD_LABEL;
     const cleanRegisterPage = (newStudent.registerPageNumber || '').trim() || UNKNOWN_FIELD_LABEL;
-    const cleanGuardianPhone = (newStudent.guardianPhone || '').trim() || UNKNOWN_FIELD_LABEL;
-    const cleanAddress = (newStudent.address || '').trim() || UNKNOWN_FIELD_LABEL;
+    const cleanGuardianPhone = UNKNOWN_FIELD_LABEL;
+    const cleanAddress = UNKNOWN_FIELD_LABEL;
 
     const studentToAdd: Student = {
       ...newStudent as Student,
@@ -342,6 +362,7 @@ function normalizeForSearch(str: string): string {
       thirdName,
       fourthName: fourthName || UNKNOWN_FIELD_LABEL,
       titleName: titleName || UNKNOWN_FIELD_LABEL,
+      disambiguationMark: disambiguationMark || undefined,
       motherName: cleanMotherName,
       birthDate: cleanBirthDate,
       nationalCardNumber: cleanNationalCard,
@@ -352,7 +373,7 @@ function normalizeForSearch(str: string): string {
       guardianPhone: cleanGuardianPhone,
       address: cleanAddress,
       conductScore: (newStudent.conductScore || '').trim() || UNKNOWN_FIELD_LABEL,
-      fullName: cleanFullName,
+      fullName: finalDisplayFullName,
       status: 'مستمر',
       healthStatus: newStudent.healthStatus || 'سليم',
       absencesCount: 0,
@@ -586,7 +607,7 @@ function normalizeForSearch(str: string): string {
     return students.filter(s => {
       const isContinuing = !s.status || ['active', 'مستمر', 'muted', 'نشط'].includes(String(s.status).trim());
       if (!isContinuing) return false;
-      return isUnknownFieldValue(s.recordNumber) || isUnknownFieldValue(s.motherName) || isUnknownFieldValue(s.nationalCardNumber);
+      return isUnknownFieldValue(s.recordNumber) || isUnknownFieldValue(s.motherName);
     }).length;
   }, [students]);
 
@@ -616,7 +637,7 @@ function normalizeForSearch(str: string): string {
       if (activeTab === 'archive' && isContinuing) return false;
 
       if (onlyIncompleteFilter) {
-        const hasMissing = isUnknownFieldValue(s.recordNumber) || isUnknownFieldValue(s.motherName) || isUnknownFieldValue(s.nationalCardNumber);
+        const hasMissing = isUnknownFieldValue(s.recordNumber) || isUnknownFieldValue(s.motherName);
         if (!hasMissing) return false;
       }
 

@@ -56,6 +56,14 @@ export const JOB_TITLE_OPTIONS = [
 import { canonicalSubject, matchStaffWithScheduleCell, MASTER_SUBJECTS_LIST } from '../utils/subjectHelper';
 import { getSupabase } from '../utils/supabaseClient';
 import { isExemptStaff, parseClassTaught, standardizeGradeName, standardizeSectionName, UNKNOWN_FIELD_LABEL, isUnknownFieldValue } from '../utils/syncEngine';
+import {
+  allocateNextDisambiguationMark,
+  allocateNextStaffCode,
+  ensureStaffIdentityCodes,
+  findDuplicateStaffMember,
+  getStaffTripletName,
+  matchCellToStaffByIdentity
+} from '../utils/staffIdentity';
 
 export const GRADE_OPTIONS = [
   'الأول',
@@ -259,11 +267,12 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
       birthDay: birth.day,
       birthMonth: birth.month,
       birthYear: birth.year,
-      nationalCardNumber: normalizeOptionalField(formData.nationalCardNumber),
+      // Strict Zero-Sensitive-PII Policy: never store national IDs, phones, ration/residence cards, addresses, or bank IBANs
+      nationalCardNumber: UNKNOWN_FIELD_LABEL,
       rationCardNumber: UNKNOWN_FIELD_LABEL,
       rationCenterNumber: UNKNOWN_FIELD_LABEL,
       spouseOccupation: UNKNOWN_FIELD_LABEL,
-      phoneNumber: normalizeOptionalField(formData.phoneNumber),
+      phoneNumber: UNKNOWN_FIELD_LABEL,
       specialization: spec,
       actualSubjectTaught: actualSub,
       firstDirectDay: firstDir.day,
@@ -618,36 +627,18 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
           </div>
 
           <div>
-            <label className="block font-black text-slate-800 mb-1">رقم الهاتف:</label>
+            <label className="block font-black text-slate-800 mb-1">الشهادة والتحصيل الدراسي (اختياري):</label>
             <input 
               type="text" 
-              placeholder="0770xxxxxxx"
-              value={formData.phoneNumber} 
-              onChange={e => setFormData(p => ({ ...p, phoneNumber: e.target.value }))} 
-              className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold font-mono focus:border-purple-600 focus:outline-none" 
-            />
-          </div>
-
-          <div>
-            <label className="block font-black text-slate-800 mb-1">رقم البطاقة الوطنية:</label>
-            <input 
-              type="text" 
-              placeholder="19xxxxxxxxxx"
-              value={formData.nationalCardNumber} 
-              onChange={e => setFormData(p => ({ ...p, nationalCardNumber: e.target.value }))} 
-              className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold font-mono focus:border-purple-600 focus:outline-none" 
-            />
-          </div>
-
-          <div>
-            <label className="block font-black text-slate-800 mb-1">الشهادة والتحصيل الدراسي:</label>
-            <input 
-              type="text" 
-              placeholder="بكالوريوس / ماجستير"
+              placeholder="لا يوجد (مثال: بكالوريوس / ماجستير)"
               value={formData.academicDegree} 
               onChange={e => setFormData(p => ({ ...p, academicDegree: e.target.value }))} 
               className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold focus:border-purple-600 focus:outline-none" 
             />
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 font-bold flex items-center">
+            🛡️ حماية الخصوصية: لا يُطلب رقم هاتف أو هوية وطنية أو عنوان سكن أو حساب مصرفي.
           </div>
 
           <div className="sm:col-span-2 p-3 rounded-2xl bg-blue-50/80 border-2 border-blue-200 space-y-2">
@@ -760,15 +751,16 @@ const EditStaffModal: React.FC<EditStaffModalProps> = ({ staff, onClose, onSave 
       leaveType: formData.status === 'مجاز إجازة طويلة' ? cleanExcuse : UNKNOWN_FIELD_LABEL,
       excuseReason: cleanExcuse,
       legalQuota: formData.legalQuota !== undefined ? Math.max(0, Number(formData.legalQuota) || 0) : calcSuggestedLegalQuota(toIsoDateString(formData.birthYear, formData.birthMonth, formData.birthDay), formData.jobTitle || '', formData.status || 'مستمر'),
-      nationalCardNumber: normalizeOptionalField(formData.nationalCardNumber),
-      phoneNumber: normalizeOptionalField(formData.phoneNumber),
-      rationCardNumber: normalizeOptionalField(formData.rationCardNumber),
-      rationCenterNumber: normalizeOptionalField(formData.rationCenterNumber),
-      spouseOccupation: normalizeOptionalField(formData.spouseOccupation),
-      residenceDistrict: normalizeOptionalField(formData.residenceDistrict),
-      nearestLandmark: normalizeOptionalField(formData.nearestLandmark),
-      residenceCardNumber: normalizeOptionalField(formData.residenceCardNumber),
-      salaryAccountNumber: normalizeOptionalField(formData.salaryAccountNumber),
+      // Strict Zero-Sensitive-PII Policy: never store national IDs, phones, ration/residence cards, addresses, or bank IBANs
+      nationalCardNumber: UNKNOWN_FIELD_LABEL,
+      phoneNumber: UNKNOWN_FIELD_LABEL,
+      rationCardNumber: UNKNOWN_FIELD_LABEL,
+      rationCenterNumber: UNKNOWN_FIELD_LABEL,
+      spouseOccupation: UNKNOWN_FIELD_LABEL,
+      residenceDistrict: UNKNOWN_FIELD_LABEL,
+      nearestLandmark: UNKNOWN_FIELD_LABEL,
+      residenceCardNumber: UNKNOWN_FIELD_LABEL,
+      salaryAccountNumber: UNKNOWN_FIELD_LABEL,
       appointmentOrderNo: normalizeOptionalField(formData.appointmentOrderNo),
       firstDirectOrderNo: normalizeOptionalField(formData.firstDirectOrderNo),
       academicDegree: normalizeOptionalField(formData.academicDegree),
@@ -858,55 +850,13 @@ const EditStaffModal: React.FC<EditStaffModalProps> = ({ staff, onClose, onSave 
                   <input type="text" required placeholder="سنة *" value={isUnknownFieldValue(formData.birthYear) ? '' : (formData.birthYear || '')} onChange={e => setFormData(p => ({ ...p, birthYear: e.target.value }))} className="p-1 text-center border-2 border-slate-300 rounded-lg bg-white text-slate-950 font-bold" />
                 </div>
               </div>
-              <div>
-                <label className="text-slate-800 font-bold block mb-1">رقم البطاقة الوطنية:</label>
-                <input type="text" value={formData.nationalCardNumber || ''} onChange={e => setFormData(p => ({ ...p, nationalCardNumber: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-blue-900 font-mono font-black focus:border-purple-600 outline-none" />
-              </div>
-              <div>
-                <label className="text-slate-800 font-bold block mb-1">رقم الهاتف:</label>
-                <input type="text" value={formData.phoneNumber || ''} onChange={e => setFormData(p => ({ ...p, phoneNumber: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-mono font-black focus:border-purple-600 outline-none dir-ltr" />
+              <div className="col-span-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 font-bold flex items-center">
+                🛡️ سياسة حماية الخصوصية: تم استبعاد الهواتف والهويات والبطاقات التموينية وعناوين السكن وأرقام الحسابات المالية نهائياً لأن المنظومة إشرافية ومساعدة.
               </div>
             </div>
           </div>
 
-          {/* Section 2: Ration & Family */}
-          <div className="p-4 rounded-2xl bg-blue-50/50 border-2 border-blue-200 space-y-3">
-            <h4 className="font-black text-sm text-blue-950 border-b border-blue-200 pb-1">
-              2. البطاقة التموينية والسكن وعنوان الراتب
-            </h4>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div>
-                <label className="text-slate-800 font-bold block mb-1">رقم البطاقة التموينية:</label>
-                <input type="text" value={formData.rationCardNumber || ''} onChange={e => setFormData(p => ({ ...p, rationCardNumber: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black" />
-              </div>
-              <div>
-                <label className="text-slate-800 font-bold block mb-1">رقم مركز التموين:</label>
-                <input type="text" value={formData.rationCenterNumber || ''} onChange={e => setFormData(p => ({ ...p, rationCenterNumber: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black" />
-              </div>
-              <div>
-                <label className="text-slate-800 font-bold block mb-1">مهنة الزوج / الزوجة:</label>
-                <input type="text" value={formData.spouseOccupation || ''} onChange={e => setFormData(p => ({ ...p, spouseOccupation: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black" />
-              </div>
-              <div>
-                <label className="text-slate-800 font-bold block mb-1">محل السكن (قضاء/ناحية):</label>
-                <input type="text" value={formData.residenceDistrict || ''} onChange={e => setFormData(p => ({ ...p, residenceDistrict: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black" />
-              </div>
-              <div>
-                <label className="text-slate-800 font-bold block mb-1">أقرب نقطة دالة:</label>
-                <input type="text" value={formData.nearestLandmark || ''} onChange={e => setFormData(p => ({ ...p, nearestLandmark: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black" />
-              </div>
-              <div>
-                <label className="text-slate-800 font-bold block mb-1">رقم بطاقة السكن:</label>
-                <input type="text" value={formData.residenceCardNumber || ''} onChange={e => setFormData(p => ({ ...p, residenceCardNumber: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black" />
-              </div>
-              <div className="col-span-2">
-                <label className="text-slate-800 font-bold block mb-1">رقم الحساب المالي (IBAN / الراتب):</label>
-                <input type="text" value={formData.salaryAccountNumber || ''} onChange={e => setFormData(p => ({ ...p, salaryAccountNumber: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-emerald-800 font-mono font-black dir-ltr" />
-              </div>
-            </div>
-          </div>
-
-          {/* Section 3: Official Orders & Service Dates */}
+          {/* Section 2: Official Orders & Service Dates */}
           <div className="p-4 rounded-2xl bg-emerald-50/50 border-2 border-emerald-200 space-y-3">
             <h4 className="font-black text-sm text-emerald-950 border-b border-emerald-200 pb-1">
               3. الخدمة والأوامر الإدارية والشهادة
@@ -1287,6 +1237,18 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
     return infoMap;
   }, [staffList, scheduleMap]);
 
+  // Auto-assign permanent unique staffCode (STF-001, STF-002...) & auto-merge any legacy duplicates
+  useEffect(() => {
+    if (staffList.length === 0) return;
+    const { normalized, changed } = ensureStaffIdentityCodes(staffList);
+    if (changed) {
+      setStaffList(normalized);
+      try {
+        localStorage.setItem('diyala_school_staff', JSON.stringify(normalized));
+      } catch {}
+    }
+  }, [staffList]);
+
   // Auto-write each teacher's actual weekly quota directly from the live school scheduleMap
   useEffect(() => {
     if (!scheduleMap || staffList.length === 0) return;
@@ -1315,7 +1277,7 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
         dayRows.forEach(row => {
           if (!row?.lessons) return;
           Object.values(row.lessons).forEach((cell: any) => {
-            if (cell && !cell.isOff && cell.teacherName && matchStaffWithScheduleCell(staff, cell.teacherName)) {
+            if (cell && !cell.isOff && (matchCellToStaffByIdentity(staff, cell) || (cell.teacherName && matchStaffWithScheduleCell(staff, cell.teacherName)))) {
               liveLessons++;
               if (row.grade) liveClasses.add(`${row.grade} ${row.section || ''}`.trim());
             }
@@ -1489,24 +1451,48 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
   };
 
   const handleAddNewStaff = (newMember: StaffMember) => {
+    let candidateToSave: StaffMember = { ...newMember };
+    const dup = findDuplicateStaffMember(staffList, candidateToSave);
+    if (dup) {
+      const nextMark = allocateNextDisambiguationMark(staffList, candidateToSave);
+      const allowWithMark = window.confirm(
+        `⚠️ تنبيه تشابه أسماء في سجل الملاك:\nالأستاذ (${getStaffTripletName(dup)}) باختصاص (${dup.specialization}) مسجّل مسبقاً بالرمز التعريفي [${dup.staffCode || dup.id}].\n\n` +
+        `• إذا كان نفس الأستاذ: اضغط «إلغاء» لمنع التكرار.\n` +
+        `• إذا كان أستاذاً آخر بتشابه أسماء: اضغط «موافق» لإضافته بعلامة تمييز محايدة (${nextMark}) ورمز تعريفي مستقل (بدون إظهار اسم الأم).`
+      );
+      if (!allowWithMark) return;
+      candidateToSave = {
+        ...candidateToSave,
+        disambiguationMark: nextMark
+      };
+    }
+
+    const assignedCode = candidateToSave.staffCode && /^STF-\d{3,}$/.test(candidateToSave.staffCode)
+      ? candidateToSave.staffCode
+      : allocateNextStaffCode(staffList);
+    const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
+    const enrichedMember: StaffMember = {
+      ...candidateToSave,
+      id: `${schoolId}_${assignedCode}`,
+      staffCode: assignedCode,
+      fullName: getStaffTripletName(candidateToSave)
+    };
+
     setStaffList(prev => {
-      const updated = [newMember, ...prev];
+      const updated = [enrichedMember, ...prev];
       localStorage.setItem('diyala_school_staff', JSON.stringify(updated));
       return updated;
     });
 
     try {
-      const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
       const client = getSupabase(schoolId);
-      client.from('teachers').insert({
-        id: newMember.id,
+      client.from('teachers').upsert({
+        id: enrichedMember.id,
         school_id: schoolId,
-        name: `${newMember.firstName} ${newMember.secondName} ${newMember.thirdName} ${newMember.fourthName} ${newMember.titleName}`.trim(),
-        specialization: newMember.specialization,
-        quota: newMember.teachingQuota,
-        status: newMember.status,
-        raw_data: newMember
-      }).then(() => {});
+        name: enrichedMember.fullName || getStaffTripletName(enrichedMember),
+        email: '',
+        specialization: enrichedMember.specialization
+      }, { onConflict: 'id', ignoreDuplicates: false }).then(() => {});
     } catch (e) {}
 
     setShowAddStaffModal(false);
@@ -1698,17 +1684,17 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
                         {idx + 1}
                       </td>
 
-                      {/* 2. Full Name & Job Title */}
+                      {/* 2. Full Name, Unique Staff Code & Job Title */}
                       <td className="py-1.5 px-2 border-r border-slate-200 text-right">
-                        <div className="font-black text-slate-900 text-xs truncate max-w-[210px]" title={[staff.firstName, staff.secondName, staff.thirdName, staff.fourthName].filter(Boolean).join(' ')}>
-                          أ. {[staff.firstName, staff.secondName, staff.thirdName, staff.fourthName].filter(Boolean).join(' ')}
+                        <div className="font-black text-slate-900 text-xs truncate max-w-[210px]" title={getStaffTripletName(staff)}>
+                          أ. {getStaffTripletName(staff)}
                         </div>
                         <div className="flex items-center gap-1.5 text-[10px] mt-0.5">
+                          <span className="font-mono font-black text-blue-800 bg-blue-50 px-1.5 py-0.2 rounded border border-blue-200">
+                            {staff.staffCode || 'STF'}
+                          </span>
                           <span className="font-bold text-purple-700 bg-purple-50 px-1 py-0.2 rounded border border-purple-200">
                             {staff.jobTitle || 'مدرس'}
-                          </span>
-                          <span className="text-slate-400 font-mono">
-                            {staff.phoneNumber || staff.nationalCardNumber || ''}
                           </span>
                         </div>
                       </td>

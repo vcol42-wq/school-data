@@ -15,6 +15,7 @@ export type StaffDutyCategory =
   | 'transferred_out';
 
 export interface CloudStaffMemberSummary {
+  staff_code?: string; // الرمز التعريفي الفريد الثابت في سجل الملاك (STF-001...)
   name: string;
   job_title: string;
   specialization: string;
@@ -254,11 +255,14 @@ function deduplicateStaffSummaries(list: CloudStaffMemberSummary[]): CloudStaffM
   const kept: CloudStaffMemberSummary[] = [];
 
   for (const item of sorted) {
+    const itemCode = String(item.staff_code || '').trim().toUpperCase();
     const norm = normalizeText(item.name);
     if (!norm) continue;
     const tokens = norm.split(' ').filter(Boolean);
 
     const existing = kept.find((k) => {
+      const kCode = String(k.staff_code || '').trim().toUpperCase();
+      if (itemCode && kCode && itemCode === kCode) return true;
       const kNorm = normalizeText(k.name);
       if (kNorm === norm) return true;
       const kTokens = kNorm.split(' ').filter(Boolean);
@@ -482,6 +486,7 @@ export function buildCloudStaffingSnapshot(
         : computeLegalQuotaForStaff(member, sectionsCount);
 
     rawStaffSummaries.push({
+      staff_code: member.staffCode || '',
       name: fullName,
       job_title: (member.jobTitle || (tier === 'primary' ? 'معلم' : 'مدرس')).trim(),
       specialization: (member.specialization || stdSubject || 'عام').trim(),
@@ -779,7 +784,10 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
                     ? (sectionsCount >= 14 ? 4 : 6)
                     : 24;
 
+            const rawIdStr = String(lt?.id || '');
+            const extractedCodeMatch = rawIdStr.toUpperCase().match(/STF-\d{3,}/);
             return {
+              staff_code: extractedCodeMatch ? extractedCodeMatch[0] : '',
               name: tName,
               job_title:
                 duty.category === 'principal'

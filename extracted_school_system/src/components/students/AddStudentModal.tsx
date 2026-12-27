@@ -243,12 +243,12 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
           </div>
         </div>
 
-        {/* Zone 3: البيانات الشخصية والتواصل (Clean White/Sky Zone) */}
+        {/* Zone 3: المواليد وسياسة الخصوصية (حذف كامل للهواتف والهويات والسكن) */}
         <div className="bg-white rounded-2xl p-4 border-2 border-slate-300 shadow-sm space-y-3">
           <div className="text-xs font-black text-slate-800 border-b border-slate-100 pb-1.5">
-            3. البيانات الشخصية والتواصل (اختياري — يُحفظ «لا يوجد» تلقائياً إذا تُرك فارغاً)
+            3. بيانات إضافية آمنة (اختياري — يُحفظ «لا يوجد» تلقائياً إذا تُرك فارغاً)
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs items-center">
             <div>
               <label className="block font-black text-slate-800 mb-1">المواليد (اختياري):</label>
               <input
@@ -259,37 +259,8 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block font-black text-slate-800 mb-1">رقم البطاقة الموحدة:</label>
-              <input
-                type="text"
-                value={newStudent.nationalCardNumber || ''}
-                onChange={e => setNewStudent(p => ({ ...p, nationalCardNumber: e.target.value }))}
-                placeholder="لا يوجد"
-                className="w-full p-2.5 rounded-xl border-2 border-slate-300 bg-white text-blue-900 font-mono font-black focus:border-emerald-600 outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block font-black text-slate-800 mb-1">هاتف ولي الأمر:</label>
-              <input
-                type="text"
-                value={newStudent.guardianPhone || ''}
-                onChange={e => setNewStudent(p => ({ ...p, guardianPhone: e.target.value }))}
-                placeholder="لا يوجد"
-                className="w-full p-2.5 rounded-xl border-2 border-slate-300 bg-white text-slate-950 font-mono font-black focus:border-emerald-600 outline-none dir-ltr"
-              />
-            </div>
-
-            <div>
-              <label className="block font-black text-slate-800 mb-1">محل السكن والعنوان:</label>
-              <input
-                type="text"
-                value={newStudent.address || ''}
-                onChange={e => setNewStudent(p => ({ ...p, address: e.target.value }))}
-                placeholder="لا يوجد"
-                className="w-full p-2.5 rounded-xl border-2 border-slate-300 bg-white text-slate-950 font-black focus:border-emerald-600 outline-none"
-              />
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 font-bold leading-relaxed">
+              🛡️ <strong>سياسة حماية الخصوصية:</strong> التطبيق إشرافي ومساعد؛ تم استبعاد حقول أرقام الهواتف والبطاقات الوطنية وعناوين السكن نهائياً لضمان عدم تخزين أو تسريب أي معلومات حساسة.
             </div>
           </div>
         </div>
