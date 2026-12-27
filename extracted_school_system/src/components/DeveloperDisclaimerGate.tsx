@@ -67,8 +67,8 @@ export const DeveloperDisclaimerGate: React.FC<DeveloperDisclaimerGateProps> = (
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black tracking-tight">إقرار الاستخدام وسياسة الخصوصية</h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-400 text-slate-950 font-mono">
+                <h1 className="text-lg sm:text-xl font-black tracking-tight">اتفاقية الاستخدام وسياسة الخصوصية</h1>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-400 text-slate-950 font-mono">
                   {APP_EDITION_LABEL}
                 </span>
               </div>
@@ -77,21 +77,26 @@ export const DeveloperDisclaimerGate: React.FC<DeveloperDisclaimerGateProps> = (
               </p>
             </div>
           </div>
-          <ShieldCheck className="w-8 h-8 text-amber-300 shrink-0" />
+          <ShieldCheck className="w-8 h-8 text-emerald-300 shrink-0" />
         </div>
 
         {/* Body */}
         <div className="p-6 sm:p-7 space-y-5 text-right">
-          {/* Official Developer Message */}
-          <div className="p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-300 text-slate-900 space-y-3 shadow-xs">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-200/80 text-amber-950 text-xs font-black">
-              <span>تنويه وإقرار هام قبل فتح التطبيق</span>
+          {/* Calm, Reassuring Official Usage Agreement */}
+          <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-blue-50/70 border border-blue-200 text-slate-900 space-y-3 shadow-xs">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100 text-blue-900 text-xs font-black">
+              <span>مرحباً بك في منظومة الإدارة المدرسية الذكية</span>
             </div>
-            <p className="text-sm sm:text-base font-black leading-loose text-slate-900">
-              التطبيق تحت التطوير؛ لا يتحمل المطوّر سوء استخدامه أو أي تسريب للمعلومات، مع العلم أننا نعمل بجد للمحافظة على خصوصية المستخدم وتطوير البرنامج بشكل يساعد المستخدم في إدارة عمله.
+            <p className="text-sm font-bold leading-relaxed text-slate-800">
+              صُمّمت منظومة <strong>The Principal</strong> لتكون أداةً إداريةً وإشرافيةً مساعدة تسهّل عمل الإدارة المدرسية والكادر التدريسي، وتخضع للتطوير والتحسين المستمر لخدمتكم بأفضل صورة.
             </p>
-            <p className="text-xs sm:text-sm font-black text-blue-900 pt-1 border-t border-amber-200">
-              مع خالص التقدير والاحترام — المطوّر
+            <ul className="space-y-2 text-xs sm:text-sm font-bold text-slate-700 leading-relaxed pr-1">
+              <li>• <strong className="text-slate-900">حماية الخصوصية:</strong> نلتزم بحماية بيانات المستخدمين، ولا يتطلب التطبيق إدخال أي معلومات شخصية حساسة كأرقام الهواتف أو الوثائق الرسمية أو الحسابات المالية.</li>
+              <li>• <strong className="text-slate-900">نطاق العمل الرسمي:</strong> يعمل التطبيق كنظام تنظيمي ومساعد، وتبقى السجلات الورقية الرسمية في المدرسة هي المرجع الأساسي للاعتماد والتدقيق، كما يتولى المستخدم مسؤولية حفظ رموز الدخول واستخدامها ضمن صلاحياته.</li>
+              <li>• <strong className="text-slate-900">التطوير والدعم المستمر:</strong> نرحّب دائماً بملاحظاتكم ومقترحاتكم للارتقاء بالمنظومة وتلبيتها لاحتياجات العمل المدرسي.</li>
+            </ul>
+            <p className="text-xs sm:text-sm font-black text-blue-900 pt-2 border-t border-blue-200/80">
+              مع خالص التقدير والاحترام — فريق تطوير المنظومة
             </p>
           </div>
 
@@ -156,7 +161,7 @@ export const DeveloperDisclaimerGate: React.FC<DeveloperDisclaimerGateProps> = (
               className="w-5 h-5 mt-0.5 rounded border-blue-400 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
             />
             <span className="text-xs sm:text-sm font-black text-slate-900 leading-relaxed">
-              قرأت الإقرار أعلاه وأوافق عليه بالكامل للمتابعة وفتح التطبيق.
+              قرأت شروط الاستخدام وسياسة الخصوصية أعلاه وأوافق عليها للمتابعة.
             </span>
           </label>
 

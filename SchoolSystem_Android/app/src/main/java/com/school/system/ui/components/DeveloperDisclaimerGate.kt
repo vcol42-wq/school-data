@@ -123,23 +123,23 @@ fun DeveloperDisclaimerScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Surface(
-                                color = Color(0xFFFBBF24).copy(alpha = 0.2f),
+                                color = Color(0xFF34D399).copy(alpha = 0.2f),
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, Color(0xFFFBBF24).copy(alpha = 0.5f)),
+                                border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.5f)),
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.Security,
                                         contentDescription = null,
-                                        tint = Color(0xFFFDE047),
+                                        tint = Color(0xFF6EE7B7),
                                         modifier = Modifier.size(26.dp)
                                     )
                                 }
                             }
                             Column {
                                 Text(
-                                    text = "إقرار الاستخدام وسياسة الخصوصية",
+                                    text = "اتفاقية الاستخدام وسياسة الخصوصية",
                                     color = Color.White,
                                     fontWeight = FontWeight.Black,
                                     fontSize = 17.sp
@@ -159,35 +159,49 @@ fun DeveloperDisclaimerScreen(
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Official Developer Disclaimer Card
+                        // Calm, Reassuring Official Usage Agreement Card
                         Surface(
-                            color = Color(0xFFFFFBEB),
+                            color = Color(0xFFF0F9FF),
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.5.dp, Color(0xFFF59E0B))
+                            border = BorderStroke(1.2.dp, Color(0xFFBAE6FD))
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 Text(
-                                    text = "تنويه وإقرار هام قبل فتح التطبيق",
-                                    color = Color(0xFF92400E),
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 12.5.sp
-                                )
-                                Text(
-                                    text = "التطبيق تحت التطوير؛ لا يتحمل المطوّر سوء استخدامه أو أي تسريب للمعلومات، مع العلم أننا نعمل بجد للمحافظة على خصوصية المستخدم وتطوير البرنامج بشكل يساعد المستخدم في إدارة عمله.",
-                                    color = Color(0xFF0F172A),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.5.sp,
-                                    lineHeight = 24.sp
-                                )
-                                HorizontalDivider(color = Color(0xFFFDE68A))
-                                Text(
-                                    text = "مع خالص التقدير والاحترام — المطوّر",
-                                    color = Color(0xFF1E3A8A),
+                                    text = "مرحباً بك في منظومة الإدارة المدرسية الذكية",
+                                    color = Color(0xFF0369A1),
                                     fontWeight = FontWeight.Black,
                                     fontSize = 13.sp
+                                )
+                                Text(
+                                    text = "صُمّمت منظومة The Principal لتكون أداةً إداريةً وإشرافيةً مساعدة تسهّل عمل المدرسة والكادر التدريسي والطلبة، وتخضع للتطوير والتحسين المستمر لخدمتكم بأفضل صورة.",
+                                    color = Color(0xFF0F172A),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 22.sp
+                                )
+                                Text(
+                                    text = "• حماية الخصوصية: نلتزم بحماية بياناتكم، ولا يتطلب التطبيق إدخال أي معلومات شخصية حساسة كأرقام الهواتف أو الوثائق الرسمية أو الحسابات المالية.",
+                                    color = Color(0xFF334155),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 20.sp
+                                )
+                                Text(
+                                    text = "• نطاق العمل الرسمي: يعمل التطبيق كنظام تنظيمي ومساعد، وتبقى السجلات الورقية الرسمية في المدرسة هي المرجع الأساسي للتدقيق والاعتماد، كما يتولى المستخدم مسؤولية حفظ رموز الدخول الخاصة به.",
+                                    color = Color(0xFF334155),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 20.sp
+                                )
+                                HorizontalDivider(color = Color(0xFFBAE6FD))
+                                Text(
+                                    text = "مع خالص التقدير والاحترام — فريق تطوير المنظومة",
+                                    color = Color(0xFF1E3A8A),
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 12.5.sp
                                 )
                             }
                         }
@@ -256,7 +270,7 @@ fun DeveloperDisclaimerScreen(
                                     colors = CheckboxDefaults.colors(checkedColor = Color(0xFF2563EB))
                                 )
                                 Text(
-                                    text = "قرأت الإقرار أعلاه وأوافق عليه بالكامل للمتابعة وفتح التطبيق.",
+                                    text = "قرأت شروط الاستخدام وسياسة الخصوصية أعلاه وأوافق عليها للمتابعة.",
                                     color = Color(0xFF0F172A),
                                     fontWeight = FontWeight.Black,
                                     fontSize = 13.sp,
