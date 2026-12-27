@@ -45,6 +45,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOfflineStandalone = false,
   onSwitchRole
 }) => {
+  const [offlineModeActive, setOfflineModeActive] = useState<boolean>(isOfflineStandalone);
   const [onboardMode, setOnboardMode] = useState<'selection' | 'new' | 'existing'>(
     isOfflineStandalone ? 'new' : 'selection'
   );
@@ -86,7 +87,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const openWhatsAppForLicense = () => {
     const school = schoolName.trim() || 'مدرستنا الكريمة';
-    const text = `السلام عليكم، أرغب في تفعيل ترخيص منظومة The Principal المكتبية.\nمعرّف الحاسوب الخاص بنا (Hardware ID): ${fingerprint}\nاسم المدرسة: ${school}`;
+    const text = `السلام عليكم، أرغب في تفعيل ترخيص الربط السحابي لمنظومة The Principal.\nاسم المدرسة: ${school}`;
     try {
       navigator.clipboard.writeText(text);
     } catch {}
@@ -117,7 +118,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     let keyToVerify = licenseKeyInput.trim();
     if (!keyToVerify) {
       const inputKey = prompt(
-        `🔒 يلزم إدخال كود التفعيل المعتمد للمدرسة (${school.name}) للمتابعة واستعادة البيانات:\nمعرّف هذا الحاسوب (Hardware ID): ${fingerprint}\n\nأدخل كود تفعيل المنظومة (License Key):`
+        `🔒 يلزم إدخال كود التفعيل المعتمد للمدرسة (${school.name}) للمتابعة واستعادة البيانات:\n\nأدخل كود تفعيل المنظومة (BOSS-L1-...):`
       );
       if (!inputKey || !inputKey.trim()) {
         alert('تم إلغاء عملية الاستعادة: لا يمكن استعادة بيانات المدرسة بدون كود التفعيل والترخيص المعتمد.');
@@ -230,9 +231,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setIsLoading(true);
 
     try {
-      // 0. Check if user provided a license key or is already activated (ALWAYS offline when isOfflineStandalone is true!)
-      let isLicenseValid = isOfflineStandalone ? false : isMachineActivated;
-      if (!isOfflineStandalone && !isLicenseValid && licenseKeyInput.trim()) {
+      // 0. Check if user provided a license key or is already activated (ALWAYS offline when offlineModeActive is true!)
+      let isLicenseValid = offlineModeActive ? false : isMachineActivated;
+      if (!offlineModeActive && !isLicenseValid && licenseKeyInput.trim()) {
         const licRes = await activateDesktopLicense(licenseKeyInput.trim().toUpperCase(), schoolName.trim());
         if (licRes.success) {
           isLicenseValid = true;
@@ -329,7 +330,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         pairingCode: generatedTeacherCode,
         studentPairingCode: generatedStudentCode,
         principalPairingCode: generatedPrincipalCode,
-        adminEmail: cleanEmail
+        adminEmail: cleanEmail,
+        isOfflineStandalone: offlineModeActive || !isLicenseValid
       });
 
       if (isLicenseValid) {
@@ -360,21 +362,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
               <button
-                onClick={() => { setDuplicateFound(null); setOnboardMode('new'); }}
-                className="p-5 sm:p-6 md:p-8 bg-slate-50 border-2 border-indigo-500 hover:border-indigo-600 rounded-[2rem] hover:bg-indigo-50/50 transition-all group flex flex-col items-center text-center gap-3 cursor-pointer shadow-sm hover:shadow-md"
+                onClick={() => { setOfflineModeActive(false); setDuplicateFound(null); setOnboardMode('new'); }}
+                className="p-5 sm:p-6 md:p-7 bg-slate-50 border-2 border-indigo-500 hover:border-indigo-600 rounded-[2rem] hover:bg-indigo-50/50 transition-all group flex flex-col items-center text-center gap-3 cursor-pointer shadow-sm hover:shadow-md"
               >
                 <div className="p-3 sm:p-4 bg-indigo-100 rounded-2xl group-hover:scale-110 transition-transform">
                   <Sparkles className="w-7 h-7 sm:w-8 sm:h-8 text-indigo-600" />
                 </div>
                 <div>
                   <span className="block font-black text-base sm:text-lg text-slate-900">تأسيس مدرسة جديدة</span>
-                  <span className="text-xs text-slate-500 font-semibold mt-1">تسجيل مدرسة لأول مرة بنظام حماية ضد التكرار</span>
+                  <span className="text-xs text-slate-500 font-semibold mt-1">تسجيل مدرسة لأول مرة مع خيار التفعيل السحابي</span>
                 </div>
               </button>
 
               <button
-                onClick={() => { setDuplicateFound(null); setOnboardMode('existing'); }}
-                className="p-5 sm:p-6 md:p-8 bg-slate-50 border-2 border-emerald-500 hover:border-emerald-600 rounded-[2rem] hover:bg-emerald-50/50 transition-all group flex flex-col items-center text-center gap-3 cursor-pointer shadow-sm hover:shadow-md"
+                onClick={() => { setOfflineModeActive(false); setDuplicateFound(null); setOnboardMode('existing'); }}
+                className="p-5 sm:p-6 md:p-7 bg-slate-50 border-2 border-emerald-500 hover:border-emerald-600 rounded-[2rem] hover:bg-emerald-50/50 transition-all group flex flex-col items-center text-center gap-3 cursor-pointer shadow-sm hover:shadow-md"
               >
                 <div className="p-3 sm:p-4 bg-emerald-100 rounded-2xl group-hover:scale-110 transition-transform">
                   <Cloud className="w-7 h-7 sm:w-8 sm:h-8 text-emerald-600" />
@@ -384,7 +386,42 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <span className="text-xs text-slate-500 font-semibold mt-1">البحث بالاسم أو الإيميل أو رمز الاقتران</span>
                 </div>
               </button>
+
+              <button
+                onClick={() => {
+                  setOfflineModeActive(true);
+                  setIsMachineActivated(false);
+                  setDuplicateFound(null);
+                  setOnboardMode('new');
+                }}
+                className="md:col-span-2 p-5 bg-gradient-to-l from-sky-50 via-white to-slate-50 border-2 border-dashed border-sky-400 hover:border-sky-600 rounded-[2rem] hover:bg-sky-50/70 transition-all group flex flex-col sm:flex-row items-center justify-between gap-4 cursor-pointer shadow-sm hover:shadow-md text-right"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="p-3.5 bg-sky-600 text-white rounded-2xl group-hover:scale-105 transition-transform shrink-0 shadow-sm">
+                    <School className="w-7 h-7" />
+                  </div>
+                  <div>
+                    <span className="block font-black text-base sm:text-lg text-slate-900">💻 الدخول والعمل كمستخدم مستقل (أوفلاين 100%)</span>
+                    <span className="text-xs text-slate-600 font-bold mt-0.5 block">بدون كود ترخيص وبدون سحابة — جميع الصلاحيات المحلية (الطلاب، الكادر، الجدول، الطباعة) على هذا الحاسوب فقط</span>
+                  </div>
+                </div>
+                <span className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-black shrink-0">
+                  ابدأ أوفلاين ←
+                </span>
+              </button>
             </div>
+
+            {onSwitchRole && (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={onSwitchRole}
+                  className="text-xs font-black text-slate-500 hover:text-indigo-600 underline underline-offset-4 cursor-pointer"
+                >
+                  ↩️ العودة إلى شاشة البوابات الرئيسية (الإدارة • الملاكات • المشرف • الأستاذ)
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -404,6 +441,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                if (isOfflineStandalone && onSwitchRole) {
                  onSwitchRole();
                } else {
+                 setOfflineModeActive(false);
                  setOnboardMode('selection');
                }
              }} 
@@ -414,14 +452,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
            </button>
            <div className="text-center flex-1">
               <h2 className="text-lg md:text-xl font-black text-slate-800">
-                {isOfflineStandalone
+                {offlineModeActive
                   ? 'تأسيس مدرستك المحلية — وضع المستخدم المستقل 💻'
                   : onboardMode === 'new'
                     ? 'تأسيس مدرسة جديدة (نظام منع التكرار)'
                     : 'استعادة مدرسة سابقة من السحابة'}
               </h2>
               <p className="text-xs text-slate-500 font-bold mt-0.5">
-                {isOfflineStandalone
+                {offlineModeActive
                   ? 'أدخل بيانات مدرستك الأساسية لفتح سطح المكتب فوراً — عمل محلي أوفلاين 100% بدون سحابة'
                   : onboardMode === 'new'
                     ? 'أدخل تفاصيل المدرسة للتحقق والتأسيس السحابي'
@@ -504,15 +542,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                </div>
                <div className="space-y-1">
                   <label className="text-slate-600">
-                    {isOfflineStandalone ? 'البريد الإلكتروني (اختياري للعمل المحلي):' : 'البريد الإلكتروني الرسمي:'}
+                    {offlineModeActive ? 'البريد الإلكتروني (اختياري للعمل المحلي):' : 'البريد الإلكتروني الرسمي:'}
                   </label>
                   <input 
-                    required={!isOfflineStandalone}
+                    required={!offlineModeActive}
                     type="email" 
                     value={email} 
                     onChange={e => setEmail(e.target.value)} 
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-600 outline-none font-mono text-slate-900" 
-                    placeholder={isOfflineStandalone ? 'اختياري — اتركه فارغاً إذا لا يوجد' : 'principal@school.edu.iq'} 
+                    placeholder={offlineModeActive ? 'اختياري — اتركه فارغاً إذا لا يوجد' : 'principal@school.edu.iq'} 
                   />
                </div>
                <div className="space-y-1">
@@ -606,64 +644,37 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
 
             {/* License Activation Section (Hidden in Pure Offline Standalone Mode!) */}
-            {isOfflineStandalone ? (
+            {offlineModeActive ? (
               <div className="p-3.5 bg-sky-50 border-2 border-sky-300 rounded-2xl flex items-center gap-2.5 text-xs font-black text-sky-950">
                 <ShieldCheck className="w-5 h-5 text-sky-600 shrink-0" />
                 <span>💻 وضع المستخدم المستقل: تعمل مدرستك محلياً على هذا الحاسوب فقط (أوفلاين 100% بدون سحابة وبدون كود ترخيص).</span>
               </div>
             ) : isMachineActivated ? (
-              <div className="p-3.5 bg-emerald-50 border-2 border-emerald-400 rounded-2xl flex items-center justify-between text-xs font-black text-emerald-900">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                  <span>✓ هذا الحاسوب مفعل ومرخص رسمياً بمنظومة The Principal</span>
-                </div>
-                <span className="font-mono text-[11px] text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-lg">
-                  {fingerprint}
-                </span>
+              <div className="p-3.5 bg-emerald-50 border-2 border-emerald-400 rounded-2xl flex items-center gap-2 text-xs font-black text-emerald-900">
+                <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+                <span>✓ هذا الحاسوب مفعّل ومرخّص رسمياً بمنظومة The Principal</span>
               </div>
             ) : (
-              <div className="p-4 bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950 border-2 border-amber-400/80 rounded-2xl text-white space-y-3.5 shadow-lg">
-                <div className="flex items-center justify-between border-b border-amber-400/30 pb-2.5">
+              <div className="p-4 bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950 border-2 border-amber-400/80 rounded-2xl text-white space-y-3 shadow-lg">
+                <div className="flex items-center justify-between border-b border-amber-400/30 pb-2.5 gap-2">
                   <div className="flex items-center gap-2">
                     <div className="p-1.5 bg-amber-400/20 text-amber-300 rounded-lg">
                       <Key className="w-4 h-4" />
                     </div>
                     <div>
                       <h4 className="text-xs font-black text-amber-300">ترخيص الربط السحابي (اختياري للعمل المحلي)</h4>
-                      <p className="text-[10px] text-slate-300">البرنامج يعمل محلياً بكامل طاقته - أدخل الكود فقط إذا كنت ترغب بالربط السحابي الآن</p>
+                      <p className="text-[10px] text-slate-300">يكفي إرسال اسم مدرستك عبر قناة الواتساب لاستلام الكود — يُربط بالحاسوب تلقائياً</p>
                     </div>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-black">
-                    اختياري الآن
-                  </span>
-                </div>
-
-                {/* Hardware ID Display */}
-                <div className="p-2.5 bg-slate-800/80 rounded-xl border border-slate-700 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-bold">معرّف هذا الحاسوب (Hardware ID):</span>
-                    <span className="font-mono text-amber-300 font-black tracking-wider text-xs">{fingerprint}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 self-end sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={copyFingerprint}
-                      className="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-600 border border-slate-600 rounded-lg text-[10px] font-black text-slate-200 flex items-center gap-1 cursor-pointer transition-colors"
-                      title="نسخ معرّف الحاسوب"
-                    >
-                      {copiedFp ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-amber-300" />}
-                      <span>{copiedFp ? 'تم النسخ' : 'نسخ المعرّف'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openWhatsAppForLicense}
-                      className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1 cursor-pointer transition-colors shadow-xs"
-                      title="طلب كود التفعيل عبر الواتساب"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>طلب كود التفعيل 💬</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={openWhatsAppForLicense}
+                    className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1 cursor-pointer transition-colors shadow-xs shrink-0"
+                    title="طلب كود التفعيل عبر قناة الواتساب"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>قناة الواتساب 💬</span>
+                  </button>
                 </div>
 
                 {/* License Key Input */}
@@ -679,7 +690,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     className="w-full px-3.5 py-2.5 bg-slate-950 border-2 border-amber-400/60 focus:border-amber-400 rounded-xl font-mono text-center text-sm font-black text-amber-300 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
                   <p className="text-[10.5px] text-emerald-300 font-bold leading-relaxed">
-                    🔒 عزل تام: بدون كود ترخيص يعمل البرنامج <strong>أوفلاين 100% على حاسوبك فقط</strong> بمساحة كاملة للتجربة والإدارة المحلية دون أي رفع أو اتصال بالسحابة. وعند تفعيل مفتاح الترخيص الرسمي (BOSS-L1) ينتقل تلقائياً للربط السحابي.
+                    🔒 عزل تام: بدون كود ترخيص يعمل البرنامج <strong>أوفلاين 100% على حاسوبك فقط</strong> دون أي اتصال بالسحابة. وعند إدخال كود الترخيص (BOSS-L1) يُربط بالحاسوب تلقائياً ويفعّل السحابة.
                   </p>
                 </div>
               </div>
@@ -713,48 +724,33 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </form>
         ) : onboardMode === 'existing' ? (
           <div className="p-6 md:p-8 space-y-6">
-            {/* If machine not activated, display activation helper */}
+            {/* If machine not activated, display activation helper (NO Hardware ID needed!) */}
             {!isMachineActivated && (
               <div className="p-3.5 bg-gradient-to-r from-slate-900 to-indigo-950 border-2 border-amber-400/80 rounded-2xl text-white space-y-2.5 text-xs shadow-md">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Key className="w-4 h-4 text-amber-300" />
                     <span className="font-black text-amber-300">ترخيص وتفعيل المنظومة (إلزامي للاستعادة):</span>
                   </div>
-                  <span className="font-mono text-amber-200 text-[11px] bg-slate-800 px-2.5 py-0.5 rounded border border-slate-700">
-                    {fingerprint}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={openWhatsAppForLicense}
+                    className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-xs shrink-0"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>طلب الكود 💬</span>
+                  </button>
                 </div>
                 <p className="text-[11px] text-slate-300 font-bold leading-relaxed">
-                  أدخل كود تفعيل المنظومة هنا لتثبيته تلقائياً عند استعادة بيانات المدرسة:
+                  أدخل كود التفعيل المعتمد للمدرسة (BOSS-L1) لتثبيته تلقائياً عند الاستعادة:
                 </p>
-                <div className="flex flex-col sm:flex-row items-center gap-2">
-                  <input
-                    type="text"
-                    value={licenseKeyInput}
-                    onChange={e => setLicenseKeyInput(e.target.value.toUpperCase())}
-                    placeholder="BOSS-L1-XXXX-XXXX-XX"
-                    className="w-full sm:flex-1 px-3 py-2 bg-black/60 border border-amber-400 rounded-xl font-mono text-amber-300 text-xs placeholder:text-slate-500 focus:outline-none"
-                  />
-                  <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
-                    <button
-                      type="button"
-                      onClick={copyFingerprint}
-                      className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-[10px] font-black flex items-center gap-1 cursor-pointer border border-slate-700"
-                    >
-                      {copiedFp ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-amber-300" />}
-                      <span>{copiedFp ? 'تم' : 'نسخ ID'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openWhatsAppForLicense}
-                      className="px-2.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-xs"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>طلب الكود 💬</span>
-                    </button>
-                  </div>
-                </div>
+                <input
+                  type="text"
+                  value={licenseKeyInput}
+                  onChange={e => setLicenseKeyInput(e.target.value.toUpperCase())}
+                  placeholder="BOSS-L1-XXXX-XXXX-XX"
+                  className="w-full px-3 py-2 bg-black/60 border border-amber-400 rounded-xl font-mono text-amber-300 text-xs placeholder:text-slate-500 focus:outline-none text-center"
+                />
               </div>
             )}
 

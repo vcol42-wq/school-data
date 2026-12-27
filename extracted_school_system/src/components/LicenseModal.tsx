@@ -83,7 +83,7 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
 
   const getWhatsAppMessageText = () => {
     const school = schoolNameInput.trim() ? schoolNameInput.trim() : 'مدرستنا الكريمة';
-    return `السلام عليكم، أرغب في تفعيل ترخيص الربط السحابي لربط هواتف الأساتذة والطلبة لمنظومة The Principal.\nمعرّف الحاسوب الخاص بنا (Hardware ID): ${fingerprint}\nاسم المدرسة: ${school}`;
+    return `السلام عليكم، أرغب في تفعيل ترخيص الربط السحابي لمنظومة The Principal.\nاسم المدرسة: ${school}`;
   };
 
   const openWhatsApp = () => {
@@ -175,27 +175,12 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
             </div>
           ) : (
             <>
-              {/* Machine Fingerprint Card */}
-              <div className="bg-slate-800/90 border-2 border-slate-600 rounded-2xl p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-slate-200 font-black mb-1">معرّف الحاسوب الخاص بكم (Hardware ID):</div>
-                  <div className="font-mono text-amber-300 text-base font-black tracking-widest">{fingerprint}</div>
-                </div>
-                <button
-                  onClick={() => copyToClipboard(fingerprint)}
-                  className="px-4 py-2 bg-slate-700 hover:bg-slate-600 border border-slate-500 text-white rounded-xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer active:scale-95"
-                >
-                  {copiedKey ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-amber-300" />}
-                  <span>{copiedKey ? 'تم النسخ' : 'نسخ المعرّف'}</span>
-                </button>
-              </div>
-
-              {/* Exclusive WhatsApp Activation Section - No payment methods */}
+              {/* Exclusive WhatsApp Activation Section - School Name Only (No Hardware ID needed!) */}
               <div className="bg-gradient-to-br from-slate-900 via-slate-950 to-emerald-950/40 border-2 border-emerald-500/50 rounded-2xl p-5 space-y-4 shadow-xl">
                 <div className="flex items-center justify-between border-b border-emerald-500/30 pb-3">
                   <div className="flex items-center gap-2.5 text-base font-black text-emerald-300">
                     <MessageCircle className="w-6 h-6 text-emerald-400" />
-                    <span>طلب كود التفعيل عبر الواتساب (WhatsApp) حصراً:</span>
+                    <span>طلب كود التفعيل عبر قناة الواتساب الرسمية:</span>
                   </div>
                   <span className="text-xs font-black px-3 py-1 bg-emerald-500/20 text-emerald-200 border border-emerald-500/40 rounded-lg">
                     تواصل فوري
@@ -203,7 +188,7 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
                 </div>
 
                 <p className="text-xs text-slate-200 font-bold leading-relaxed">
-                  يتم استلام كود التفعيل حصراً عبر التواصل المباشر مع الدعم الفني على الواتساب. انقر على الزر الأخضر أدناه لإرسال بصمة حاسوبك فوراً:
+                  لاستلام كود التفعيل (BOSS-L1)، يكفي إرسال <strong>اسم مدرستك فقط</strong> عبر قناة الواتساب الرسمية — وسيرتبط الكود تلقائياً بحاسوبك فور تفعيله دون الحاجة لنسخ أي معرّفات تقنية.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">

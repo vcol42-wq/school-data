@@ -794,7 +794,7 @@ export default function App() {
                     setIsActivated(isDesktopActivated());
                     // First onboarding automatically enters as Admin (preserving offline standalone mode if selected)
                     if (onboardConfig.schoolId) {
-                      const offlineMode = Boolean(roleSession?.isOfflineStandalone);
+                      const offlineMode = Boolean(onboardConfig.isOfflineStandalone || roleSession?.isOfflineStandalone);
                       const initSession: DesktopRoleSession = {
                         role: 'admin',
                         displayName: offlineMode
