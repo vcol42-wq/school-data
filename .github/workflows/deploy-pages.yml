@@ -1,8 +1,7 @@
 name: Deploy GitHub Pages
 
+# Manual trigger only (prevents automatic failed deploy emails on code pushes)
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:

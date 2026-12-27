@@ -418,20 +418,32 @@ class SettingsViewModel @Inject constructor(
                 cloudUrl = com.school.system.data.SyncRepository.DEFAULT_SUPABASE_URL,
                 cloudKey = com.school.system.data.SyncRepository.DEFAULT_ANON_KEY,
                 schoolId = "",
+                pairingCode = "",
+                syncSealToken = null,
+                role = "teacher",
+                isCloudSyncEnabled = false,
                 isActivated = true,
                 isVerified = false
             ))
             if (subject.isNotBlank()) {
-                packageDao.insertPackage(
-                    ClassPackage(
-                        grade = grade.ifBlank { "الأول" },
-                        section = section.ifBlank { "أ" },
-                        subject = subject.trim(),
-                        iconName = ""
+                val existingPackages = packageDao.getAllPackagesList()
+                val alreadyHasPkg = existingPackages.any {
+                    it.grade == grade.ifBlank { "الأول" } &&
+                        it.section == section.ifBlank { "أ" } &&
+                        it.subject == subject.trim()
+                }
+                if (!alreadyHasPkg) {
+                    packageDao.insertPackage(
+                        ClassPackage(
+                            grade = grade.ifBlank { "الأول" },
+                            section = section.ifBlank { "أ" },
+                            subject = subject.trim(),
+                            iconName = ""
+                        )
                     )
-                )
+                }
             }
-            delay(500)
+            delay(250)
             onComplete()
         }
     }

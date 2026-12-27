@@ -402,6 +402,23 @@ fun OnboardingScreen(
 
                     Button(
                         onClick = {
+                            if (isLoading) return@Button
+                            isLoading = true
+                            // Clear any leftover paired school IDs so standalone teacher stays 100% isolated offline
+                            prefs.edit()
+                                .remove("diyala_school_id")
+                                .remove("school_id")
+                                .remove("school_name")
+                                .putString("teacher_name", teacherNameInput.ifBlank { "أستاذ المادة" }.trim())
+                                .putString("teacher_subject", teacherSubjectInput.ifBlank { "اللغة العربية" }.trim())
+                                .apply()
+                            context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE).edit()
+                                .remove("school_id")
+                                .remove("school_code")
+                                .remove("school_name")
+                                .putBoolean("independent_mode", true)
+                                .apply()
+
                             scope.launch {
                                 viewModel.activateStandaloneWithSubject(
                                     name = teacherNameInput.ifBlank { "أستاذ المادة" },
@@ -410,11 +427,13 @@ fun OnboardingScreen(
                                     grade = selectedGrade,
                                     section = selectedSection
                                 ) {
-                                    Toast.makeText(context, "تم فتح السجل كعمل مستقل بنجاح 👤✓", Toast.LENGTH_SHORT).show()
+                                    isLoading = false
+                                    Toast.makeText(context, "تم فتح السجل كأستاذ مستقل (أوفلاين) بنجاح 👤✓", Toast.LENGTH_SHORT).show()
                                     onActivationComplete()
                                 }
                             }
                         },
+                        enabled = !isLoading,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),

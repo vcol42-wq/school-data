@@ -109,8 +109,7 @@ fun DashboardScreen(
     }
 
     val isOnlinePaired = (!config?.schoolId.isNullOrEmpty() && config?.schoolId != "school_01") ||
-                         config?.isVerified == true ||
-                         config?.isActivated == true
+                         config?.isVerified == true
     val currentTheme = com.school.system.ui.theme.LocalAppTheme.current
 
     Scaffold(
@@ -245,9 +244,9 @@ fun DashboardScreen(
                             onClick = { if (isOnlinePaired) showSelectClassesDialog = true else showSummonDialog = true },
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                         ) {
-                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(if (isOnlinePaired) Icons.Default.CloudDownload else Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("استدعاء شعبة", fontSize = 10.sp)
+                            Text(if (isOnlinePaired) "استدعاء شعبة" else "إضافة شعبة محلية", fontSize = 10.sp)
                         }
                     }
                 }
@@ -354,9 +353,9 @@ fun DashboardScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.CloudDownload, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Icon(if (isOnlinePaired) Icons.Default.CloudDownload else Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("استدعاء شعبة", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (isOnlinePaired) "استدعاء شعبة" else "إضافة شعبة محلية", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

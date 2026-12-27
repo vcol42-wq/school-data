@@ -501,6 +501,19 @@ class SyncManager @Inject constructor(
                 )
             }
 
+            // 1.5 Standalone Offline Teacher Mode: return immediately without attempting any Cloud fetch!
+            if (!currentConfig.isVerified && (schoolId.isBlank() || schoolId == "school_01")) {
+                return SummonResult(
+                    success = true,
+                    studentCount = 0,
+                    isNewPackage = isNewPackage,
+                    message = if (isNewPackage)
+                        "تم إنشاء السجل المحلي ($cleanGrade / $cleanSection — $cleanSubject) بنجاح 👤✓"
+                    else
+                        "هذا السجل المحلي موجود مسبقاً ($cleanGrade / $cleanSection — $cleanSubject) ✓"
+                )
+            }
+
             // 2. Fetch ALL students from Cloud (paginated in SyncRepository so >1,000-student schools are never truncated)
             var isCloudFetchComplete = false
             val studentsFromCloud = if (url.isNotEmpty()) {
