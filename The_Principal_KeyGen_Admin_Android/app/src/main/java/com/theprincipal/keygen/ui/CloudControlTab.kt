@@ -3,7 +3,9 @@ package com.theprincipal.keygen.ui
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -37,6 +39,8 @@ fun CloudControlSection() {
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     var selectedSchool by remember { mutableStateOf<CloudSchoolItem?>(null) }
+    var quickPauseSchool by remember { mutableStateOf<CloudSchoolItem?>(null) }
+    var busySchoolId by remember { mutableStateOf<String?>(null) }
 
     fun loadSchools() {
         isLoading = true
@@ -49,6 +53,25 @@ fun CloudControlSection() {
             } else {
                 errorMsg = res.exceptionOrNull()?.message ?: "تعذر الاتصال بسحابة Supabase"
             }
+        }
+    }
+
+    fun runDirectSchoolAction(
+        school: CloudSchoolItem,
+        action: String,
+        message: String = ""
+    ) {
+        busySchoolId = school.id
+        scope.launch {
+            val res = CloudSchoolControlClient.controlSchool(
+                adminSecret = ownerSecret,
+                action = action,
+                schoolId = school.id,
+                message = message
+            )
+            busySchoolId = null
+            Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+            if (res.ok) loadSchools()
         }
     }
 
@@ -262,16 +285,132 @@ fun CloudControlSection() {
                             )
                         }
 
-                        Text(
-                            text = "اضغط على المدرسة لإرسال تنبيه، تحديد مدة التفعيل، أو إيقاف/إطلاق السحابة ←",
-                            color = Color(0xFF60A5FA),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        val isCardBusy = busySchoolId == school.id
+
+                        HorizontalDivider(color = Color(0xFF1F2937), modifier = Modifier.padding(vertical = 2.dp))
+
+                        // Clear, Direct Color-Coded Action Buttons for EVERY State!
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (school.cloudPaused) {
+                                Button(
+                                    onClick = { runDirectSchoolAction(school, "resume_cloud") },
+                                    enabled = !isCardBusy,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("إعادة إطلاق السحابة", fontWeight = FontWeight.Black, fontSize = 11.5.sp)
+                                }
+                            } else {
+                                Button(
+                                    onClick = { quickPauseSchool = school },
+                                    enabled = !isCardBusy,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.Default.PauseCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("إيقاف السحابة فقط", fontWeight = FontWeight.Black, fontSize = 11.5.sp)
+                                }
+                            }
+
+                            Button(
+                                onClick = { selectedSchool = school },
+                                enabled = !isCardBusy,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("تنبيه / مدة التفعيل", fontWeight = FontWeight.Black, fontSize = 11.5.sp)
+                            }
+                        }
+
+                        if (school.adminNotice.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = { runDirectSchoolAction(school, "clear_notice") },
+                                enabled = !isCardBusy,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.6f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFDE68A)),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.ClearAll, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("مسح رسالة التنبيه الحالية", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    // Fast Dedicated Pause Confirmation Dialog
+    quickPauseSchool?.let { school ->
+        var pauseReason by remember(school.id) {
+            mutableStateOf(
+                school.cloudPauseReason.ifBlank {
+                    "توقف الربط السحابي بسبب انتهاء التفعيل. جميع بياناتك تعمل محلياً بشكل طبيعي، وبإمكانك إعادة التفعيل بالتواصل عبر قناة الواتساب."
+                }
+            )
+        }
+        val isCardBusy = busySchoolId == school.id
+        AlertDialog(
+            onDismissRequest = { if (!isCardBusy) quickPauseSchool = null },
+            containerColor = Color(0xFF111827),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE2E8F0),
+            title = {
+                Text("⏸️ تأكيد إيقاف السحابة فقط", fontWeight = FontWeight.Black, fontSize = 15.sp, color = Color(0xFFF87171))
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "المدرسة: ${school.name}\nسيتوقف الربط السحابي فقط ويبقى حاسوب المدرسة يعمل محلياً 100% بدون فقدان أي بيانات.",
+                        fontSize = 12.sp,
+                        color = Color(0xFFCBD5E1)
+                    )
+                    OutlinedTextField(
+                        value = pauseReason,
+                        onValueChange = { pauseReason = it },
+                        label = { Text("الرسالة التي ستظهر للمدرسة", fontSize = 11.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val target = school
+                        quickPauseSchool = null
+                        runDirectSchoolAction(target, "pause_cloud", message = pauseReason)
+                    },
+                    enabled = !isCardBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                ) {
+                    Text("تأكيد الإيقاف ⏸️", fontWeight = FontWeight.Black)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { quickPauseSchool = null }) {
+                    Text("إلغاء", color = Color(0xFF9CA3AF))
+                }
+            }
+        )
     }
 
     selectedSchool?.let { school ->
@@ -342,7 +481,39 @@ private fun SchoolRemoteControlDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Top Direct Pause / Resume Buttons (always visible first!)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (school.cloudPaused) {
+                        Button(
+                            onClick = { executeAction("resume_cloud") },
+                            enabled = !isBusy,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                        ) {
+                            Text("▶️ إعادة إطلاق السحابة", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                        }
+                    } else {
+                        Button(
+                            onClick = { executeAction("pause_cloud", msg = noticeInput) },
+                            enabled = !isBusy,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                        ) {
+                            Text("⏸️ إيقاف السحابة فقط", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = Color(0xFF1F2937))
+
                 // Quick Notice Presets
                 Text("1️⃣ رسالة التنبيه (تظهر في الشاشة الرئيسية لسطح المكتب):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF93C5FD))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {

@@ -36,14 +36,22 @@ import { defaultAppConfig } from '../data/initialData';
 
 interface OnboardingModalProps {
   onComplete: (data: any) => void;
+  isOfflineStandalone?: boolean;
+  onSwitchRole?: () => void;
 }
 
-export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) => {
-  const [onboardMode, setOnboardMode] = useState<'selection' | 'new' | 'existing'>('selection');
+export const OnboardingModal: React.FC<OnboardingModalProps> = ({
+  onComplete,
+  isOfflineStandalone = false,
+  onSwitchRole
+}) => {
+  const [onboardMode, setOnboardMode] = useState<'selection' | 'new' | 'existing'>(
+    isOfflineStandalone ? 'new' : 'selection'
+  );
   
   // License Activation State
   const [licenseKeyInput, setLicenseKeyInput] = useState('');
-  const [isMachineActivated, setIsMachineActivated] = useState(() => isDesktopActivated());
+  const [isMachineActivated, setIsMachineActivated] = useState(() => !isOfflineStandalone && isDesktopActivated());
   const [copiedFp, setCopiedFp] = useState(false);
   const fingerprint = getMachineFingerprint();
 
@@ -211,7 +219,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
       return;
     }
     if (!acceptedDisclaimer) {
-      alert('يرجى الموافقة أولاً على إقرار الاستخدام التجريبي وإخلاء المسؤولية القانونية للمتابعة.');
+      alert('يرجى التأشير على مربع تأكيد صحة البيانات والموافقة للمتابعة.');
       return;
     }
 
@@ -222,9 +230,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
     setIsLoading(true);
 
     try {
-      // 0. Check if user provided a license key or is already activated
-      let isLicenseValid = isMachineActivated;
-      if (!isLicenseValid && licenseKeyInput.trim()) {
+      // 0. Check if user provided a license key or is already activated (ALWAYS offline when isOfflineStandalone is true!)
+      let isLicenseValid = isOfflineStandalone ? false : isMachineActivated;
+      if (!isOfflineStandalone && !isLicenseValid && licenseKeyInput.trim()) {
         const licRes = await activateDesktopLicense(licenseKeyInput.trim().toUpperCase(), schoolName.trim());
         if (licRes.success) {
           isLicenseValid = true;
@@ -391,17 +399,33 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
         {/* Modal Header */}
         <div className="bg-slate-50 px-6 py-5 text-slate-900 flex items-center justify-between border-b border-slate-200">
            <button 
-             onClick={() => { setDuplicateFound(null); setOnboardMode('selection'); }} 
+             onClick={() => {
+               setDuplicateFound(null);
+               if (isOfflineStandalone && onSwitchRole) {
+                 onSwitchRole();
+               } else {
+                 setOnboardMode('selection');
+               }
+             }} 
+             title={isOfflineStandalone ? 'العودة لبوابات الدخول' : 'رجوع'}
              className="p-2 rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-indigo-600 cursor-pointer transition-colors shadow-sm"
            >
               <ArrowLeft className="w-5 h-5 rotate-180" />
            </button>
            <div className="text-center flex-1">
               <h2 className="text-lg md:text-xl font-black text-slate-800">
-                {onboardMode === 'new' ? 'تأسيس مدرسة جديدة (نظام منع التكرار)' : 'استعادة مدرسة سابقة من السحابة'}
+                {isOfflineStandalone
+                  ? 'تأسيس مدرستك المحلية — وضع المستخدم المستقل 💻'
+                  : onboardMode === 'new'
+                    ? 'تأسيس مدرسة جديدة (نظام منع التكرار)'
+                    : 'استعادة مدرسة سابقة من السحابة'}
               </h2>
               <p className="text-xs text-slate-500 font-bold mt-0.5">
-                {onboardMode === 'new' ? 'أدخل تفاصيل المدرسة للتحقق والتأسيس السحابي' : 'ابحث بالاسم أو البريد أو رمز الاقتران لاستعادة بياناتك'}
+                {isOfflineStandalone
+                  ? 'أدخل بيانات مدرستك الأساسية لفتح سطح المكتب فوراً — عمل محلي أوفلاين 100% بدون سحابة'
+                  : onboardMode === 'new'
+                    ? 'أدخل تفاصيل المدرسة للتحقق والتأسيس السحابي'
+                    : 'ابحث بالاسم أو البريد أو رمز الاقتران لاستعادة بياناتك'}
               </p>
            </div>
            <div className="w-9" />
@@ -479,14 +503,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
                   />
                </div>
                <div className="space-y-1">
-                  <label className="text-slate-600">البريد الإلكتروني الرسمي:</label>
+                  <label className="text-slate-600">
+                    {isOfflineStandalone ? 'البريد الإلكتروني (اختياري للعمل المحلي):' : 'البريد الإلكتروني الرسمي:'}
+                  </label>
                   <input 
-                    required 
+                    required={!isOfflineStandalone}
                     type="email" 
                     value={email} 
                     onChange={e => setEmail(e.target.value)} 
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-600 outline-none font-mono text-slate-900" 
-                    placeholder="principal@school.edu.iq" 
+                    placeholder={isOfflineStandalone ? 'اختياري — اتركه فارغاً إذا لا يوجد' : 'principal@school.edu.iq'} 
                   />
                </div>
                <div className="space-y-1">
@@ -579,8 +605,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
                )}
             </div>
 
-            {/* License Activation Section */}
-            {isMachineActivated ? (
+            {/* License Activation Section (Hidden in Pure Offline Standalone Mode!) */}
+            {isOfflineStandalone ? (
+              <div className="p-3.5 bg-sky-50 border-2 border-sky-300 rounded-2xl flex items-center gap-2.5 text-xs font-black text-sky-950">
+                <ShieldCheck className="w-5 h-5 text-sky-600 shrink-0" />
+                <span>💻 وضع المستخدم المستقل: تعمل مدرستك محلياً على هذا الحاسوب فقط (أوفلاين 100% بدون سحابة وبدون كود ترخيص).</span>
+              </div>
+            ) : isMachineActivated ? (
               <div className="p-3.5 bg-emerald-50 border-2 border-emerald-400 rounded-2xl flex items-center justify-between text-xs font-black text-emerald-900">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-emerald-600" />
@@ -654,17 +685,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
               </div>
             )}
 
-            {/* Mandatory Experimental Use & Legal Disclaimer */}
-            <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 cursor-pointer select-none">
+            {/* Calm Data Confirmation Checkbox */}
+            <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200 text-slate-800 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={acceptedDisclaimer}
                 onChange={(e) => setAcceptedDisclaimer(e.target.checked)}
                 required
-                className="w-4 h-4 mt-0.5 rounded border-amber-400 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
+                className="w-4 h-4 mt-0.5 rounded border-blue-400 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
               />
               <span className="text-[11.5px] font-bold leading-relaxed">
-                <strong>إقرار قانوني واستخدام تجريبي:</strong> أقرّ بأنني أستخدم هذه النسخة لأغراض التجربة والتنظيم الإداري، وأتحمّل وحدي مسؤولية دقة البيانات المدخلة وحفظ النسخ الاحتياطية، ولا يتحمل المطوّر أو الجهة المصممة أي تبعات قانونية أو إدارية. كما أدرك أن النسخة بدون ترخيص تعمل <strong>محلياً أوفلاين فقط (معزولة عن السحابة)</strong>.
+                أؤكّد صحة بيانات المدرسة المدخلة وأوافق على استخدام المنظومة كأداة إدارية وتنظيمية مساعدة، مع العلم أن النسخة بدون ترخيص تعمل <strong>محلياً على هذا الحاسوب فقط (أوفلاين 100%)</strong>.
               </span>
             </label>
 

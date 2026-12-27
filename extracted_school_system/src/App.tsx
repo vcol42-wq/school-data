@@ -783,6 +783,8 @@ export default function App() {
           {!config.schoolId ? (
             <div className="flex-1 flex items-center justify-center p-4">
                <OnboardingModal
+                  isOfflineStandalone={Boolean(roleSession?.isOfflineStandalone)}
+                  onSwitchRole={handleSwitchDesktopRole}
                   onComplete={(data) => {
                     const { restoredStudents, restoredTeachers, restoredSchedule, ...onboardConfig } = data;
                     setConfig(prev => ({ ...prev, ...onboardConfig }));
@@ -790,11 +792,16 @@ export default function App() {
                     if (restoredTeachers) setStaffList(restoredTeachers);
                     if (restoredSchedule) setScheduleMap(restoredSchedule);
                     setIsActivated(isDesktopActivated());
-                    // First onboarding automatically enters as Admin
+                    // First onboarding automatically enters as Admin (preserving offline standalone mode if selected)
                     if (onboardConfig.schoolId) {
+                      const offlineMode = Boolean(roleSession?.isOfflineStandalone);
                       const initSession: DesktopRoleSession = {
                         role: 'admin',
-                        displayName: onboardConfig.managerName ? `الإدارة — ${onboardConfig.managerName}` : 'إدارة المدرسة',
+                        displayName: offlineMode
+                          ? (onboardConfig.managerName ? `مستخدم مستقل (أوفلاين) — ${onboardConfig.managerName}` : 'مستخدم مستقل — عمل محلي أوفلاين')
+                          : (onboardConfig.managerName ? `الإدارة — ${onboardConfig.managerName}` : 'إدارة المدرسة'),
+                        isOfflineStandalone: offlineMode,
+                        schoolIdBound: onboardConfig.schoolId,
                         remembered: true,
                         authenticatedAt: Date.now()
                       };
