@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { StaffMember, AppConfig, DayScheduleMap } from '../types';
 import { parseExcelFileForStaff } from '../utils/parser';
 import { Portal } from './common/Portal';
@@ -55,7 +55,7 @@ export const JOB_TITLE_OPTIONS = [
 
 import { canonicalSubject, matchStaffWithScheduleCell, MASTER_SUBJECTS_LIST } from '../utils/subjectHelper';
 import { getSupabase } from '../utils/supabaseClient';
-import { isExemptStaff, parseClassTaught, standardizeGradeName, standardizeSectionName } from '../utils/syncEngine';
+import { isExemptStaff, parseClassTaught, standardizeGradeName, standardizeSectionName, UNKNOWN_FIELD_LABEL, isUnknownFieldValue } from '../utils/syncEngine';
 
 export const GRADE_OPTIONS = [
   'الأول',
@@ -85,6 +85,62 @@ export const ALL_SUBJECTS = [
   'العلوم'
 ];
 
+const normalizeOptionalField = (val?: string | null): string => {
+  const cleaned = String(val ?? '').trim();
+  return cleaned.length > 0 ? cleaned : UNKNOWN_FIELD_LABEL;
+};
+
+const toIsoDateString = (year?: string, month?: string, day?: string): string => {
+  const y = String(year || '').trim();
+  const m = String(month || '').trim();
+  const d = String(day || '').trim();
+  if (!/^\d{4}$/.test(y)) return '';
+  const mm = /^\d{1,2}$/.test(m) ? m.padStart(2, '0') : '01';
+  const dd = /^\d{1,2}$/.test(d) ? d.padStart(2, '0') : '01';
+  return `${y}-${mm}-${dd}`;
+};
+
+const splitIsoDate = (iso: string): { year: string; month: string; day: string } => {
+  const clean = (iso || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    return { year: UNKNOWN_FIELD_LABEL, month: UNKNOWN_FIELD_LABEL, day: UNKNOWN_FIELD_LABEL };
+  }
+  const [year, month, day] = clean.split('-');
+  return { year, month, day };
+};
+
+const calcRealServiceYears = (firstDirectYear: string): number => {
+  const y = parseInt(firstDirectYear, 10);
+  if (Number.isNaN(y) || y < 1950 || y > new Date().getFullYear()) return 0;
+  return Math.max(0, new Date().getFullYear() - y);
+};
+
+const calcSuggestedLegalQuota = (birthDateIso: string, jobTitle: string, status: string): number => {
+  const isExemptRole = ['مدير', 'معاون مدير', 'مرشد تربوي', 'أمين مكتبة', 'كاتب', 'موظف خدمة', 'مشرف'].includes(jobTitle);
+  const isUnavailable = status === 'مجاز إجازة طويلة' || status === 'منسب خارج المدرسة';
+  if (isExemptRole || isUnavailable) return 0;
+  const year = parseInt((birthDateIso || '').slice(0, 4), 10);
+  if (!Number.isNaN(year) && year > 1940 && year < 2015) {
+    const age = new Date().getFullYear() - year;
+    if (age >= 58) return 16;
+    if (age >= 55) return 18;
+    if (age >= 50) return 20;
+  }
+  return 24;
+};
+
+const EXCUSE_PRESETS = [
+  'إجازة أمومة',
+  'إجازة مرضية طويلة',
+  'إجازة دراسية',
+  'إجازة 5 سنوات',
+  'تخفيض نصاب للعمر / الخدمة',
+  'مفرّغ إدارياً (مدير / معاون)',
+  'مكلّف بالإرشاد التربوي',
+  'لجنة امتحانية / تكليف رسمي',
+  'منسب خارج المدرسة'
+];
+
 // Component: Isolated AddStaffModal to prevent parent re-renders while typing
 interface AddStaffModalProps {
   onClose: () => void;
@@ -94,72 +150,145 @@ interface AddStaffModalProps {
 const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
   const [formData, setFormData] = useState({
     jobTitle: 'مدرس',
-    status: 'مستمر في الملاك' as StaffMember['status'],
+    status: 'مستمر' as StaffMember['status'],
+    gender: '' as '' | 'male' | 'female',
     firstName: '',
     secondName: '',
     thirdName: '',
+    fourthName: '',
     titleName: '',
-    specialization: 'اللغة العربية',
-    classesTaughtList: ['الأول أ'] as string[],
+    motherName: '',
+    birthDate: '',
+    specialization: '',
+    actualSubjectTaught: '',
+    firstDirectDate: '',
+    schoolDirectDate: '',
+    classesTaughtList: [] as string[],
     modalGrade: 'الأول',
     phoneNumber: '',
     nationalCardNumber: '',
-    academicDegree: 'بكالوريوس',
-    teachingQuota: 18
+    academicDegree: '',
+    legalQuota: 24,
+    excuseReason: ''
   });
+
+  const isAdministrativeRole = ['مدير', 'معاون مدير', 'مرشد تربوي', 'أمين مكتبة', 'كاتب', 'موظف خدمة', 'مشرف'].includes(formData.jobTitle);
+  const requiresExcuseReason =
+    isAdministrativeRole ||
+    formData.status === 'مجاز إجازة طويلة' ||
+    formData.status === 'مكلف بعمل آخر / لديه عذر' ||
+    formData.status === 'منسب خارج المدرسة';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.firstName.trim() || !formData.secondName.trim()) {
-      alert('يرجى إدخال الاسم الأول واسم الأب والجد على الأقل');
+    if (!formData.firstName.trim() || !formData.secondName.trim() || !formData.thirdName.trim()) {
+      alert('يرجى إدخال الاسم الثلاثي الكامل للمنتسب (الاسم الأول + اسم الأب + اسم الجد) — حقل إلزامي.');
+      return;
+    }
+    if (!formData.motherName.trim()) {
+      alert('يرجى إدخال اسم الأم للمنتسب — حقل إلزامي.');
+      return;
+    }
+    if (!formData.gender) {
+      alert('يرجى تحديد جنس المنتسب (ذكر / أنثى) — حقل إلزامي لضوابط الملاك والتسوية.');
+      return;
+    }
+    if (!formData.birthDate.trim()) {
+      alert('يرجى إدخال تاريخ ميلاد المنتسب (المواليد) — حقل إلزامي لحساب تخفيض النصاب والفائض والشاغر.');
+      return;
+    }
+    if (!formData.specialization.trim()) {
+      alert('يرجى تحديد الاختصاص الأكاديمي للمنتسب — حقل إلزامي.');
+      return;
+    }
+    if (!formData.firstDirectDate.trim()) {
+      alert('يرجى إدخال تاريخ المباشرة أول مرة (أول تعيين) — حقل إلزامي.');
+      return;
+    }
+    if (!formData.schoolDirectDate.trim()) {
+      alert('يرجى إدخال تاريخ المباشرة بالمدرسة الحالية — حقل إلزامي لضوابط التسوية.');
+      return;
+    }
+    if (requiresExcuseReason && !formData.excuseReason.trim()) {
+      alert('يرجى كتابة سبب الإجازة أو العذر الرسمي أو نوع التفريغ (حقل إلزامي لحساب الفائض والشاغر بدقة).');
       return;
     }
 
-    const isZero = ['مدير', 'معاون مدير', 'مرشد تربوي', 'أمين مكتبة', 'كاتب', 'موظف خدمة', 'مشرف'].includes(formData.jobTitle) || formData.teachingQuota === 0;
-    const finalQuota = isZero ? 0 : formData.teachingQuota;
-    const spec = canonicalSubject(formData.specialization || 'اللغة العربية');
-    const actualSub = isZero ? 'مفرغ إدارياً / إدارة' : spec;
-    const classParts = formData.classesTaughtList;
+    const isZero =
+      isAdministrativeRole ||
+      formData.status === 'مجاز إجازة طويلة' ||
+      formData.status === 'منسب خارج المدرسة' ||
+      formData.legalQuota === 0;
+    if (!isZero && formData.classesTaughtList.length === 0) {
+      alert('يرجى تحديد الصفوف والشعب التي يدرسها الأستاذ (حقل إلزامي للمدرّس/المعلم، أو حدد الموقف الإداري/الإجازة).');
+      return;
+    }
 
+    const finalLegalQuota = isZero ? 0 : Math.max(0, Number(formData.legalQuota) || 24);
+    const spec = canonicalSubject(formData.specialization.trim());
+    const actualSub = isZero
+      ? 'مفرغ إدارياً / إدارة'
+      : canonicalSubject((formData.actualSubjectTaught || formData.specialization).trim());
+    const birth = splitIsoDate(formData.birthDate);
+    const firstDir = splitIsoDate(formData.firstDirectDate);
+    const schoolDir = splitIsoDate(formData.schoolDirectDate);
+    const computedFullName = [
+      formData.firstName.trim(),
+      formData.secondName.trim(),
+      formData.thirdName.trim(),
+      formData.fourthName.trim(),
+      formData.titleName.trim()
+    ].filter(Boolean).join(' ').trim();
+
+    const cleanExcuse = normalizeOptionalField(formData.excuseReason);
+    const cleanLeave = formData.status === 'مجاز إجازة طويلة' ? cleanExcuse : UNKNOWN_FIELD_LABEL;
+
+    // Real Data Integrity: NEVER generate fake national IDs, mother names, ration cards, or dates.
+    // teachingQuota starts at 0 and is automatically populated & kept in sync from scheduleMap!
     const newMember: StaffMember = {
       id: `stf-manual-${Date.now()}`,
       jobTitle: formData.jobTitle,
       firstName: formData.firstName.trim(),
       secondName: formData.secondName.trim(),
       thirdName: formData.thirdName.trim(),
-      fourthName: '',
-      titleName: formData.titleName.trim(),
-      motherName: 'زينب كاظم',
-      birthDay: '01',
-      birthMonth: '01',
-      birthYear: '1985',
-      nationalCardNumber: formData.nationalCardNumber.trim() || `${Date.now()}`,
-      rationCardNumber: '',
-      rationCenterNumber: '304',
-      spouseOccupation: 'ربة بيت',
-      phoneNumber: formData.phoneNumber.trim(),
+      fourthName: normalizeOptionalField(formData.fourthName),
+      titleName: normalizeOptionalField(formData.titleName),
+      fullName: computedFullName,
+      motherName: formData.motherName.trim(),
+      gender: formData.gender,
+      birthDay: birth.day,
+      birthMonth: birth.month,
+      birthYear: birth.year,
+      nationalCardNumber: normalizeOptionalField(formData.nationalCardNumber),
+      rationCardNumber: UNKNOWN_FIELD_LABEL,
+      rationCenterNumber: UNKNOWN_FIELD_LABEL,
+      spouseOccupation: UNKNOWN_FIELD_LABEL,
+      phoneNumber: normalizeOptionalField(formData.phoneNumber),
       specialization: spec,
       actualSubjectTaught: actualSub,
-      firstDirectDay: '01',
-      firstDirectMonth: '10',
-      firstDirectYear: '2010',
-      hasMasterDegree: false,
-      schoolDirectDay: '01',
-      schoolDirectMonth: '10',
-      schoolDirectYear: '2018',
-      academicDegree: formData.academicDegree.trim() || 'بكالوريوس',
-      yearsOfService: 10,
+      firstDirectDay: firstDir.day,
+      firstDirectMonth: firstDir.month,
+      firstDirectYear: firstDir.year,
+      hasMasterDegree: formData.academicDegree.includes('ماجستير') || formData.academicDegree.includes('دكتوراه'),
+      schoolDirectDay: schoolDir.day,
+      schoolDirectMonth: schoolDir.month,
+      schoolDirectYear: schoolDir.year,
+      academicDegree: normalizeOptionalField(formData.academicDegree),
+      yearsOfService: calcRealServiceYears(firstDir.year),
       status: formData.status,
-      appointmentOrderNo: '',
-      firstDirectOrderNo: '',
-      functionalTitle: 'مدرس أول',
-      residenceDistrict: '',
-      nearestLandmark: '',
-      residenceCardNumber: '',
-      salaryAccountNumber: '',
-      classesTaught: isZero ? [] : (classParts.length > 0 ? classParts : ['الصف الأول']),
-      sectionsTaughtCount: isZero ? 0 : 3,
-      teachingQuota: finalQuota
+      leaveType: cleanLeave,
+      excuseReason: cleanExcuse,
+      appointmentOrderNo: UNKNOWN_FIELD_LABEL,
+      firstDirectOrderNo: UNKNOWN_FIELD_LABEL,
+      functionalTitle: formData.jobTitle,
+      residenceDistrict: UNKNOWN_FIELD_LABEL,
+      nearestLandmark: UNKNOWN_FIELD_LABEL,
+      residenceCardNumber: UNKNOWN_FIELD_LABEL,
+      salaryAccountNumber: UNKNOWN_FIELD_LABEL,
+      classesTaught: isZero ? [] : formData.classesTaughtList,
+      sectionsTaughtCount: isZero ? 0 : formData.classesTaughtList.length,
+      legalQuota: finalLegalQuota,
+      teachingQuota: 0
     };
 
     onAdd(newMember);
@@ -174,13 +303,18 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
       <form 
         onClick={e => e.stopPropagation()}
         onSubmit={handleSubmit} 
-        className="bg-white border-2 border-purple-400 rounded-3xl p-6 md:p-8 max-w-2xl w-full shadow-2xl space-y-4 my-auto max-h-[90vh] flex flex-col text-slate-900"
+        className="bg-white border-2 border-purple-400 rounded-3xl p-6 md:p-8 max-w-3xl w-full shadow-2xl space-y-4 my-auto max-h-[92vh] flex flex-col text-slate-900"
       >
         <div className="flex items-center justify-between border-b-2 border-slate-100 pb-3 flex-shrink-0">
-          <h3 className="text-base font-black text-purple-950 flex items-center gap-2">
-            <Plus className="w-5 h-5 text-purple-600" />
-            <span>إضافة منتسب جديد بكادر المدرسة</span>
-          </h3>
+          <div>
+            <h3 className="text-base font-black text-purple-950 flex items-center gap-2">
+              <Plus className="w-5 h-5 text-purple-600" />
+              <span>إضافة منتسب جديد بكادر المدرسة (البيانات الإلزامية محددة بعلامة *)</span>
+            </h3>
+            <p className="text-[11px] text-slate-500 font-bold mt-0.5">
+              أي حقل اختياري يُترك فارغاً يُحفظ تلقائياً بعبارة «لا يوجد» ولا تُولَّد أي بيانات وهمية أبداً
+            </p>
+          </div>
           <button 
             type="button" 
             onClick={onClose} 
@@ -193,8 +327,9 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs overflow-y-auto flex-1 p-1">
           <div>
-            <label className="block font-black text-slate-800 mb-1">الوظيفة بالمدرسة:</label>
+            <label className="block font-black text-slate-800 mb-1">الصفة الوظيفية بالمدرسة <span className="text-rose-600">*</span>:</label>
             <select 
+              required
               value={formData.jobTitle || 'مدرس'} 
               onChange={e => {
                 const title = e.target.value;
@@ -202,7 +337,9 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
                 setFormData(p => ({ 
                   ...p, 
                   jobTitle: title,
-                  teachingQuota: isZero ? 0 : (p.teachingQuota === 0 ? 18 : p.teachingQuota)
+                  legalQuota: calcSuggestedLegalQuota(p.birthDate, title, p.status),
+                  specialization: isZero && !p.specialization ? 'مفرغ إدارياً / إدارة' : p.specialization,
+                  excuseReason: isZero && !p.excuseReason ? `مفرّغ إدارياً (${title})` : p.excuseReason
                 }));
               }} 
               className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold focus:border-purple-600 focus:outline-none cursor-pointer"
@@ -214,21 +351,21 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
           </div>
 
           <div>
-            <label className="block font-black text-slate-800 mb-1">الموقف / حالة الملاك:</label>
+            <label className="block font-black text-slate-800 mb-1">الجنس (إلزامي لضوابط الملاك) <span className="text-rose-600">*</span>:</label>
             <select 
-              value={formData.status || 'مستمر في الملاك'} 
-              onChange={e => setFormData(p => ({ ...p, status: e.target.value as StaffMember['status'] }))} 
+              required
+              value={formData.gender} 
+              onChange={e => setFormData(p => ({ ...p, gender: e.target.value as any }))} 
               className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold focus:border-purple-600 focus:outline-none cursor-pointer"
             >
-              <option value="مستمر في الملاك">مستمر في الملاك</option>
-              <option value="مجاز إجازة طويلة">مجاز إجازة طويلة</option>
-              <option value="منسب إلى المدرسة">منسب إلى المدرسة</option>
-              <option value="منسب خارج المدرسة">منسب خارج المدرسة</option>
+              <option value="">-- اختر الجنس (إلزامي) --</option>
+              <option value="male">ذكر</option>
+              <option value="female">أنثى</option>
             </select>
           </div>
 
           <div>
-            <label className="block font-black text-slate-800 mb-1">الاسم الأول (مطلوب):</label>
+            <label className="block font-black text-slate-800 mb-1">الاسم الأول <span className="text-rose-600">*</span>:</label>
             <input 
               type="text" 
               required 
@@ -240,11 +377,11 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
           </div>
 
           <div>
-            <label className="block font-black text-slate-800 mb-1">اسم الأب والجد (مطلوب):</label>
+            <label className="block font-black text-slate-800 mb-1">اسم الأب <span className="text-rose-600">*</span>:</label>
             <input 
               type="text" 
               required 
-              placeholder="مثال: محمد علي"
+              placeholder="مثال: محمد"
               value={formData.secondName} 
               onChange={e => setFormData(p => ({ ...p, secondName: e.target.value }))} 
               className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold focus:border-purple-600 focus:outline-none" 
@@ -252,10 +389,11 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
           </div>
 
           <div>
-            <label className="block font-black text-slate-800 mb-1">اسم والد الجد (الرابع):</label>
+            <label className="block font-black text-slate-800 mb-1">اسم الجد <span className="text-rose-600">*</span>:</label>
             <input 
               type="text" 
-              placeholder="مثال: حسن"
+              required
+              placeholder="مثال: علي"
               value={formData.thirdName} 
               onChange={e => setFormData(p => ({ ...p, thirdName: e.target.value }))} 
               className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold focus:border-purple-600 focus:outline-none" 
@@ -263,31 +401,157 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
           </div>
 
           <div>
-            <label className="block font-black text-slate-800 mb-1">اللقب / العشيرة:</label>
+            <label className="block font-black text-slate-800 mb-1">اللقب / اسم الرابع (اختياري — يُحفظ لا يوجد):</label>
             <input 
               type="text" 
-              placeholder="مثال: الجبوري"
+              placeholder="لا يوجد"
               value={formData.titleName} 
-              onChange={e => setFormData(p => ({ ...p, titleName: e.target.value }))} 
+              onChange={e => setFormData(p => ({ ...p, titleName: e.target.value, fourthName: e.target.value }))} 
               className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold focus:border-purple-600 focus:outline-none" 
             />
           </div>
 
           <div>
-            <label className="block font-black text-slate-800 mb-1">الاختصاص الأكاديمي / المادة:</label>
+            <label className="block font-black text-purple-900 mb-1">اسم الأم الكامل <span className="text-rose-600">*</span>:</label>
+            <input 
+              type="text" 
+              required
+              placeholder="مثال: فاطمة حسن علي"
+              value={formData.motherName} 
+              onChange={e => setFormData(p => ({ ...p, motherName: e.target.value }))} 
+              className="w-full p-2.5 border-2 border-purple-300 rounded-xl bg-white text-purple-950 font-bold focus:border-purple-600 focus:outline-none" 
+            />
+          </div>
+
+          <div>
+            <label className="block font-black text-slate-800 mb-1">المواليد (تاريخ الميلاد) <span className="text-rose-600">*</span>:</label>
+            <input 
+              type="date" 
+              required
+              value={formData.birthDate} 
+              onChange={e => {
+                const bDate = e.target.value;
+                setFormData(p => ({
+                  ...p,
+                  birthDate: bDate,
+                  legalQuota: calcSuggestedLegalQuota(bDate, p.jobTitle, p.status)
+                }));
+              }} 
+              className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-mono font-bold focus:border-purple-600 focus:outline-none" 
+            />
+          </div>
+
+          <div>
+            <label className="block font-black text-slate-800 mb-1">الاختصاص الأكاديمي / المادة <span className="text-rose-600">*</span>:</label>
             <select 
-              value={formData.specialization || 'اللغة العربية'} 
-              onChange={e => setFormData(p => ({ ...p, specialization: e.target.value }))} 
+              required
+              value={formData.specialization} 
+              onChange={e => {
+                const val = e.target.value;
+                setFormData(p => ({
+                  ...p,
+                  specialization: val,
+                  actualSubjectTaught: p.actualSubjectTaught ? p.actualSubjectTaught : val
+                }));
+              }} 
               className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold focus:border-purple-600 focus:outline-none cursor-pointer"
             >
+              <option value="">-- اختر الاختصاص (إلزامي) --</option>
               {ALL_SUBJECTS.map(subj => (
                 <option key={subj} value={subj}>{subj}</option>
               ))}
             </select>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block font-black text-slate-800 text-xs">الصفوف والشعب المكلف بها:</label>
+          <div>
+            <label className="block font-black text-slate-800 mb-1">الموقف / حالة الملاك (لحساب الفائض والشاغر) <span className="text-rose-600">*</span>:</label>
+            <select 
+              required
+              value={formData.status || 'مستمر'} 
+              onChange={e => {
+                const st = e.target.value as StaffMember['status'];
+                setFormData(p => ({
+                  ...p,
+                  status: st,
+                  legalQuota: calcSuggestedLegalQuota(p.birthDate, p.jobTitle, st)
+                }));
+              }} 
+              className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold focus:border-purple-600 focus:outline-none cursor-pointer"
+            >
+              <option value="مستمر">مستمر بالتدريس في الملاك</option>
+              <option value="مجاز إجازة طويلة">مجاز إجازة طويلة (أمومة / مرضية / دراسية / 5 سنوات)</option>
+              <option value="مكلف بعمل آخر / لديه عذر">مكلف بعمل آخر / لديه عذر رسمي أو تخفيض نصاب</option>
+              <option value="منسب إلى المدرسة">منسب إلى المدرسة</option>
+              <option value="منسب خارج المدرسة">منسب خارج المدرسة</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-black text-slate-800 mb-1">المادة التي يدرّسها فعلياً (إن اختلفت عن الاختصاص):</label>
+            <select
+              value={formData.actualSubjectTaught || formData.specialization}
+              onChange={e => setFormData(p => ({ ...p, actualSubjectTaught: e.target.value }))}
+              className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-slate-900 font-bold focus:border-purple-600 focus:outline-none cursor-pointer"
+            >
+              <option value="">مطابقة للاختصاص</option>
+              {ALL_SUBJECTS.map(subj => (
+                <option key={subj} value={subj}>{subj}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:col-span-2 p-3 rounded-2xl bg-amber-50/80 border-2 border-amber-300 space-y-2">
+            <label className="block font-black text-amber-950">
+              نوع الإجازة / العذر الرسمي / سبب التفريغ {requiresExcuseReason ? <span className="text-rose-600">* (إلزامي لحالة المدير / المجاز / العذر)</span> : '(اختياري — يُحفظ لا يوجد إن لم يوجد عذر)'}:
+            </label>
+            <input
+              type="text"
+              required={requiresExcuseReason}
+              value={formData.excuseReason}
+              onChange={e => setFormData(p => ({ ...p, excuseReason: e.target.value }))}
+              placeholder={requiresExcuseReason ? 'اكتب السبب (مثال: إجازة أمومة، مفرّغ إدارة، تخفيض عمر...)' : 'لا يوجد'}
+              className="w-full p-2.5 border-2 border-amber-300 rounded-xl bg-white text-slate-950 font-bold focus:border-amber-600 outline-none"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {EXCUSE_PRESETS.map(preset => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setFormData(p => ({ ...p, excuseReason: preset }))}
+                  className="px-2 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-[10.5px] font-black text-amber-950 cursor-pointer"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-black text-emerald-900 mb-1">تاريخ المباشرة أول مرة (أول تعيين) <span className="text-rose-600">*</span>:</label>
+            <input 
+              type="date" 
+              required
+              value={formData.firstDirectDate} 
+              onChange={e => setFormData(p => ({ ...p, firstDirectDate: e.target.value }))} 
+              className="w-full p-2.5 border-2 border-emerald-300 rounded-xl bg-white text-slate-900 font-mono font-bold focus:border-emerald-600 focus:outline-none" 
+            />
+          </div>
+
+          <div>
+            <label className="block font-black text-emerald-900 mb-1">تاريخ المباشرة بالمدرسة الحالية <span className="text-rose-600">*</span>:</label>
+            <input 
+              type="date" 
+              required
+              value={formData.schoolDirectDate} 
+              onChange={e => setFormData(p => ({ ...p, schoolDirectDate: e.target.value }))} 
+              className="w-full p-2.5 border-2 border-emerald-300 rounded-xl bg-white text-slate-900 font-mono font-bold focus:border-emerald-600 focus:outline-none" 
+            />
+          </div>
+
+          <div className="sm:col-span-2 space-y-1.5">
+            <label className="block font-black text-slate-800 text-xs">
+              الصفوف والشعب التي يدرسها {!isAdministrativeRole && formData.status !== 'مجاز إجازة طويلة' && formData.status !== 'منسب خارج المدرسة' && formData.legalQuota > 0 && <span className="text-rose-600">* (إلزامي للمدرّس)</span>}:
+            </label>
             
             {/* Badges List */}
             <div className="flex flex-wrap gap-1 min-h-[36px] p-2 bg-slate-50 border border-slate-300 rounded-xl">
@@ -386,26 +650,30 @@ const AddStaffModal: React.FC<AddStaffModalProps> = ({ onClose, onAdd }) => {
             />
           </div>
 
-          <div className="sm:col-span-2">
-            <label className="block font-black text-slate-800 mb-1">نصاب الحصص الأسبوعي:</label>
+          <div className="sm:col-span-2 p-3 rounded-2xl bg-blue-50/80 border-2 border-blue-200 space-y-2">
+            <label className="block font-black text-blue-950">النصاب القانوني المستحق (لحساب الفائض والشاغر) <span className="text-rose-600">*</span>:</label>
             <div className="flex items-center gap-2">
               <input 
                 type="number" 
                 min="0" 
-                max="40" 
-                value={formData.teachingQuota !== undefined ? formData.teachingQuota : 18} 
-                onChange={e => setFormData(p => ({ ...p, teachingQuota: Math.max(0, parseInt(e.target.value, 10) || 0) }))} 
-                className="w-full p-2.5 border-2 border-slate-300 rounded-xl bg-white text-blue-900 font-black text-base focus:border-purple-600 focus:outline-none" 
+                max="36" 
+                required
+                value={formData.legalQuota} 
+                onChange={e => setFormData(p => ({ ...p, legalQuota: Math.max(0, parseInt(e.target.value, 10) || 0) }))} 
+                className="w-full p-2.5 border-2 border-blue-300 rounded-xl bg-white text-blue-950 font-black text-base focus:border-blue-600 focus:outline-none" 
               />
               <button 
                 type="button" 
-                onClick={() => setFormData(p => ({ ...p, teachingQuota: 0 }))} 
+                onClick={() => setFormData(p => ({ ...p, legalQuota: 0 }))} 
                 className="px-4 py-2.5 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-950 border border-purple-300 text-xs font-black whitespace-nowrap cursor-pointer"
-                title="تفريغ إداري (0 حصة)"
+                title="تفريغ إداري / مجاز (0 حصة)"
               >
-                تفريغ إداري (0)
+                تفريغ / بدون حصص (0)
               </button>
             </div>
+            <p className="text-[11px] font-bold text-blue-800">
+              ⚡ النصاب الفعلي (عدد الحصص المسندة للأستاذ) يُكتب ويُحدّث <strong>آلياً بالكامل من الجدول المدرسي</strong> فور توليد أو تعديل الجدول، ويُقارن تلقائياً مع هذا النصاب القانوني لحساب الفائض والشاغر.
+            </p>
           </div>
         </div>
 
@@ -444,7 +712,69 @@ const EditStaffModal: React.FC<EditStaffModalProps> = ({ staff, onClose, onSave 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(formData);
+    if (!formData.firstName?.trim() || !formData.secondName?.trim() || !formData.thirdName?.trim()) {
+      alert('يرجى إدخال الاسم الثلاثي الكامل للمنتسب — حقل إلزامي.');
+      return;
+    }
+    if (!formData.motherName?.trim() || isUnknownFieldValue(formData.motherName)) {
+      alert('يرجى إدخال اسم الأم للمنتسب — حقل إلزامي.');
+      return;
+    }
+    if (!formData.birthYear?.trim() || isUnknownFieldValue(formData.birthYear)) {
+      alert('يرجى إدخال سنة/تاريخ الميلاد للمنتسب — حقل إلزامي.');
+      return;
+    }
+    if (!formData.specialization?.trim() || isUnknownFieldValue(formData.specialization)) {
+      alert('يرجى إدخال اختصاص المنتسب — حقل إلزامي.');
+      return;
+    }
+    if (!formData.firstDirectYear?.trim() || isUnknownFieldValue(formData.firstDirectYear)) {
+      alert('يرجى إدخال تاريخ المباشرة أول مرة — حقل إلزامي.');
+      return;
+    }
+    if (!formData.schoolDirectYear?.trim() || isUnknownFieldValue(formData.schoolDirectYear)) {
+      alert('يرجى إدخال تاريخ المباشرة بالمدرسة الحالية — حقل إلزامي.');
+      return;
+    }
+
+    const isAdminOrExcused =
+      ['مدير', 'معاون مدير', 'مرشد تربوي', 'أمين مكتبة', 'كاتب', 'موظف خدمة', 'مشرف'].includes(formData.jobTitle || '') ||
+      formData.status === 'مجاز إجازة طويلة' ||
+      formData.status === 'مكلف بعمل آخر / لديه عذر' ||
+      formData.status === 'منسب خارج المدرسة';
+    const currentExcuse = (formData.excuseReason || formData.leaveType || '').trim();
+    if (isAdminOrExcused && (!currentExcuse || isUnknownFieldValue(currentExcuse))) {
+      alert('يرجى كتابة سبب الإجازة أو العذر الرسمي أو نوع التفريغ الإداري — حقل إلزامي لحساب الفائض والشاغر.');
+      return;
+    }
+
+    const cleanExcuse = normalizeOptionalField(currentExcuse);
+    const normalized: StaffMember = {
+      ...formData,
+      firstName: formData.firstName.trim(),
+      secondName: formData.secondName.trim(),
+      thirdName: formData.thirdName.trim(),
+      fourthName: normalizeOptionalField(formData.fourthName),
+      titleName: normalizeOptionalField(formData.titleName),
+      motherName: formData.motherName.trim(),
+      leaveType: formData.status === 'مجاز إجازة طويلة' ? cleanExcuse : UNKNOWN_FIELD_LABEL,
+      excuseReason: cleanExcuse,
+      legalQuota: formData.legalQuota !== undefined ? Math.max(0, Number(formData.legalQuota) || 0) : calcSuggestedLegalQuota(toIsoDateString(formData.birthYear, formData.birthMonth, formData.birthDay), formData.jobTitle || '', formData.status || 'مستمر'),
+      nationalCardNumber: normalizeOptionalField(formData.nationalCardNumber),
+      phoneNumber: normalizeOptionalField(formData.phoneNumber),
+      rationCardNumber: normalizeOptionalField(formData.rationCardNumber),
+      rationCenterNumber: normalizeOptionalField(formData.rationCenterNumber),
+      spouseOccupation: normalizeOptionalField(formData.spouseOccupation),
+      residenceDistrict: normalizeOptionalField(formData.residenceDistrict),
+      nearestLandmark: normalizeOptionalField(formData.nearestLandmark),
+      residenceCardNumber: normalizeOptionalField(formData.residenceCardNumber),
+      salaryAccountNumber: normalizeOptionalField(formData.salaryAccountNumber),
+      appointmentOrderNo: normalizeOptionalField(formData.appointmentOrderNo),
+      firstDirectOrderNo: normalizeOptionalField(formData.firstDirectOrderNo),
+      academicDegree: normalizeOptionalField(formData.academicDegree),
+      yearsOfService: calcRealServiceYears(formData.firstDirectYear)
+    };
+    onSave(normalized);
   };
 
   return (
@@ -504,15 +834,28 @@ const EditStaffModal: React.FC<EditStaffModalProps> = ({ staff, onClose, onSave 
                 <input type="text" value={formData.titleName || formData.fourthName || ''} onChange={e => setFormData(p => ({ ...p, titleName: e.target.value, fourthName: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black focus:border-purple-600 outline-none" />
               </div>
               <div>
-                <label className="text-slate-800 font-bold block mb-1">اسم الأم الثلاثي:</label>
-                <input type="text" value={formData.motherName || ''} onChange={e => setFormData(p => ({ ...p, motherName: e.target.value }))} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-purple-900 font-black focus:border-purple-600 outline-none" />
+                <label className="text-slate-800 font-bold block mb-1">اسم الأم <span className="text-rose-600">*</span>:</label>
+                <input type="text" required value={isUnknownFieldValue(formData.motherName) ? '' : (formData.motherName || '')} onChange={e => setFormData(p => ({ ...p, motherName: e.target.value }))} placeholder="أدخل اسم الأم (إلزامي)" className="w-full p-2 border-2 border-purple-300 rounded-xl bg-white text-purple-900 font-black focus:border-purple-600 outline-none" />
               </div>
               <div>
-                <label className="text-slate-800 font-bold block mb-1">المواليد (يوم/شهر/سنة):</label>
+                <label className="text-slate-800 font-bold block mb-1">الجنس <span className="text-rose-600">*</span>:</label>
+                <select
+                  required
+                  value={formData.gender || ''}
+                  onChange={e => setFormData(p => ({ ...p, gender: e.target.value as any }))}
+                  className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black focus:border-purple-600 outline-none cursor-pointer"
+                >
+                  <option value="">-- اختر الجنس --</option>
+                  <option value="male">ذكر</option>
+                  <option value="female">أنثى</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-800 font-bold block mb-1">المواليد (يوم/شهر/سنة) <span className="text-rose-600">*</span>:</label>
                 <div className="grid grid-cols-3 gap-1">
-                  <input type="text" placeholder="يوم" value={formData.birthDay || ''} onChange={e => setFormData(p => ({ ...p, birthDay: e.target.value }))} className="p-1 text-center border-2 border-slate-300 rounded-lg bg-white text-slate-950 font-bold" />
-                  <input type="text" placeholder="شهر" value={formData.birthMonth || ''} onChange={e => setFormData(p => ({ ...p, birthMonth: e.target.value }))} className="p-1 text-center border-2 border-slate-300 rounded-lg bg-white text-slate-950 font-bold" />
-                  <input type="text" placeholder="سنة" value={formData.birthYear || ''} onChange={e => setFormData(p => ({ ...p, birthYear: e.target.value }))} className="p-1 text-center border-2 border-slate-300 rounded-lg bg-white text-slate-950 font-bold" />
+                  <input type="text" placeholder="يوم" value={isUnknownFieldValue(formData.birthDay) ? '' : (formData.birthDay || '')} onChange={e => setFormData(p => ({ ...p, birthDay: e.target.value }))} className="p-1 text-center border-2 border-slate-300 rounded-lg bg-white text-slate-950 font-bold" />
+                  <input type="text" placeholder="شهر" value={isUnknownFieldValue(formData.birthMonth) ? '' : (formData.birthMonth || '')} onChange={e => setFormData(p => ({ ...p, birthMonth: e.target.value }))} className="p-1 text-center border-2 border-slate-300 rounded-lg bg-white text-slate-950 font-bold" />
+                  <input type="text" required placeholder="سنة *" value={isUnknownFieldValue(formData.birthYear) ? '' : (formData.birthYear || '')} onChange={e => setFormData(p => ({ ...p, birthYear: e.target.value }))} className="p-1 text-center border-2 border-slate-300 rounded-lg bg-white text-slate-950 font-bold" />
                 </div>
               </div>
               <div>
@@ -570,18 +913,18 @@ const EditStaffModal: React.FC<EditStaffModalProps> = ({ staff, onClose, onSave 
             </h4>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div>
-                <label className="text-slate-800 font-bold block mb-1">تاريخ المباشرة الأولى:</label>
-                <input type="text" value={`${formData.firstDirectYear || '2020'}/${formData.firstDirectMonth || '01'}/${formData.firstDirectDay || '01'}`} onChange={e => {
-                  const parts = e.target.value.split('/');
-                  setFormData(p => ({ ...p, firstDirectYear: parts[0] || '', firstDirectMonth: parts[1] || '', firstDirectDay: parts[2] || '' }));
-                }} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-mono font-black" />
+                <label className="text-slate-800 font-bold block mb-1">تاريخ المباشرة الأولى <span className="text-rose-600">*</span>:</label>
+                <input type="date" required value={toIsoDateString(formData.firstDirectYear, formData.firstDirectMonth, formData.firstDirectDay)} onChange={e => {
+                  const d = splitIsoDate(e.target.value);
+                  setFormData(p => ({ ...p, firstDirectYear: d.year, firstDirectMonth: d.month, firstDirectDay: d.day }));
+                }} className="w-full p-2 border-2 border-emerald-300 rounded-xl bg-white text-slate-950 font-mono font-black" />
               </div>
               <div>
-                <label className="text-slate-800 font-bold block mb-1">المباشرة بالمدرسة الحالية:</label>
-                <input type="text" value={`${formData.schoolDirectYear || '2024'}/${formData.schoolDirectMonth || '09'}/${formData.schoolDirectDay || '01'}`} onChange={e => {
-                  const parts = e.target.value.split('/');
-                  setFormData(p => ({ ...p, schoolDirectYear: parts[0] || '', schoolDirectMonth: parts[1] || '', schoolDirectDay: parts[2] || '' }));
-                }} className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-mono font-black" />
+                <label className="text-slate-800 font-bold block mb-1">المباشرة بالمدرسة الحالية <span className="text-rose-600">*</span>:</label>
+                <input type="date" required value={toIsoDateString(formData.schoolDirectYear, formData.schoolDirectMonth, formData.schoolDirectDay)} onChange={e => {
+                  const d = splitIsoDate(e.target.value);
+                  setFormData(p => ({ ...p, schoolDirectYear: d.year, schoolDirectMonth: d.month, schoolDirectDay: d.day }));
+                }} className="w-full p-2 border-2 border-emerald-300 rounded-xl bg-white text-slate-950 font-mono font-black" />
               </div>
               <div>
                 <label className="text-slate-800 font-bold block mb-1">أمر التعيين الوزاري:</label>
@@ -620,17 +963,39 @@ const EditStaffModal: React.FC<EditStaffModalProps> = ({ staff, onClose, onSave 
                 </datalist>
               </div>
               <div>
-                <label className="text-slate-800 font-bold block mb-1">الموقف / حالة الملاك:</label>
+                <label className="text-slate-800 font-bold block mb-1">الموقف / حالة الملاك <span className="text-rose-600">*</span>:</label>
                 <select 
-                  value={formData.status || 'مستمر في الملاك'} 
+                  value={formData.status || 'مستمر'} 
                   onChange={e => setFormData(p => ({ ...p, status: e.target.value as StaffMember['status'] }))} 
                   className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-slate-950 font-black cursor-pointer"
                 >
-                  <option value="مستمر في الملاك">مستمر في الملاك</option>
+                  <option value="مستمر">مستمر بالتدريس</option>
                   <option value="مجاز إجازة طويلة">مجاز إجازة طويلة</option>
+                  <option value="مكلف بعمل آخر / لديه عذر">مكلف بعمل آخر / لديه عذر</option>
                   <option value="منسب إلى المدرسة">منسب إلى المدرسة</option>
                   <option value="منسب خارج المدرسة">منسب خارج المدرسة</option>
                 </select>
+              </div>
+              <div>
+                <label className="text-slate-800 font-bold block mb-1">نوع الإجازة / العذر الرسمي:</label>
+                <input
+                  type="text"
+                  value={isUnknownFieldValue(formData.excuseReason || formData.leaveType) ? '' : (formData.excuseReason || formData.leaveType || '')}
+                  onChange={e => setFormData(p => ({ ...p, excuseReason: e.target.value, leaveType: p.status === 'مجاز إجازة طويلة' ? e.target.value : p.leaveType }))}
+                  placeholder="لا يوجد (إلزامي للمدير/المجاز/العذر)"
+                  className="w-full p-2 border-2 border-amber-300 rounded-xl bg-white text-amber-950 font-black"
+                />
+              </div>
+              <div>
+                <label className="text-slate-800 font-bold block mb-1">النصاب القانوني المستحق:</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="36"
+                  value={formData.legalQuota ?? calcSuggestedLegalQuota(toIsoDateString(formData.birthYear, formData.birthMonth, formData.birthDay), formData.jobTitle || '', formData.status || 'مستمر')}
+                  onChange={e => setFormData(p => ({ ...p, legalQuota: Math.max(0, parseInt(e.target.value, 10) || 0) }))}
+                  className="w-full p-2 border-2 border-blue-300 rounded-xl bg-white text-blue-950 font-black"
+                />
               </div>
               <div>
                 <label className="text-slate-800 font-bold block mb-1">نصاب الحصص الأسبوعي:</label>
@@ -864,55 +1229,12 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
     }
   };
 
-  // Image Upload (OCR Photo Scanner for Staff)
+  // Image Upload (Strict No-Fake-Data Policy: never seed dummy/sample staff from an unparsed image)
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    setTimeout(() => {
-      const sampleParsed: StaffMember[] = [
-        {
-          id: `stf-ocr-${Date.now()}-1`,
-          jobTitle: 'مدرس',
-          firstName: 'عمار',
-          secondName: 'ياسر',
-          thirdName: 'عبد السادة',
-          fourthName: 'الزبيدي',
-          titleName: 'الزبيدي',
-          motherName: 'سلمى كاظم',
-          birthDay: '12',
-          birthMonth: '05',
-          birthYear: '1988',
-          nationalCardNumber: '198810203040',
-          rationCardNumber: '554433',
-          rationCenterNumber: '304',
-          spouseOccupation: 'موظفة',
-          phoneNumber: '07712345678',
-          specialization: 'اللغة الإنجليزية',
-          firstDirectDay: '01',
-          firstDirectMonth: '10',
-          firstDirectYear: '2012',
-          hasMasterDegree: true,
-          schoolDirectDay: '01',
-          schoolDirectMonth: '10',
-          schoolDirectYear: '2020',
-          academicDegree: 'ماجستير',
-          yearsOfService: 12,
-          status: 'مستمر',
-          appointmentOrderNo: '1040/2012',
-          firstDirectOrderNo: '2050/2012',
-          functionalTitle: 'مدرس بأقدمية',
-          residenceDistrict: '',
-          nearestLandmark: 'مقابل المستشفى',
-          residenceCardNumber: '998877',
-          salaryAccountNumber: 'IQ98RABB012345678901',
-          classesTaught: ['الصف الأول متوسط', 'الصف الثالث متوسط'],
-          sectionsTaughtCount: 4,
-          teachingQuota: 20
-        }
-      ];
-      prepareStaffAuditAndOpen(sampleParsed);
-    }, 500);
+    e.target.value = '';
+    alert('لضمان دقة بيانات الملاك ومنع توليد أي معلومات وهمية، يُرجى استيراد ملف Excel رسمي أو إضافة المنتسب يدوياً بالبيانات الإلزامية.');
   };
 
   // Helper: Determine if staff is administrative / zero quota role
@@ -957,13 +1279,69 @@ export const StaffRegisterView: React.FC<StaffRegisterViewProps> = ({
             : (isZero ? 'مفرغ إدارياً' : ''));
 
       infoMap[staff.id] = {
-        lessons: staff.teachingQuota === 0 ? 0 : (count > 0 ? count : (staff.teachingQuota !== undefined ? staff.teachingQuota : (isZero ? 0 : 18))),
+        lessons: isZero ? 0 : (count > 0 ? count : (staff.teachingQuota !== undefined ? staff.teachingQuota : 0)),
         classes: assignedStr
       };
     });
 
     return infoMap;
   }, [staffList, scheduleMap]);
+
+  // Auto-write each teacher's actual weekly quota directly from the live school scheduleMap
+  useEffect(() => {
+    if (!scheduleMap || staffList.length === 0) return;
+    const hasAnyScheduleRows = Object.values(scheduleMap).some(rows => Array.isArray(rows) && rows.length > 0);
+    if (!hasAnyScheduleRows) return;
+
+    let changed = false;
+    const syncedStaff = staffList.map(staff => {
+      const isExemptOrLeave =
+        isAdministrativeOrZero(staff) ||
+        staff.status === 'مجاز إجازة طويلة' ||
+        staff.status === 'منسب خارج المدرسة';
+
+      if (isExemptOrLeave) {
+        if (staff.teachingQuota !== 0) {
+          changed = true;
+          return { ...staff, teachingQuota: 0 };
+        }
+        return staff;
+      }
+
+      let liveLessons = 0;
+      const liveClasses = new Set<string>();
+      Object.values(scheduleMap).forEach((dayRows: any) => {
+        if (!Array.isArray(dayRows)) return;
+        dayRows.forEach(row => {
+          if (!row?.lessons) return;
+          Object.values(row.lessons).forEach((cell: any) => {
+            if (cell && !cell.isOff && cell.teacherName && matchStaffWithScheduleCell(staff, cell.teacherName)) {
+              liveLessons++;
+              if (row.grade) liveClasses.add(`${row.grade} ${row.section || ''}`.trim());
+            }
+          });
+        });
+      });
+
+      if (liveLessons !== staff.teachingQuota) {
+        changed = true;
+        return {
+          ...staff,
+          teachingQuota: liveLessons,
+          classesTaught: liveClasses.size > 0 ? Array.from(liveClasses) : staff.classesTaught,
+          sectionsTaughtCount: liveClasses.size > 0 ? liveClasses.size : staff.sectionsTaughtCount
+        };
+      }
+      return staff;
+    });
+
+    if (changed) {
+      setStaffList(syncedStaff);
+      try {
+        localStorage.setItem('diyala_school_staff', JSON.stringify(syncedStaff));
+      } catch {}
+    }
+  }, [scheduleMap]);
 
   // Handlers for immediate inline update
   const handleJobTitleChange = (staffId: string, newJobTitle: string) => {

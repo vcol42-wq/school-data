@@ -28,20 +28,40 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!draft.firstName?.trim() || !draft.secondName?.trim() || !draft.thirdName?.trim()) {
+      alert('يرجى إدخال الاسم الثلاثي الكامل للطالب — حقل إلزامي.');
+      return;
+    }
+    if (!draft.motherName?.trim() || isUnknownFieldValue(draft.motherName)) {
+      alert('يرجى إدخال اسم الأم للطالب — حقل إلزامي.');
+      return;
+    }
+    if (!draft.currentGrade?.trim() || !draft.section?.trim()) {
+      alert('يرجى تحديد الصف والشعبة للطالب — حقل إلزامي.');
+      return;
+    }
     const cleanedFullName = [
       draft.firstName,
       draft.secondName,
       draft.thirdName,
       draft.fourthName,
       draft.titleName
-    ].map(x => String(x || '').trim()).filter(Boolean).join(' ').trim();
+    ].map(x => String(x || '').trim()).filter(v => v && !isUnknownFieldValue(v)).join(' ').trim();
 
     const normalizedDraft: Student = {
       ...draft,
+      firstName: draft.firstName.trim(),
+      secondName: draft.secondName.trim(),
+      thirdName: draft.thirdName.trim(),
+      fourthName: String(draft.fourthName || '').trim() || UNKNOWN_FIELD_LABEL,
+      titleName: String(draft.titleName || '').trim() || UNKNOWN_FIELD_LABEL,
       fullName: cleanedFullName || draft.fullName,
+      currentGrade: draft.currentGrade.trim(),
+      section: draft.section.trim(),
       recordNumber: String(draft.recordNumber || '').trim() || UNKNOWN_FIELD_LABEL,
       registerPageNumber: String(draft.registerPageNumber || '').trim() || UNKNOWN_FIELD_LABEL,
-      motherName: String(draft.motherName || '').trim() || UNKNOWN_FIELD_LABEL,
+      motherName: draft.motherName.trim(),
+      birthDate: String(draft.birthDate || '').trim() || UNKNOWN_FIELD_LABEL,
       nationalCardNumber: String(draft.nationalCardNumber || '').trim() || UNKNOWN_FIELD_LABEL,
       guardianPhone: String(draft.guardianPhone || '').trim() || UNKNOWN_FIELD_LABEL,
       address: String(draft.address || '').trim() || UNKNOWN_FIELD_LABEL,
@@ -136,13 +156,14 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 />
               </div>
               <div>
-                <label className="text-slate-800 font-bold block mb-1">اسم الأم الثلاثي:</label>
+                <label className="text-slate-800 font-bold block mb-1">اسم الأم <span className="text-rose-600">*</span>:</label>
                 <input
                   type="text"
+                  required
                   value={editableValue(draft.motherName)}
                   onChange={e => setDraft({ ...draft, motherName: e.target.value })}
-                  placeholder="لا يوجد"
-                  className="w-full p-2 border-2 border-slate-300 rounded-xl bg-white text-purple-900 font-black focus:border-emerald-600 outline-none"
+                  placeholder="أدخل اسم الأم (إلزامي)"
+                  className="w-full p-2 border-2 border-purple-300 rounded-xl bg-white text-purple-900 font-black focus:border-purple-600 outline-none"
                 />
               </div>
               <div>

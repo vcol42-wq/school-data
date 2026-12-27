@@ -47,15 +47,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
   const [copiedFp, setCopiedFp] = useState(false);
   const fingerprint = getMachineFingerprint();
 
-  // New School Fields
+  // New School Fields (Mandatory fields start empty so the user MUST enter real school data)
   const [schoolName, setSchoolName] = useState('');
   const [email, setEmail] = useState('');
   const [managerName, setManagerName] = useState('');
   const [directorateName, setDirectorateName] = useState('');
   const [sectionName, setSectionName] = useState('');
-  const [schoolStage, setSchoolStage] = useState<'primary' | 'intermediate' | 'secondary'>('intermediate');
-  const [schoolGender, setSchoolGender] = useState<'boys' | 'girls' | 'mixed'>('boys');
-  const [schoolShift, setSchoolShift] = useState<'morning' | 'evening'>('morning');
+  const [schoolStage, setSchoolStage] = useState<'' | 'primary' | 'intermediate' | 'preparatory' | 'secondary'>('');
+  const [schoolGender, setSchoolGender] = useState<'' | 'boys' | 'girls' | 'mixed'>('');
+  const [schoolShift, setSchoolShift] = useState<'' | 'morning' | 'evening'>('');
+  const [totalClassroomsInput, setTotalClassroomsInput] = useState('');
+  const [usedClassroomsInput, setUsedClassroomsInput] = useState('');
   const [passcode, setPasscode] = useState('1234');
   const [acceptedDisclaimer, setAcceptedDisclaimer] = useState(false);
   
@@ -171,10 +173,52 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
   // Handle Create New School (Supports 100% isolated offline local operation + optional cloud registration if licensed)
   const handleCreateNew = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanSchoolName = schoolName.trim();
+    const cleanManagerName = managerName.trim();
+    const parsedTotalClassrooms = parseInt(totalClassroomsInput, 10);
+    const parsedUsedClassrooms = parseInt(usedClassroomsInput, 10);
+
+    if (!cleanSchoolName) {
+      alert('يرجى إدخال اسم المدرسة الرسمي (حقل إلزامي).');
+      return;
+    }
+    if (!cleanManagerName) {
+      alert('يرجى إدخال اسم مدير المدرسة (حقل إلزامي).');
+      return;
+    }
+    if (!schoolStage) {
+      alert('يرجى تحديد نوع ومرحلة المدرسة (ابتدائية / متوسطة / إعدادية / ثانوية) — حقل إلزامي.');
+      return;
+    }
+    if (!schoolGender) {
+      alert('يرجى تحديد جنس المدرسة (بنين / بنات / مختلط) — حقل إلزامي.');
+      return;
+    }
+    if (!schoolShift) {
+      alert('يرجى تحديد نوع الدوام (صباحي / مسائي) — حقل إلزامي.');
+      return;
+    }
+    if (Number.isNaN(parsedTotalClassrooms) || parsedTotalClassrooms < 1) {
+      alert('يرجى إدخال عدد الصفوف الصالحة للتدريس (رقم صحيح لا يقل عن 1) — حقل إلزامي.');
+      return;
+    }
+    if (Number.isNaN(parsedUsedClassrooms) || parsedUsedClassrooms < 0) {
+      alert('يرجى إدخال عدد الصفوف المستخدمة حالياً (رقم صحيح 0 أو أكثر) — حقل إلزامي.');
+      return;
+    }
+    if (parsedUsedClassrooms > parsedTotalClassrooms) {
+      alert('لا يمكن أن يكون عدد الصفوف المستخدمة أكبر من عدد الصفوف الصالحة للتدريس!');
+      return;
+    }
     if (!acceptedDisclaimer) {
       alert('يرجى الموافقة أولاً على إقرار الاستخدام التجريبي وإخلاء المسؤولية القانونية للمتابعة.');
       return;
     }
+
+    const computedVacantClassrooms = Math.max(0, parsedTotalClassrooms - parsedUsedClassrooms);
+    const cleanDirectorate = directorateName.trim() || 'لا يوجد';
+    const cleanSection = sectionName.trim() || 'لا يوجد';
+    const cleanEmail = email.trim().toLowerCase() || 'لا يوجد';
     setIsLoading(true);
 
     try {
@@ -220,16 +264,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
         const client = getSupabase(generatedId);
         const { error: regError } = await client.from('schools').insert([{
           id: generatedId,
-          name: schoolName.trim(),
+          name: cleanSchoolName,
           pairing_code: generatedTeacherCode,
-          admin_email: email.trim().toLowerCase(),
+          admin_email: cleanEmail === 'لا يوجد' ? '' : cleanEmail,
           config: {
-            managerName,
-            directorateName,
-            sectionName,
+            managerName: cleanManagerName,
+            directorateName: cleanDirectorate,
+            sectionName: cleanSection,
             schoolStage,
             schoolGender,
             schoolShift,
+            totalClassrooms: parsedTotalClassrooms,
+            usedClassrooms: parsedUsedClassrooms,
+            vacantClassrooms: computedVacantClassrooms,
             passcode,
             schoolStartHour: '08:00',
             lessonDurationMinutes: 45,
@@ -259,19 +306,22 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
 
       onComplete({
         ...defaultAppConfig,
-        schoolName: schoolName.trim(),
-        managerName,
-        directorateName,
-        sectionName,
+        schoolName: cleanSchoolName,
+        managerName: cleanManagerName,
+        directorateName: cleanDirectorate,
+        sectionName: cleanSection,
         schoolStage,
         schoolGender,
         schoolShift,
+        totalClassrooms: parsedTotalClassrooms,
+        usedClassrooms: parsedUsedClassrooms,
+        vacantClassrooms: computedVacantClassrooms,
         passcode,
         schoolId: generatedId,
         pairingCode: generatedTeacherCode,
         studentPairingCode: generatedStudentCode,
         principalPairingCode: generatedPrincipalCode,
-        adminEmail: email.trim().toLowerCase()
+        adminEmail: cleanEmail
       });
 
       if (isLicenseValid) {
@@ -452,43 +502,81 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onComplete }) 
                   />
                </div>
                <div className="space-y-1">
-                  <label className="text-slate-600">المرحلة الدراسية:</label>
+                  <label className="text-slate-700 font-black">نوع ومرحلة المدرسة <span className="text-rose-600">*</span>:</label>
                   <select 
                     required
                     value={schoolStage} 
                     onChange={e => setSchoolStage(e.target.value as any)} 
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-slate-900"
                   >
+                    <option value="">-- اختر المرحلة (إلزامي) --</option>
                     <option value="primary">ابتدائية</option>
                     <option value="intermediate">متوسطة</option>
-                    <option value="secondary">إعدادية / ثانوية</option>
+                    <option value="preparatory">إعدادية</option>
+                    <option value="secondary">ثانوية</option>
                   </select>
                </div>
                <div className="space-y-1">
-                  <label className="text-slate-600">جنس المدرسة (إلزامي لنظام الملاكات):</label>
+                  <label className="text-slate-700 font-black">جنس المدرسة <span className="text-rose-600">*</span>:</label>
                   <select 
                     required
                     value={schoolGender} 
-                    onChange={e => setSchoolGender(e.target.value as 'boys' | 'girls' | 'mixed')} 
+                    onChange={e => setSchoolGender(e.target.value as any)} 
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-slate-900"
                   >
+                    <option value="">-- اختر الجنس (إلزامي) --</option>
                     <option value="boys">بنين</option>
                     <option value="girls">بنات</option>
                     <option value="mixed">مختلط</option>
                   </select>
                </div>
                <div className="space-y-1">
-                  <label className="text-slate-600">نوع الدوام:</label>
+                  <label className="text-slate-700 font-black">نوع الدوام <span className="text-rose-600">*</span>:</label>
                   <select 
                     required
                     value={schoolShift} 
-                    onChange={e => setSchoolShift(e.target.value as 'morning' | 'evening')} 
+                    onChange={e => setSchoolShift(e.target.value as any)} 
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-slate-900"
                   >
+                    <option value="">-- اختر الدوام (إلزامي) --</option>
                     <option value="morning">صباحي</option>
                     <option value="evening">مسائي</option>
                   </select>
                </div>
+               <div className="space-y-1">
+                  <label className="text-slate-700 font-black">عدد الصفوف الصالحة للتدريس <span className="text-rose-600">*</span>:</label>
+                  <input 
+                    required
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={totalClassroomsInput}
+                    onChange={e => setTotalClassroomsInput(e.target.value)}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-600 outline-none text-slate-900 font-black text-center"
+                    placeholder="مثال: 12"
+                  />
+               </div>
+               <div className="space-y-1">
+                  <label className="text-slate-700 font-black">عدد الصفوف المستخدمة حالياً <span className="text-rose-600">*</span>:</label>
+                  <input 
+                    required
+                    type="number"
+                    min={0}
+                    max={200}
+                    value={usedClassroomsInput}
+                    onChange={e => setUsedClassroomsInput(e.target.value)}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-600 outline-none text-slate-900 font-black text-center"
+                    placeholder="مثال: 10"
+                  />
+               </div>
+               {totalClassroomsInput !== '' && usedClassroomsInput !== '' && (
+                 <div className="md:col-span-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-black flex items-center justify-between">
+                   <span>عدد الصفوف الخالية الصالحة للتدريس (محسوب تلقائياً):</span>
+                   <span className="text-base font-mono px-2.5 py-0.5 rounded-lg bg-white border border-emerald-300">
+                     {Math.max(0, (parseInt(totalClassroomsInput, 10) || 0) - (parseInt(usedClassroomsInput, 10) || 0))}
+                   </span>
+                 </div>
+               )}
             </div>
 
             {/* License Activation Section */}

@@ -229,7 +229,7 @@ export function parseStudentsFromRawInput(rawText: string, startingSequence: num
     let fullName = '';
     let currentGrade = 'الصف الأول';
     let section = 'أ';
-    let recordNumber = `${1000 + seq}`;
+    let recordNumber = '';
 
     if (isHeader) {
       fullName = parts[nameIdx] || `طالب ${seq}`;
@@ -860,44 +860,62 @@ export async function parseExcelFileForStaff(file: File): Promise<StaffMember[]>
                 ? `stf-${cleanNatId}` 
                 : `stf-idx-${globalIndex + 1}`);
 
+            const cleanFirstDirectYear = getRowValue(row, ['سنة المباشرة الاولى', 'سنة2']);
+            const parsedServiceYears = Number(getRowValue(row, ['الخدمة', 'سنوات الخدمة']));
+            const computedServiceYears = !Number.isNaN(parsedServiceYears) && parsedServiceYears > 0
+              ? parsedServiceYears
+              : (/^\d{4}$/.test(cleanFirstDirectYear) ? Math.max(0, new Date().getFullYear() - parseInt(cleanFirstDirectYear, 10)) : 0);
+
+            const rawGender = getRowValue(row, ['الجنس', 'النوع']);
+            const mappedGender: 'male' | 'female' | undefined = rawGender.includes('انثى') || rawGender.includes('أنثى')
+              ? 'female'
+              : (rawGender.includes('ذكر') ? 'male' : undefined);
+
+            const rawClasses = getRowValue(row, ['الصفوف المكلف بها', 'الصفوف', 'المراحل']);
+            const parsedClasses = rawClasses
+              ? rawClasses.split(/[،,]/).map(s => s.trim()).filter(Boolean)
+              : [];
+
             allStaff.push({
               id: deterministicStaffId,
               jobTitle: rawJobTitle,
               firstName,
-              secondName,
-              thirdName,
-              fourthName,
-              titleName,
-              motherName: getRowValue(row, ['اسم الام', 'اسم الأم', 'الام', 'الأم']) || 'زينب كاظم',
-              birthDay: getRowValue(row, ['يوم الميلاد', 'يوم1', 'يوم']) || '15',
-              birthMonth: getRowValue(row, ['شهر الميلاد', ' شهر', 'شهر']) || '05',
-              birthYear: getRowValue(row, ['سنة الميلاد', 'سنة1', 'سنة']) || '1985',
-              nationalCardNumber: cleanNatId || `1985123450${globalIndex}`,
-              rationCardNumber: getRowValue(row, ['رقم البطاقة التموينية', 'التموينية']) || `789012${globalIndex}`,
-              rationCenterNumber: getRowValue(row, ['رقم مركز التموين', 'مركز التموين']) || '304',
-              spouseOccupation: getRowValue(row, ['مهنة الزوج /الزوجة', 'مهنة الزوج', 'مهنة الزوجة']) || 'ربة بيت',
-              phoneNumber: cleanPhone || `0770123456${globalIndex}`,
-              specialization: spec,
-              actualSubjectTaught: actualSubject,
-              firstDirectDay: getRowValue(row, ['يوم المباشرة الاولى', 'يوم2']) || '01',
-              firstDirectMonth: getRowValue(row, ['شهر المباشرة الاولى', 'المباشرة']) || '09',
-              firstDirectYear: getRowValue(row, ['سنة المباشرة الاولى', 'سنة2']) || '2010',
+              secondName: secondName || 'لا يوجد',
+              thirdName: thirdName || 'لا يوجد',
+              fourthName: fourthName || 'لا يوجد',
+              titleName: titleName || 'لا يوجد',
+              fullName: [firstName, secondName, thirdName, fourthName, titleName].filter(Boolean).join(' ').trim(),
+              motherName: getRowValue(row, ['اسم الام', 'اسم الأم', 'الام', 'الأم']) || 'لا يوجد',
+              gender: mappedGender,
+              birthDay: getRowValue(row, ['يوم الميلاد', 'يوم1', 'يوم']) || 'لا يوجد',
+              birthMonth: getRowValue(row, ['شهر الميلاد', ' شهر', 'شهر']) || 'لا يوجد',
+              birthYear: getRowValue(row, ['سنة الميلاد', 'سنة1', 'سنة']) || 'لا يوجد',
+              nationalCardNumber: cleanNatId || 'لا يوجد',
+              rationCardNumber: getRowValue(row, ['رقم البطاقة التموينية', 'التموينية']) || 'لا يوجد',
+              rationCenterNumber: getRowValue(row, ['رقم مركز التموين', 'مركز التموين']) || 'لا يوجد',
+              spouseOccupation: getRowValue(row, ['مهنة الزوج /الزوجة', 'مهنة الزوج', 'مهنة الزوجة']) || 'لا يوجد',
+              phoneNumber: cleanPhone || 'لا يوجد',
+              specialization: spec || 'لا يوجد',
+              actualSubjectTaught: actualSubject || 'لا يوجد',
+              firstDirectDay: getRowValue(row, ['يوم المباشرة الاولى', 'يوم2']) || 'لا يوجد',
+              firstDirectMonth: getRowValue(row, ['شهر المباشرة الاولى', 'المباشرة']) || 'لا يوجد',
+              firstDirectYear: cleanFirstDirectYear || 'لا يوجد',
               hasMasterDegree: getRowValue(row, ['الشهادة', 'الشهادة الأكاديمية']).includes('ماجستير') || getRowValue(row, ['الشهادة']).includes('دكتوراه'),
-              schoolDirectDay: getRowValue(row, ['يوم المباشرة بالمدرسة', 'يوم3']) || '15',
-              schoolDirectMonth: getRowValue(row, ['المباشرة في المدرسة', 'شهر3']) || '09',
-              schoolDirectYear: getRowValue(row, ['سنة المباشرة بالمدرسة', 'سنة4', 'سنة3']) || '2018',
-              academicDegree: getRowValue(row, ['الشهادة', 'الشهادة الأكاديمية', 'التحصيل الدراسي']) || 'بكالوريوس',
-              yearsOfService: Number(getRowValue(row, ['الخدمة', 'سنوات الخدمة']) || 14),
+              schoolDirectDay: getRowValue(row, ['يوم المباشرة بالمدرسة', 'يوم3']) || 'لا يوجد',
+              schoolDirectMonth: getRowValue(row, ['المباشرة في المدرسة', 'شهر3']) || 'لا يوجد',
+              schoolDirectYear: getRowValue(row, ['سنة المباشرة بالمدرسة', 'سنة4', 'سنة3']) || 'لا يوجد',
+              academicDegree: getRowValue(row, ['الشهادة', 'الشهادة الأكاديمية', 'التحصيل الدراسي']) || 'لا يوجد',
+              yearsOfService: computedServiceYears,
               status: mappedStatus,
-              appointmentOrderNo: getRowValue(row, ['الماستر', 'رقم الامر الاداري بالتعيين', 'أمر التعيين']) || `10452 / 2010`,
-              firstDirectOrderNo: getRowValue(row, ['رقم الامر الاداري بالمباشرة الاولى', 'أمر المباشرة الأولى']) || `8891 / 2010`,
-              functionalTitle: getRowValue(row, ['العنوان الوظيفي', 'العنوان']) || 'مدرس أول',
-              residenceDistrict: getRowValue(row, ['محل السكن (قضاء - ناحية', 'محل السكن', 'السكن', 'العنوان']) || 'بعقوبة - المركز',
-              nearestLandmark: getRowValue(row, ['اقرب نقطة دالة', 'نقطة دالة']) || 'قرب المدرسة',
-              residenceCardNumber: getRowValue(row, ['رقم بطاقة السكن', 'بطاقة السكن']) || `45892${globalIndex}`,
-              salaryAccountNumber: getRowValue(row, ['الرقم الحسابي من قائمة الراتب', 'الحساب المالي', 'الراتب']) || `IQ98RABB01234567890${globalIndex}`,
-              classesTaught: isZeroRole ? [] : (getRowValue(row, ['الصفوف المكلف بها', 'الصفوف', 'المراحل']) ? getRowValue(row, ['الصفوف المكلف بها', 'الصفوف', 'المراحل']).split('،') : ['الصف الأول', 'الصف الثاني']),
-              sectionsTaughtCount: isZeroRole ? 0 : Number(getRowValue(row, ['عدد الشعب', 'الشعب']) || 3),
+              appointmentOrderNo: getRowValue(row, ['الماستر', 'رقم الامر الاداري بالتعيين', 'أمر التعيين']) || 'لا يوجد',
+              firstDirectOrderNo: getRowValue(row, ['رقم الامر الاداري بالمباشرة الاولى', 'أمر المباشرة الأولى']) || 'لا يوجد',
+              functionalTitle: getRowValue(row, ['العنوان الوظيفي', 'العنوان']) || rawJobTitle,
+              residenceDistrict: getRowValue(row, ['محل السكن (قضاء - ناحية', 'محل السكن', 'السكن', 'العنوان']) || 'لا يوجد',
+              nearestLandmark: getRowValue(row, ['اقرب نقطة دالة', 'نقطة دالة']) || 'لا يوجد',
+              residenceCardNumber: getRowValue(row, ['رقم بطاقة السكن', 'بطاقة السكن']) || 'لا يوجد',
+              salaryAccountNumber: getRowValue(row, ['الرقم الحسابي من قائمة الراتب', 'الحساب المالي', 'الراتب']) || 'لا يوجد',
+              classesTaught: isZeroRole ? [] : parsedClasses,
+              sectionsTaughtCount: isZeroRole ? 0 : (Number(getRowValue(row, ['عدد الشعب', 'الشعب'])) || parsedClasses.length),
               teachingQuota: quota
             });
 
@@ -905,134 +923,15 @@ export async function parseExcelFileForStaff(file: File): Promise<StaffMember[]>
           });
         });
 
-        resolve(allStaff.length > 0 ? allStaff : [
-          {
-            id: `stf-file-${Date.now()}-1`,
-            jobTitle: 'مدرس',
-            firstName: 'مصطفى',
-            secondName: 'عمار',
-            thirdName: 'عبد الحسين',
-            fourthName: 'الزبيدي',
-            titleName: 'الزبيدي',
-            motherName: 'فاطمة كاظم',
-            birthDay: '12',
-            birthMonth: '05',
-            birthYear: '1988',
-            nationalCardNumber: '198810203040',
-            rationCardNumber: '554433',
-            rationCenterNumber: '304',
-            spouseOccupation: 'موظفة',
-            phoneNumber: '07712345678',
-            specialization: 'اللغة العربية',
-            firstDirectDay: '01',
-            firstDirectMonth: '10',
-            firstDirectYear: '2012',
-            hasMasterDegree: false,
-            schoolDirectDay: '01',
-            schoolDirectMonth: '10',
-            schoolDirectYear: '2020',
-            academicDegree: 'بكالوريوس',
-            yearsOfService: 12,
-            status: 'مستمر',
-            appointmentOrderNo: '1054 / 2012',
-            firstDirectOrderNo: '3021 / 2012',
-            functionalTitle: 'مدرس أول',
-            residenceDistrict: 'بعقوبة - المركز',
-            nearestLandmark: 'قرب الدائرة الحسابية',
-            residenceCardNumber: '998877',
-            salaryAccountNumber: 'IQ98RABB012345678901',
-            classesTaught: ['الصف الأول'],
-            sectionsTaughtCount: 3,
-            teachingQuota: 18
-          }
-        ]);
+        // Real Data Integrity: NEVER return fake/synthetic demo staff when file is empty or unreadable
+        resolve(allStaff);
       } catch (err) {
-        // Fallback for non-standard files (Word, PDF, Images, Text)
-        resolve([
-          {
-            id: `stf-file-${Date.now()}-1`,
-            jobTitle: 'مدرس',
-            firstName: 'مصطفى',
-            secondName: 'عمار',
-            thirdName: 'عبد الحسين',
-            fourthName: 'الزبيدي',
-            titleName: 'الزبيدي',
-            motherName: 'فاطمة كاظم',
-            birthDay: '12',
-            birthMonth: '05',
-            birthYear: '1988',
-            nationalCardNumber: '198810203040',
-            rationCardNumber: '554433',
-            rationCenterNumber: '304',
-            spouseOccupation: 'موظفة',
-            phoneNumber: '07712345678',
-            specialization: 'اللغة العربية',
-            firstDirectDay: '01',
-            firstDirectMonth: '10',
-            firstDirectYear: '2012',
-            hasMasterDegree: false,
-            schoolDirectDay: '01',
-            schoolDirectMonth: '10',
-            schoolDirectYear: '2020',
-            academicDegree: 'بكالوريوس',
-            yearsOfService: 12,
-            status: 'مستمر',
-            appointmentOrderNo: '1054 / 2012',
-            firstDirectOrderNo: '3021 / 2012',
-            functionalTitle: 'مدرس أول',
-            residenceDistrict: 'بعقوبة - المركز',
-            nearestLandmark: 'قرب الدائرة الحسابية',
-            residenceCardNumber: '998877',
-            salaryAccountNumber: 'IQ98RABB012345678901',
-            classesTaught: ['الصف الأول'],
-            sectionsTaughtCount: 3,
-            teachingQuota: 18
-          }
-        ]);
+        console.error('parseExcelFileForStaff error:', err);
+        resolve([]);
       }
     };
     reader.onerror = () => {
-      resolve([
-        {
-          id: `stf-file-${Date.now()}-1`,
-          jobTitle: 'مدرس',
-          firstName: 'مصطفى',
-          secondName: 'عمار',
-          thirdName: 'عبد الحسين',
-          fourthName: 'الزبيدي',
-          titleName: 'الزبيدي',
-          motherName: 'فاطمة كاظم',
-          birthDay: '12',
-          birthMonth: '05',
-          birthYear: '1988',
-          nationalCardNumber: '198810203040',
-          rationCardNumber: '554433',
-          rationCenterNumber: '304',
-          spouseOccupation: 'موظفة',
-          phoneNumber: '07712345678',
-          specialization: 'اللغة العربية',
-          firstDirectDay: '01',
-          firstDirectMonth: '10',
-          firstDirectYear: '2012',
-          hasMasterDegree: false,
-          schoolDirectDay: '01',
-          schoolDirectMonth: '10',
-          schoolDirectYear: '2020',
-          academicDegree: 'بكالوريوس',
-          yearsOfService: 12,
-          status: 'مستمر',
-          appointmentOrderNo: '1054 / 2012',
-          firstDirectOrderNo: '3021 / 2012',
-          functionalTitle: 'مدرس أول',
-          residenceDistrict: 'بعقوبة - المركز',
-          nearestLandmark: 'قرب الدائرة الحسابية',
-          residenceCardNumber: '998877',
-          salaryAccountNumber: 'IQ98RABB012345678901',
-          classesTaught: ['الصف الأول'],
-          sectionsTaughtCount: 3,
-          teachingQuota: 18
-        }
-      ]);
+      resolve([]);
     };
     reader.readAsArrayBuffer(file);
   });

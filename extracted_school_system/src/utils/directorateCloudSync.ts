@@ -23,11 +23,56 @@ export interface CloudStaffMemberSummary {
   legal_quota: number;
   diff_hours: number; // legal_quota - assigned_lessons (positive = remaining capacity)
   status: string;
+  gender?: 'male' | 'female';
   duty_category: StaffDutyCategory;
   duty_label: string;
   counts_in_subject: boolean;
   school_direct_year: string;
   birth_year: string;
+}
+
+export interface AutoSettlementProposal {
+  id: string;
+  priorityRank: 1 | 2 | 3; // 1 = حاجة ماسة (بلا أستاذ) | 2 = مسدود مؤقتاً من اختصاص آخر | 3 = عجز نصاب
+  priorityLabel: string;
+  movementType: 'quota_completion' | 'reallocation';
+  movementLabel: string;
+  subject: string;
+  sourceSchoolId: string;
+  sourceSchoolName: string;
+  sourceSchoolShift: 'morning' | 'evening';
+  sourceSchoolGender: 'boys' | 'girls' | 'mixed';
+  targetSchoolId: string;
+  targetSchoolName: string;
+  targetSchoolShift: 'morning' | 'evening';
+  targetSchoolGender: 'boys' | 'girls' | 'mixed';
+  teacherName: string;
+  teacherGender: 'male' | 'female';
+  teacherDirectYear: string;
+  teacherAssignedLessons: number;
+  teacherLegalQuota: number;
+  lessonsToCover: number;
+  targetUnassignedLessons: number;
+  justifications: string[];
+}
+
+export interface UnresolvedVacancyAlert {
+  schoolId: string;
+  schoolName: string;
+  subject: string;
+  priorityRank: 1 | 2 | 3;
+  priorityLabel: string;
+  unassignedLessons: number;
+  shortageHours: number;
+  reason: string;
+}
+
+export interface AutoSettlementPlan {
+  proposals: AutoSettlementProposal[];
+  unresolvedVacancies: UnresolvedVacancyAlert[];
+  coveredUrgentCount: number;
+  totalHoursCovered: number;
+  generatedAt: string;
 }
 
 export interface CloudSubjectBalanceSummary {
@@ -38,6 +83,10 @@ export interface CloudSubjectBalanceSummary {
   assigned_lessons: number;
   diff_hours: number; // available_quota - required_lessons (+ = surplus, - = vacancy)
   status: 'balanced' | 'surplus' | 'vacancy';
+  unassigned_lessons?: number;            // عدد حصص المادة في الجدول بلا أستاذ (حاجة ماسة!)
+  covered_by_other_spec_lessons?: number; // عدد حصص المادة المشغولة مؤقتاً من اختصاص آخر لسد الشاغر
+  urgent_need?: boolean;                  // true إذا لم يُشغل الدرس من أي أستاذ (ولا حتى من اختصاص آخر)
+  urgent_need_label?: string;
 }
 
 export interface CloudStaffingSnapshot {
@@ -91,27 +140,34 @@ function classifyStaffDuty(
   specialization: string,
   actualSubject: string,
   status: string,
-  leaveType?: string
+  leaveType?: string,
+  excuseReason?: string
 ): { category: StaffDutyCategory; label: string; countsInSubject: boolean } {
   const stNorm = normalizeText(status || 'مستمر');
   const titleNorm = normalizeText(`${jobTitle || ''} ${functionalTitle || ''}`);
   const specNorm = normalizeText(`${specialization || ''} ${actualSubject || ''}`);
   const combined = `${titleNorm} ${specNorm}`;
+  const cleanExcuse = (excuseReason || leaveType || '').trim();
+  const hasRealExcuse = cleanExcuse.length > 1 && !normalizeText(cleanExcuse).includes('لا يوجد');
+  const excuseSuffix = hasRealExcuse ? ` — ${cleanExcuse}` : '';
 
   if (stNorm.includes('مجاز') || (leaveType && leaveType.trim().length > 1 && !normalizeText(leaveType).includes('لا يوجد'))) {
-    return { category: 'on_leave', label: 'مجاز إجازة طويلة (بدون حصص)', countsInSubject: false };
+    return { category: 'on_leave', label: `مجاز إجازة طويلة${excuseSuffix}`, countsInSubject: false };
   }
   if (stNorm.includes('منسب خارج')) {
-    return { category: 'transferred_out', label: 'منسب خارج المدرسة (بدون حصص)', countsInSubject: false };
+    return { category: 'transferred_out', label: `منسب خارج المدرسة${excuseSuffix}`, countsInSubject: false };
   }
   if (titleNorm.includes('معاون')) {
-    return { category: 'vice_principal', label: 'معاون مدير (إدارة / نصاب مخفف)', countsInSubject: false };
+    return { category: 'vice_principal', label: `معاون مدير${excuseSuffix || ' (إدارة / نصاب مخفف)'}`, countsInSubject: false };
   }
   if (titleNorm.includes('مدير')) {
-    return { category: 'principal', label: 'مدير مدرسة (إدارة / إعفاء أو نصاب مخفف)', countsInSubject: false };
+    return { category: 'principal', label: `مدير مدرسة${excuseSuffix || ' (إدارة — مستثنى من العد)'}`, countsInSubject: false };
   }
   if (combined.includes('مرشد') || combined.includes('ارشاد')) {
-    return { category: 'counselor', label: 'مرشد تربوي (مكلّف بالإرشاد — بدون حصص)', countsInSubject: false };
+    return { category: 'counselor', label: `مرشد تربوي${excuseSuffix || ' (مكلّف بالإرشاد)'}`, countsInSubject: false };
+  }
+  if (stNorm.includes('عذر') || stNorm.includes('مكلف')) {
+    return { category: 'special_duty', label: `مكلّف / لديه عذر رسمي${excuseSuffix}`, countsInSubject: false };
   }
   if (
     combined.includes('كاتب') ||
@@ -270,6 +326,9 @@ function inferSchoolShift(config: AppConfig): 'morning' | 'evening' {
 }
 
 function computeLegalQuotaForStaff(member: StaffMember, sectionsCount: number): number {
+  if (typeof member.legalQuota === 'number' && !Number.isNaN(member.legalQuota) && member.legalQuota >= 0) {
+    return member.legalQuota;
+  }
   const titleNorm = normalizeText(`${member.jobTitle || ''} ${member.functionalTitle || ''}`);
   if (titleNorm.includes('مدير')) {
     return sectionsCount >= 10 ? 0 : 4;
@@ -330,9 +389,11 @@ export function buildCloudStaffingSnapshot(
     if (g) studentSections.add(`${g}|${sec}`);
   });
 
-  // Analyze actual scheduleMap for exact weekly lesson counts per teacher and per subject
+  // Analyze actual scheduleMap for exact weekly lesson counts per teacher, per subject, unassigned (teacher-less) lessons, and cross-specialization coverage
   const scheduleTeacherCounts = new Map<string, number>();
   const scheduleSubjectCounts = new Map<string, number>();
+  const scheduleUnassignedBySubject = new Map<string, number>();
+  const scheduleSubjectTeacherLessons = new Map<string, Map<string, number>>();
   let maxScheduleRows = 0;
 
   if (scheduleMap) {
@@ -354,11 +415,22 @@ export function buildCloudStaffingSnapshot(
           if (!cell || cell.isOff) return;
           const rawSub = (cell.subject || '').trim();
           const stdSub = standardizeSubjectName(rawSub);
+          const teacherNorm = normalizeText(cell.teacherName || '');
+          const isTeacherVacant = !teacherNorm || teacherNorm.includes('شاغر') || teacherNorm.includes('بلا استاذ') || teacherNorm.includes('غير مخصص');
+
           if (stdSub && !isNonTeachingSubject(stdSub)) {
             scheduleSubjectCounts.set(stdSub, (scheduleSubjectCounts.get(stdSub) || 0) + 1);
+            if (isTeacherVacant) {
+              scheduleUnassignedBySubject.set(stdSub, (scheduleUnassignedBySubject.get(stdSub) || 0) + 1);
+            } else {
+              if (!scheduleSubjectTeacherLessons.has(stdSub)) {
+                scheduleSubjectTeacherLessons.set(stdSub, new Map());
+              }
+              const subTeacherMap = scheduleSubjectTeacherLessons.get(stdSub)!;
+              subTeacherMap.set(teacherNorm, (subTeacherMap.get(teacherNorm) || 0) + 1);
+            }
           }
-          const teacherNorm = normalizeText(cell.teacherName || '');
-          if (teacherNorm && !teacherNorm.includes('شاغر')) {
+          if (!isTeacherVacant) {
             scheduleTeacherCounts.set(teacherNorm, (scheduleTeacherCounts.get(teacherNorm) || 0) + 1);
           }
         });
@@ -389,7 +461,8 @@ export function buildCloudStaffingSnapshot(
       member.specialization || '',
       member.actualSubjectTaught || '',
       member.status || 'مستمر',
-      member.leaveType
+      member.leaveType,
+      member.excuseReason
     );
 
     // Match teacher's actual lessons strictly from scheduleMap first, else fallback to teachingQuota
@@ -417,6 +490,7 @@ export function buildCloudStaffingSnapshot(
       legal_quota: legalQuota,
       diff_hours: Math.max(0, legalQuota) - assignedLessons,
       status: member.status || 'مستمر',
+      gender: member.gender,
       duty_category: duty.category,
       duty_label: duty.label,
       counts_in_subject: duty.countsInSubject,
@@ -469,13 +543,38 @@ export function buildCloudStaffingSnapshot(
       const defaultPerSection = defaultLessonsMap[subject] || 3;
       const requiredLessons = fromSchedule > 0 ? fromSchedule : Math.max(assignedLessons, sectionsCount * defaultPerSection);
 
+      const unassignedLessons = scheduleUnassignedBySubject.get(subject) || 0;
+      let coveredByOtherSpecLessons = 0;
+      const subTeachersMap = scheduleSubjectTeacherLessons.get(subject);
+      if (subTeachersMap) {
+        subTeachersMap.forEach((lessonCnt, teacherNorm) => {
+          const matchedStaff = staffSummaries.find((st) => {
+            const sn = normalizeText(st.name);
+            return sn === teacherNorm || sn.startsWith(teacherNorm + ' ') || teacherNorm.startsWith(sn + ' ');
+          });
+          if (matchedStaff) {
+            const specStd = standardizeSubjectName(matchedStaff.specialization || '');
+            if (specStd && normalizeText(specStd) !== normalizeText(subject)) {
+              coveredByOtherSpecLessons += lessonCnt;
+            }
+          }
+        });
+      }
+
       const diffHours = availableQuota - requiredLessons;
       let status: 'balanced' | 'surplus' | 'vacancy' = 'balanced';
-      if (diffHours <= -8) {
+      if (unassignedLessons > 0 || diffHours <= -8) {
         status = 'vacancy';
       } else if (diffHours >= 12) {
         status = 'surplus';
       }
+
+      const urgentNeed = unassignedLessons > 0;
+      const urgentNeedLabel = urgentNeed
+        ? `🚨 حاجة ماسة (${unassignedLessons} حصة بلا أستاذ)`
+        : coveredByOtherSpecLessons > 0
+          ? `⚠️ مسدود مؤقتاً من اختصاص آخر (${coveredByOtherSpecLessons} حصة)`
+          : 'لا توجد حاجة ماسة';
 
       subjectSummary.push({
         subject,
@@ -484,7 +583,11 @@ export function buildCloudStaffingSnapshot(
         available_quota: availableQuota,
         assigned_lessons: assignedLessons,
         diff_hours: diffHours,
-        status
+        status,
+        unassigned_lessons: unassignedLessons,
+        covered_by_other_spec_lessons: coveredByOtherSpecLessons,
+        urgent_need: urgentNeed,
+        urgent_need_label: urgentNeedLabel
       });
     });
 
@@ -577,6 +680,8 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
         const schedTeacherCounts = new Map<string, number>();
         const schedTeacherSubjects = new Map<string, Map<string, number>>();
         const schedSubjectCounts = new Map<string, number>();
+        const schedUnassignedBySubject = new Map<string, number>();
+        const schedSubjectTeacherLessons = new Map<string, Map<string, number>>();
         let maxSchedRows = 0;
 
         if (liveSchedule) {
@@ -597,12 +702,21 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
               cells.forEach((cell: any) => {
                 if (!cell || cell.isOff) return;
                 const stdSub = standardizeSubjectName(String(cell.subject || '').trim());
-                if (stdSub && !isNonTeachingSubject(stdSub)) {
-                  schedSubjectCounts.set(stdSub, (schedSubjectCounts.get(stdSub) || 0) + 1);
-                }
                 const tRaw = String(cell.teacherName || '').trim();
                 const tNorm = normalizeText(tRaw);
-                if (tNorm && !tNorm.includes('شاغر')) {
+                const isTeacherVacant = !tNorm || tNorm.includes('شاغر') || tNorm.includes('بلا استاذ') || tNorm.includes('غير مخصص');
+
+                if (stdSub && !isNonTeachingSubject(stdSub)) {
+                  schedSubjectCounts.set(stdSub, (schedSubjectCounts.get(stdSub) || 0) + 1);
+                  if (isTeacherVacant) {
+                    schedUnassignedBySubject.set(stdSub, (schedUnassignedBySubject.get(stdSub) || 0) + 1);
+                  } else {
+                    if (!schedSubjectTeacherLessons.has(stdSub)) schedSubjectTeacherLessons.set(stdSub, new Map());
+                    const sm = schedSubjectTeacherLessons.get(stdSub)!;
+                    sm.set(tNorm, (sm.get(tNorm) || 0) + 1);
+                  }
+                }
+                if (!isTeacherVacant) {
                   schedTeacherCounts.set(tNorm, (schedTeacherCounts.get(tNorm) || 0) + 1);
                   if (stdSub && !isNonTeachingSubject(stdSub)) {
                     if (!schedTeacherSubjects.has(tNorm)) schedTeacherSubjects.set(tNorm, new Map());
@@ -722,9 +836,34 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
                 : sectionsCount > 0
                   ? Math.max(assignedLessons, sectionsCount * (defMap[sub] || 3))
                   : assignedLessons;
+            const unassignedLessons = schedUnassignedBySubject.get(sub) || 0;
+
+            let coveredByOtherSpecLessons = 0;
+            const sm = schedSubjectTeacherLessons.get(sub);
+            if (sm) {
+              sm.forEach((lessonCnt, teacherNorm) => {
+                const matchedStaff = staffArr.find((st) => {
+                  const sn = normalizeText(st.name);
+                  return sn === teacherNorm || sn.startsWith(teacherNorm + ' ') || teacherNorm.startsWith(sn + ' ');
+                });
+                if (matchedStaff) {
+                  const specStd = standardizeSubjectName(matchedStaff.specialization || '');
+                  if (specStd && normalizeText(specStd) !== normalizeText(sub)) {
+                    coveredByOtherSpecLessons += lessonCnt;
+                  }
+                }
+              });
+            }
+
             const diffHours = availableQuota - requiredLessons;
             const status: 'balanced' | 'surplus' | 'vacancy' =
-              diffHours <= -8 ? 'vacancy' : diffHours >= 12 ? 'surplus' : 'balanced';
+              unassignedLessons > 0 || diffHours <= -8 ? 'vacancy' : diffHours >= 12 ? 'surplus' : 'balanced';
+            const urgentNeed = unassignedLessons > 0;
+            const urgentNeedLabel = urgentNeed
+              ? `🚨 حاجة ماسة (${unassignedLessons} حصة بلا أستاذ)`
+              : coveredByOtherSpecLessons > 0
+                ? `⚠️ مسدود مؤقتاً من اختصاص آخر (${coveredByOtherSpecLessons} حصة)`
+                : 'لا توجد حاجة ماسة';
             return {
               subject: sub,
               teachers_count: subTeachers.length,
@@ -732,7 +871,11 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
               available_quota: availableQuota,
               assigned_lessons: assignedLessons,
               diff_hours: diffHours,
-              status
+              status,
+              unassigned_lessons: unassignedLessons,
+              covered_by_other_spec_lessons: coveredByOtherSpecLessons,
+              urgent_need: urgentNeed,
+              urgent_need_label: urgentNeedLabel
             };
           });
       } else if (staffArr.length > 0) {
@@ -986,4 +1129,320 @@ export function buildSimulationStaffingPool(pool: SchoolTier): CloudStaffingSnap
       { 'الرياضيات': 36, 'اللغة العربية': 36, 'الفيزياء': 21, 'اللغة الإنكليزية': 30, 'الأحياء': 18 }
     )
   ];
+}
+
+function inferTeacherGenderFromSummary(
+  teacher: CloudStaffMemberSummary,
+  schoolGender: 'boys' | 'girls' | 'mixed'
+): 'male' | 'female' {
+  if (teacher.gender === 'male' || teacher.gender === 'female') return teacher.gender;
+  const firstToken = normalizeText(teacher.name).split(' ')[0] || '';
+  const commonFemaleHints = [
+    'فاطمه', 'زينب', 'مريم', 'زهراء', 'نور', 'هدى', 'سحر', 'رغد', 'ايمان', 'ميساء',
+    'سهاد', 'اسراء', 'دعاء', 'مروه', 'امنه', 'ساره', 'ضحى', 'ندى', 'منى', 'نهى',
+    'رنا', 'هبه', 'شيماء', 'علا', 'سجى', 'صفا', 'لمى', 'حنين', 'تبارك', 'بتول',
+    'بنين', 'غدير', 'ايه', 'الاء', 'وداد', 'انتصار', 'ابتسام', 'خوله', 'نادية', 'ناديه',
+    'سلوى', 'ليلى', 'عبير', 'اميره', 'حنان', 'اشواق', 'افراح', 'انوار', 'بشرى', 'امل'
+  ];
+  if (commonFemaleHints.includes(firstToken) || firstToken.endsWith('ه')) {
+    if (!['حمزه', 'اسامه', 'معاويه', 'طلحه', 'عكرمه', 'قتيبه', 'حذيفه', 'طه', 'عباده'].includes(firstToken)) {
+      return 'female';
+    }
+  }
+  if (schoolGender === 'girls') return 'female';
+  return 'male';
+}
+
+function parseDirectYearScore(yearStr?: string): number {
+  const digits = String(yearStr || '').replace(/\D/g, '');
+  const y = parseInt(digits.slice(0, 4), 10);
+  if (!Number.isNaN(y) && y >= 1970 && y <= 2035) return y;
+  return 0; // Unknown year sorted after known recent years
+}
+
+/**
+ * Automated Ministerial Staffing Settlement & Vacancy Coverage Engine
+ * Strict rules enforced:
+ * 1. Priority Order:
+ *    - Priority 1 (🚨 حاجة ماسة): Subject has teacher-less lessons in school schedule (`unassigned_lessons > 0`).
+ *    - Priority 2 (⚠️ مسدود مؤقتاً من اختصاص آخر): Subject has vacancy covered temporarily by another specialization.
+ *    - Priority 3 (📉 شاغر نصاب): Subject has quota deficit (`diff_hours <= -8`).
+ * 2. Strict Ministerial Movement Constraints:
+ *    - Same pool only (Primary inside Primary; Secondary unified together).
+ *    - Exclude Principal, Vice Principal, Counselor, Admin, On-Leave, Transferred-Out, and Special-Duty staff.
+ *    - Strictly PROHIBIT female teachers for Evening shift schools.
+ *    - Strongly prefer Male -> Boys schools & Female -> Girls schools.
+ *    - Priority of movement goes to MOST RECENTLY JOINED teacher (`school_direct_year` descending), then most spare quota.
+ *    - Automatically decides between Quota Completion (إكمال نصاب) vs Full Reallocation (نقل وتسوية ملاك).
+ */
+export function generateCloudAutoSettlementPlan(schools: CloudStaffingSnapshot[]): AutoSettlementPlan {
+  const proposals: AutoSettlementProposal[] = [];
+  const unresolvedVacancies: UnresolvedVacancyAlert[] = [];
+
+  // Track remaining spare hours per teacher across proposals so the same teacher isn't over-allocated
+  interface CandidatePoolEntry {
+    key: string;
+    school: CloudStaffingSnapshot;
+    teacher: CloudStaffMemberSummary;
+    gender: 'male' | 'female';
+    subjectNorm: string;
+    remainingSpareHours: number;
+    schoolHasFullSurplus: boolean;
+    directYearScore: number;
+  }
+
+  const candidatePool: CandidatePoolEntry[] = [];
+
+  schools.forEach((school) => {
+    const surplusSubjects = new Set(
+      (school.subject_summary || [])
+        .filter((s) => s.status === 'surplus' || s.diff_hours >= 4)
+        .map((s) => normalizeText(s.subject))
+    );
+
+    (school.staff || []).forEach((st, idx) => {
+      // Strictly exclude non-teaching, principals, vice principals, on-leave, transferred-out, and excused staff
+      if (!st.counts_in_subject) return;
+      if (
+        st.duty_category === 'principal' ||
+        st.duty_category === 'vice_principal' ||
+        st.duty_category === 'counselor' ||
+        st.duty_category === 'admin_staff' ||
+        st.duty_category === 'on_leave' ||
+        st.duty_category === 'transferred_out' ||
+        st.duty_category === 'special_duty'
+      ) {
+        return;
+      }
+
+      const spare = Math.max(0, (st.legal_quota || 0) - (st.assigned_lessons || 0));
+      const subNorm = normalizeText(st.actual_subject || st.specialization || '');
+      if (!subNorm || subNorm === 'عام') return;
+
+      const schoolSub = (school.subject_summary || []).find((s) => normalizeText(s.subject) === subNorm);
+      const schoolHasFullSurplus = Boolean(schoolSub && schoolSub.status === 'surplus');
+
+      // Eligible if teacher has >= 4 spare hours OR belongs to a school with full subject surplus
+      if (spare >= 4 || (schoolHasFullSurplus && surplusSubjects.has(subNorm))) {
+        candidatePool.push({
+          key: `${school.school_id}__${st.name}__${idx}`,
+          school,
+          teacher: st,
+          gender: inferTeacherGenderFromSummary(st, school.gender),
+          subjectNorm: subNorm,
+          remainingSpareHours: Math.max(spare, schoolHasFullSurplus ? 12 : spare),
+          schoolHasFullSurplus,
+          directYearScore: parseDirectYearScore(st.school_direct_year)
+        });
+      }
+    });
+  });
+
+  // Collect all target vacancies across schools & sort by strict Priority 1 -> 2 -> 3
+  interface TargetNeed {
+    school: CloudStaffingSnapshot;
+    sub: CloudSubjectBalanceSummary;
+    subjectNorm: string;
+    priorityRank: 1 | 2 | 3;
+    priorityLabel: string;
+    neededHours: number;
+    unassignedLessons: number;
+  }
+
+  const targetNeeds: TargetNeed[] = [];
+
+  schools.forEach((school) => {
+    (school.subject_summary || []).forEach((sub) => {
+      const unassigned = Number(sub.unassigned_lessons || 0);
+      const coveredOther = Number(sub.covered_by_other_spec_lessons || 0);
+      const deficit = Math.max(0, -sub.diff_hours);
+
+      if (unassigned > 0) {
+        targetNeeds.push({
+          school,
+          sub,
+          subjectNorm: normalizeText(sub.subject),
+          priorityRank: 1,
+          priorityLabel: 'الأولوية 1 — 🚨 حاجة ماسة (حصص بلا أستاذ)',
+          neededHours: Math.max(unassigned, deficit),
+          unassignedLessons: unassigned
+        });
+      } else if (sub.status === 'vacancy' && coveredOther > 0) {
+        targetNeeds.push({
+          school,
+          sub,
+          subjectNorm: normalizeText(sub.subject),
+          priorityRank: 2,
+          priorityLabel: 'الأولوية 2 — ⚠️ شاغر مسدود مؤقتاً من اختصاص آخر',
+          neededHours: Math.max(coveredOther, deficit),
+          unassignedLessons: 0
+        });
+      } else if (sub.status === 'vacancy') {
+        targetNeeds.push({
+          school,
+          sub,
+          subjectNorm: normalizeText(sub.subject),
+          priorityRank: 3,
+          priorityLabel: 'الأولوية 3 — 📉 عجز نصاب وشاغر ملاك',
+          neededHours: deficit,
+          unassignedLessons: 0
+        });
+      }
+    });
+  });
+
+  // Strict priority sorting: Priority 1 first, then highest unassigned lessons, then largest deficit
+  targetNeeds.sort(
+    (a, b) =>
+      a.priorityRank - b.priorityRank ||
+      b.unassignedLessons - a.unassignedLessons ||
+      b.neededHours - a.neededHours
+  );
+
+  let proposalSeq = 1;
+  let totalHoursCovered = 0;
+  const coveredUrgentKeys = new Set<string>();
+
+  for (const need of targetNeeds) {
+    let remainingNeed = need.neededHours;
+    let coveredAnyForThisNeed = false;
+
+    while (remainingNeed >= 4) {
+      // Find eligible candidates in same subject from OTHER schools inside the same pool
+      const eligible = candidatePool
+        .filter((c) => {
+          if (c.school.school_id === need.school.school_id) return false;
+          if (c.school.tier !== need.school.tier) return false;
+          if (c.subjectNorm !== need.subjectNorm) return false;
+          if (c.remainingSpareHours < 4) return false;
+
+          // HARD MINISTERIAL RULE: Strictly prohibit female teachers in Evening shift schools!
+          if (need.school.shift === 'evening' && c.gender === 'female') {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          // 1. Gender match preference (Male -> Boys, Female -> Girls)
+          const genderScore = (cand: CandidatePoolEntry) => {
+            if (need.school.gender === 'boys') return cand.gender === 'male' ? 2 : 0;
+            if (need.school.gender === 'girls') return cand.gender === 'female' ? 2 : 0;
+            return 1; // mixed
+          };
+          const gDiff = genderScore(b) - genderScore(a);
+          if (gDiff !== 0) return gDiff;
+
+          // 2. Full school surplus preferred over partial spare hours
+          if (a.schoolHasFullSurplus !== b.schoolHasFullSurplus) {
+            return a.schoolHasFullSurplus ? -1 : 1;
+          }
+
+          // 3. Ministerial Rule: Most recently joined teacher in school moves first!
+          if (b.directYearScore !== a.directYearScore) {
+            return b.directYearScore - a.directYearScore;
+          }
+
+          // 4. Highest spare hours available
+          return b.remainingSpareHours - a.remainingSpareHours;
+        });
+
+      if (eligible.length === 0) break;
+
+      const best = eligible[0];
+      const lessonsToCover = Math.min(remainingNeed, best.remainingSpareHours);
+      const isFullReallocation =
+        best.schoolHasFullSurplus &&
+        remainingNeed >= 12 &&
+        best.remainingSpareHours >= 12;
+
+      const movementType: 'quota_completion' | 'reallocation' = isFullReallocation
+        ? 'reallocation'
+        : 'quota_completion';
+      const movementLabel = isFullReallocation
+        ? '🚚 نقل وتسوية ملاك (فائض كامل)'
+        : '🔄 إكمال نصاب (مع بقائه بملاكه الأصلي)';
+
+      const justifications: string[] = [];
+      if (need.priorityRank === 1) {
+        justifications.push(`أولوية قصوى: وجود (${need.unassignedLessons}) حصة في جدول المدرسة بلا أستاذ إطلاقاً.`);
+      } else if (need.priorityRank === 2) {
+        justifications.push(`أولوية ثانية: الشاغر مسدود مؤقتاً بأستاذ من اختصاص آخر ويحتاج لأستاذ الاختصاص.`);
+      } else {
+        justifications.push(`معالجة عجز نصاب في مادة (${need.sub.subject}) بمقدار (${need.neededHours}) حصة.`);
+      }
+
+      if (best.directYearScore > 0) {
+        justifications.push(`ضابط الأقدمية: المرشّح هو الأحدث مباشرة في مدرسته (سنة ${best.teacher.school_direct_year}).`);
+      } else {
+        justifications.push(`متاح للتكليف: لديه (${best.remainingSpareHours}) حصة متبقية من نصابه القانوني.`);
+      }
+
+      if (need.school.shift === 'evening') {
+        justifications.push(`ضابط المسائي: مرشّح ذكر مطابق لحظر الكادر النسوي في الدوام المسائي.`);
+      } else if (
+        (need.school.gender === 'boys' && best.gender === 'male') ||
+        (need.school.gender === 'girls' && best.gender === 'female')
+      ) {
+        justifications.push(`تطابق الجنس: مطابق لجنس المدرسة (${need.school.gender === 'girls' ? 'بنات' : 'بنين'}).`);
+      }
+
+      proposals.push({
+        id: `settle-${proposalSeq++}`,
+        priorityRank: need.priorityRank,
+        priorityLabel: need.priorityLabel,
+        movementType,
+        movementLabel,
+        subject: need.sub.subject,
+        sourceSchoolId: best.school.school_id,
+        sourceSchoolName: best.school.school_name,
+        sourceSchoolShift: best.school.shift,
+        sourceSchoolGender: best.school.gender,
+        targetSchoolId: need.school.school_id,
+        targetSchoolName: need.school.school_name,
+        targetSchoolShift: need.school.shift,
+        targetSchoolGender: need.school.gender,
+        teacherName: best.teacher.name,
+        teacherGender: best.gender,
+        teacherDirectYear: best.teacher.school_direct_year || 'لا يوجد',
+        teacherAssignedLessons: best.teacher.assigned_lessons,
+        teacherLegalQuota: best.teacher.legal_quota,
+        lessonsToCover,
+        targetUnassignedLessons: need.unassignedLessons,
+        justifications
+      });
+
+      best.remainingSpareHours = Math.max(0, best.remainingSpareHours - lessonsToCover);
+      remainingNeed = Math.max(0, remainingNeed - lessonsToCover);
+      totalHoursCovered += lessonsToCover;
+      coveredAnyForThisNeed = true;
+
+      if (need.priorityRank === 1) {
+        coveredUrgentKeys.add(`${need.school.school_id}__${need.subjectNorm}`);
+      }
+    }
+
+    if (!coveredAnyForThisNeed || remainingNeed >= 8) {
+      unresolvedVacancies.push({
+        schoolId: need.school.school_id,
+        schoolName: need.school.school_name,
+        subject: need.sub.subject,
+        priorityRank: need.priorityRank,
+        priorityLabel: need.priorityLabel,
+        unassignedLessons: need.unassignedLessons,
+        shortageHours: remainingNeed,
+        reason:
+          need.school.shift === 'evening'
+            ? 'لا يوجد فائض كافٍ من الكادر الذكوري في نفس الاختصاص داخل الحوض لتغطية الدوام المسائي — يتطلب تنسيباً أو تعييناً جديداً.'
+            : 'لا يوجد فائض كافٍ في نفس الاختصاص داخل المدارس المرتبطة بهذا الحوض — يتطلب تعييناً أو تنسيباً من المديرية.'
+      });
+    }
+  }
+
+  return {
+    proposals,
+    unresolvedVacancies,
+    coveredUrgentCount: coveredUrgentKeys.size,
+    totalHoursCovered,
+    generatedAt: new Date().toISOString()
+  };
 }

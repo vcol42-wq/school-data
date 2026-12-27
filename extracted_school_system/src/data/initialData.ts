@@ -1,15 +1,15 @@
 import { AppConfig, DayScheduleMap, Student, StaffMember, OfficialDocument } from '../types';
 
 export const defaultAppConfig: AppConfig = {
-  schoolName: 'المدرسة الذكية',
+  schoolName: '',
   schoolId: '',
   pairingCode: '',
   studentPairingCode: '',
   principalPairingCode: '',
   isAutoSyncEnabled: true,
-  managerName: 'وليد الحسون',
-  directorateName: '',
-  sectionName: 'قسم التعليم الثانوي والملاك',
+  managerName: '',
+  directorateName: 'لا يوجد',
+  sectionName: 'لا يوجد',
   passcode: '1234',
   developerCode: '9999',
   lessonDurationMinutes: 45,
@@ -19,7 +19,7 @@ export const defaultAppConfig: AppConfig = {
   schoolStartHour: '08:00',
   enableBellSound: true,
   enableScreensaver: false,
-  adminEmail: 'principal@diyala.edu.iq',
+  adminEmail: '',
   geminiApiKey: '',
   splashImageUrl: '',
   screensaverImageUrl: ''
@@ -33,42 +33,9 @@ export const defaultDayScheduleMap: DayScheduleMap = {
   'الخميس': []
 };
 
+// Strictly empty by default — NEVER generate or seed fake/demo students or staff
 export const defaultStudents: Student[] = [];
 
-export const defaultStaff: StaffMember[] = [
-  {
-    id: 'stf-01',
-    firstName: 'أحمد',
-    secondName: 'شاكر',
-    thirdName: 'محمود',
-    specialization: 'اللغة العربية',
-    degree: 'بكالوريوس',
-    role: 'معلم جامعي',
-    phoneNumber: '07701234567',
-    weeklyQuotas: 20
-  },
-  {
-    id: 'stf-02',
-    firstName: 'محمد',
-    secondName: 'جاسم',
-    thirdName: 'خلف',
-    specialization: 'الرياضيات',
-    degree: 'بكالوريوس',
-    role: 'مدرس',
-    phoneNumber: '07801234567',
-    weeklyQuotas: 18
-  },
-  {
-    id: 'stf-03',
-    firstName: 'خالد',
-    secondName: 'إبراهيم',
-    thirdName: 'عبد',
-    specialization: 'اللغة الإنكليزية',
-    degree: 'ماجستير',
-    role: 'مدرس أقدم',
-    phoneNumber: '07711223344',
-    weeklyQuotas: 16
-  }
-];
+export const defaultStaff: StaffMember[] = [];
 
 export const defaultDocuments: OfficialDocument[] = [];

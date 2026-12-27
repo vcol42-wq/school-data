@@ -22,8 +22,10 @@ import { APP_EDITION_LABEL } from '../constants/version';
 import { SchoolTier } from '../types';
 import {
   CloudStaffingSnapshot,
+  AutoSettlementPlan,
   buildSimulationStaffingPool,
-  fetchCloudDirectorateStaffing
+  fetchCloudDirectorateStaffing,
+  generateCloudAutoSettlementPlan
 } from '../utils/directorateCloudSync';
 import { printElement } from '../utils/printHelper';
 
@@ -56,8 +58,12 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastFetchedAt, setLastFetchedAt] = useState<string>('');
 
-  // 3 Clean Tabs
-  const [activeTab, setActiveTab] = useState<'schools' | 'subjects' | 'teachers'>('schools');
+  // 5 Clean Tabs (including Urgent Need Matrix + Automated Ministerial Settlement Engine!)
+  const [activeTab, setActiveTab] = useState<'schools' | 'subjects' | 'teachers' | 'urgent_matrix' | 'auto_settlement'>('schools');
+
+  // Automated Settlement State (Approved/Deferred status per proposal)
+  const [settlementDecisions, setSettlementDecisions] = useState<Record<string, 'approved' | 'deferred'>>({});
+  const [autoSettlementActive, setAutoSettlementActive] = useState<boolean>(true);
 
   // Click-through Selected School Detail Modal
   const [selectedSchoolDetail, setSelectedSchoolDetail] = useState<CloudStaffingSnapshot | null>(null);
@@ -65,7 +71,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
   // Filters
   const [selectedSchoolId, setSelectedSchoolId] = useState<string>('all');
   const [selectedSubject, setSelectedSubject] = useState<string>('all');
-  const [balanceFilter, setBalanceFilter] = useState<'all' | 'vacancy' | 'surplus' | 'balanced'>('all');
+  const [balanceFilter, setBalanceFilter] = useState<'all' | 'urgent' | 'vacancy' | 'surplus' | 'balanced'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const schools = useMemo<CloudStaffingSnapshot[]>(() => {
@@ -107,7 +113,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     }
   }, [defaultPin]);
 
-  // All flattened subject rows across schools
+  // All flattened subject rows across schools (including Urgent Need & Cross-Specialization Coverage from School Schedule!)
   const allSubjectRows = useMemo(() => {
     const rows: {
       schoolId: string;
@@ -121,10 +127,17 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
       assignedLessons: number;
       diffHours: number;
       status: 'balanced' | 'surplus' | 'vacancy';
+      unassignedLessons: number;
+      coveredByOtherSpecLessons: number;
+      urgentNeed: boolean;
+      urgentNeedLabel: string;
     }[] = [];
 
     schools.forEach((s) => {
       (s.subject_summary || []).forEach((sub) => {
+        const unassigned = Number(sub.unassigned_lessons || 0);
+        const coveredOther = Number(sub.covered_by_other_spec_lessons || 0);
+        const isUrgent = Boolean(sub.urgent_need || unassigned > 0);
         rows.push({
           schoolId: s.school_id,
           schoolName: s.school_name,
@@ -136,7 +149,17 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
           availableQuota: sub.available_quota,
           assignedLessons: sub.assigned_lessons,
           diffHours: sub.diff_hours,
-          status: sub.status
+          status: sub.status,
+          unassignedLessons: unassigned,
+          coveredByOtherSpecLessons: coveredOther,
+          urgentNeed: isUrgent,
+          urgentNeedLabel:
+            sub.urgent_need_label ||
+            (isUrgent
+              ? `🚨 حاجة ماسة (${unassigned} حصة بلا أستاذ)`
+              : coveredOther > 0
+                ? `⚠️ مسدود مؤقتاً من اختصاص آخر (${coveredOther} حصة)`
+                : 'لا توجد حاجة ماسة')
         });
       });
     });
@@ -258,24 +281,38 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
 
   const filteredSchools = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return schools;
-    return schools.filter(
-      (s) =>
-        s.school_name.toLowerCase().includes(q) ||
-        s.manager_name.toLowerCase().includes(q) ||
-        s.school_id.toLowerCase().includes(q)
-    );
+    const list = !q
+      ? [...schools]
+      : schools.filter(
+          (s) =>
+            s.school_name.toLowerCase().includes(q) ||
+            s.manager_name.toLowerCase().includes(q) ||
+            s.school_id.toLowerCase().includes(q)
+        );
+    // Automatically bring schools with Urgent Need (unassigned lessons in schedule) to the very top
+    return list.sort((a, b) => {
+      const aUrgent = (a.subject_summary || []).filter((sub) => sub.urgent_need || (sub.unassigned_lessons || 0) > 0).length;
+      const bUrgent = (b.subject_summary || []).filter((sub) => sub.urgent_need || (sub.unassigned_lessons || 0) > 0).length;
+      if (bUrgent !== aUrgent) return bUrgent - aUrgent;
+      return (b.vacancy_subjects_count || 0) - (a.vacancy_subjects_count || 0);
+    });
   }, [schools, searchQuery]);
 
   const filteredSubjectRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return allSubjectRows.filter((r) => {
-      if (selectedSchoolId !== 'all' && r.schoolId !== selectedSchoolId) return false;
-      if (selectedSubject !== 'all' && r.subject !== selectedSubject) return false;
-      if (balanceFilter !== 'all' && r.status !== balanceFilter) return false;
-      if (q && !r.schoolName.toLowerCase().includes(q) && !r.subject.toLowerCase().includes(q)) return false;
-      return true;
-    });
+    return allSubjectRows
+      .filter((r) => {
+        if (selectedSchoolId !== 'all' && r.schoolId !== selectedSchoolId) return false;
+        if (selectedSubject !== 'all' && r.subject !== selectedSubject) return false;
+        if (balanceFilter === 'urgent') {
+          if (!r.urgentNeed) return false;
+        } else if (balanceFilter !== 'all' && r.status !== balanceFilter) {
+          return false;
+        }
+        if (q && !r.schoolName.toLowerCase().includes(q) && !r.subject.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => Number(b.urgentNeed) - Number(a.urgentNeed) || b.unassignedLessons - a.unassignedLessons || a.diffHours - b.diffHours);
   }, [allSubjectRows, selectedSchoolId, selectedSubject, balanceFilter, searchQuery]);
 
   const filteredTeacherRows = useMemo(() => {
@@ -295,6 +332,19 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     });
   }, [allTeacherRows, selectedSchoolId, selectedSubject, searchQuery]);
 
+  const settlementPlan = useMemo<AutoSettlementPlan>(() => {
+    if (!autoSettlementActive || schools.length === 0) {
+      return {
+        proposals: [],
+        unresolvedVacancies: [],
+        coveredUrgentCount: 0,
+        totalHoursCovered: 0,
+        generatedAt: ''
+      };
+    }
+    return generateCloudAutoSettlementPlan(schools);
+  }, [schools, autoSettlementActive]);
+
   const kpis = useMemo(() => {
     // Strictly exclude Principal from total teachers count
     const totalTeachers = schools.reduce((sum, s) => {
@@ -305,11 +355,13 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     }, 0);
     const totalSurplus = allSubjectRows.filter((r) => r.status === 'surplus').length;
     const totalVacancy = allSubjectRows.filter((r) => r.status === 'vacancy').length;
+    const totalUrgent = allSubjectRows.filter((r) => r.urgentNeed).length;
     return {
       schoolsCount: schools.length,
       totalTeachers,
       totalSurplus,
-      totalVacancy
+      totalVacancy,
+      totalUrgent
     };
   }, [schools, allSubjectRows]);
 
@@ -458,8 +510,8 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
         </div>
       )}
 
-      {/* 4 Overall KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* 5 Overall KPI Cards (including Urgent Need from School Schedules!) */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-bold text-slate-500">المدارس المرتبطة</p>
@@ -490,15 +542,36 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-rose-200 p-4 shadow-xs flex items-center justify-between">
+        <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold text-rose-700">مواد فيها شاغر</p>
-            <p className="text-2xl font-black text-rose-700 mt-1">{kpis.totalVacancy}</p>
+            <p className="text-xs font-bold text-amber-800">مواد فيها شاغر</p>
+            <p className="text-2xl font-black text-amber-700 mt-1">{kpis.totalVacancy}</p>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+          <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
             <AlertTriangle className="w-6 h-6" />
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('urgent_matrix');
+            setBalanceFilter(kpis.totalUrgent > 0 ? 'urgent' : 'all');
+          }}
+          className={`text-right rounded-2xl border-2 p-4 shadow-xs flex items-center justify-between cursor-pointer transition-all ${
+            kpis.totalUrgent > 0
+              ? 'bg-rose-100/90 hover:bg-rose-200/80 border-rose-500 ring-2 ring-rose-400/50 animate-pulse'
+              : 'bg-rose-50 hover:bg-rose-100/80 border-rose-300'
+          }`}
+        >
+          <div>
+            <p className="text-xs font-black text-rose-800">🚨 حاجة ماسة (بلا أستاذ)</p>
+            <p className="text-2xl font-black text-rose-700 mt-1">{kpis.totalUrgent}</p>
+          </div>
+          <div className="w-11 h-11 rounded-xl bg-rose-600 text-white flex items-center justify-center">
+            <AlertTriangle className="w-6 h-6" />
+          </div>
+        </button>
       </div>
 
       {/* General Specialization Summary Card (Total Teachers Per Specialization Across All Schools!) */}
@@ -588,6 +661,35 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
           >
             <UserCheck className="w-4 h-4" />
             <span>3. كشف أنصبة المدرسين ({filteredTeacherRows.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('urgent_matrix')}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 cursor-pointer transition-all ${
+              activeTab === 'urgent_matrix'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'
+            }`}
+          >
+            <AlertTriangle className="w-4 h-4" />
+            <span>4. ميزان المواد والحاجة الماسة ({kpis.totalUrgent > 0 ? `🚨 ${kpis.totalUrgent}` : filteredSubjectRows.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAutoSettlementActive(true);
+              setActiveTab('auto_settlement');
+            }}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 cursor-pointer transition-all ${
+              activeTab === 'auto_settlement'
+                ? 'bg-emerald-700 text-white shadow-sm'
+                : 'bg-emerald-50 text-emerald-900 border border-emerald-300 hover:bg-emerald-100'
+            }`}
+          >
+            <TrendingUp className="w-4 h-4" />
+            <span>5. ⚡ سدّ الشواغر والتسوية الآلية ({settlementPlan.proposals.length})</span>
           </button>
         </div>
 
@@ -686,18 +788,47 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm font-bold text-slate-800">
-                {filteredSchools.map((s, idx) => (
+                {filteredSchools.map((s, idx) => {
+                  const urgentSubs = (s.subject_summary || []).filter(
+                    (sub) => sub.urgent_need || (sub.unassigned_lessons || 0) > 0
+                  );
+                  const urgentLessonsCount = urgentSubs.reduce(
+                    (sum, sub) => sum + Number(sub.unassigned_lessons || 0),
+                    0
+                  );
+                  const hasUrgentNeed = urgentSubs.length > 0;
+
+                  return (
                   <tr
                     key={s.school_id || idx}
                     onClick={() => setSelectedSchoolDetail(s)}
-                    className="hover:bg-blue-50/70 transition-colors cursor-pointer"
+                    className={`transition-colors cursor-pointer ${
+                      hasUrgentNeed
+                        ? 'urgent-school-pulse-row border-r-4 border-rose-600'
+                        : 'hover:bg-blue-50/70'
+                    }`}
                   >
                     <td className="p-3.5 text-slate-400 font-mono">{idx + 1}</td>
                     <td className="p-3.5">
-                      <p className="font-black text-blue-900 hover:underline">{s.school_name}</p>
-                      <p className="text-[11px] text-slate-400 font-mono">{s.school_id}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {hasUrgentNeed && (
+                          <span className="relative flex h-3 w-3 shrink-0" title="مدرسة ذات حاجة ماسة (حصص بلا أستاذ)">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-3 w-3 bg-rose-600"></span>
+                          </span>
+                        )}
+                        <p className={`font-black hover:underline ${hasUrgentNeed ? 'text-rose-900' : 'text-blue-900'}`}>
+                          {s.school_name}
+                        </p>
+                        {hasUrgentNeed && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black shadow-xs animate-pulse">
+                            🚨 حاجة ماسة ({urgentSubs.length} مادة • {urgentLessonsCount} حصة)
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 font-mono mt-0.5">{s.school_id}</p>
                     </td>
-                    <td className="p-3.5 text-slate-600">{s.manager_name || '—'}</td>
+                    <td className="p-3.5 text-slate-700">{s.manager_name || '—'}</td>
                     <td className="p-3.5 text-center">
                       <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-black">
                         {s.shift === 'evening' ? 'مسائي' : 'صباحي'} •{' '}
@@ -716,8 +847,12 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                       )}
                     </td>
                     <td className="p-3.5 text-center">
-                      {s.vacancy_subjects_count > 0 ? (
-                        <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-black">
+                      {hasUrgentNeed ? (
+                        <span className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-xs font-black shadow-xs">
+                          🚨 {s.vacancy_subjects_count} شاغر (حاجة ماسة)
+                        </span>
+                      ) : s.vacancy_subjects_count > 0 ? (
+                        <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black">
                           {s.vacancy_subjects_count} شاغر
                         </span>
                       ) : (
@@ -730,13 +865,16 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                       <button
                         type="button"
                         onClick={() => setSelectedSchoolDetail(s)}
-                        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black cursor-pointer shadow-xs"
+                        className={`px-3 py-1.5 rounded-lg text-white text-[11px] font-black cursor-pointer shadow-xs ${
+                          hasUrgentNeed ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-600 hover:bg-blue-700'
+                        }`}
                       >
                         عرض المدرسين والنصاب
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -822,6 +960,354 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                 )}
               </tbody>
             </table>
+          </div>
+        ) : activeTab === 'urgent_matrix' ? (
+          /* TAB 4 (NEW WINDOW): Subject Balance & Urgent Need Matrix (Directly from School Schedules!) */
+          <div className="space-y-3 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-rose-50/70 border border-rose-200 rounded-xl p-3 text-xs font-bold text-rose-950">
+              <div>
+                <p className="font-black text-sm text-rose-900">
+                  🚨 نافذة ميزان المواد والحاجة الماسة (مستخلصة مباشرة من جداول المدارس)
+                </p>
+                <p className="text-[11px] text-rose-800 mt-0.5">
+                  تظهر «حاجة ماسة» أمام أي مادة تحتوي على حصص في جدول المدرسة كُتب تحتها «شاغر (بلا أستاذ)» ولم تُشغل حتى من اختصاص آخر.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'all', label: `الكل (${allSubjectRows.length})` },
+                  { id: 'urgent', label: `🚨 حاجة ماسة (${kpis.totalUrgent})` },
+                  { id: 'vacancy', label: `📉 شاغر (${kpis.totalVacancy})` },
+                  { id: 'surplus', label: `📈 فائض (${kpis.totalSurplus})` },
+                  { id: 'balanced', label: '✅ مكتفية' }
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setBalanceFilter(f.id as any)}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-black cursor-pointer transition-all ${
+                      balanceFilter === f.id
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="max-h-[58vh] overflow-y-auto overflow-x-auto relative rounded-xl border border-slate-200">
+              <table className="w-full text-right border-collapse">
+                <thead className="sticky top-0 z-20 bg-slate-900 text-white shadow-xs">
+                  <tr className="text-xs font-black">
+                    <th className="p-3 bg-slate-900">المادة الدراسية</th>
+                    <th className="p-3 bg-slate-900">المدرسة</th>
+                    <th className="p-3 bg-slate-900 text-center">حالة الملاك (فائض / مكتفية / شاغر)</th>
+                    <th className="p-3 bg-slate-900 text-center">حقل الحاجة الماسة (من جدول المدرسة)</th>
+                    <th className="p-3 bg-slate-900 text-center">مدرّسو الاختصاص</th>
+                    <th className="p-3 bg-slate-900 text-center">الحصص المطلوبة</th>
+                    <th className="p-3 bg-slate-900 text-center">الفرق (ساعات)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs sm:text-sm font-bold text-slate-800 bg-white">
+                  {filteredSubjectRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="p-10 text-center text-slate-500">
+                        لا توجد مواد مطابقة للفلتر المحدد حالياً.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredSubjectRows.map((row, idx) => (
+                      <tr
+                        key={`urgent_${row.schoolId}_${row.subject}_${idx}`}
+                        className={
+                          row.urgentNeed
+                            ? 'urgent-school-pulse-row border-r-4 border-rose-600'
+                            : 'hover:bg-slate-50/80'
+                        }
+                      >
+                        <td className="p-3 font-black text-blue-900">{row.subject}</td>
+                        <td className="p-3">
+                          <div className="flex items-center gap-2">
+                            {row.urgentNeed && (
+                              <span className="relative flex h-2.5 w-2.5 shrink-0">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-75"></span>
+                                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-600"></span>
+                              </span>
+                            )}
+                            <p className={`font-black ${row.urgentNeed ? 'text-rose-900' : 'text-slate-900'}`}>{row.schoolName}</p>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            {row.shift} • {row.gender}
+                          </p>
+                        </td>
+                        <td className="p-3 text-center">
+                          {row.status === 'surplus' ? (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black">
+                              <TrendingUp className="w-3.5 h-3.5" />
+                              <span>فائض</span>
+                            </span>
+                          ) : row.status === 'vacancy' ? (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black">
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                              <span>شاغر</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-black">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>مكتفية</span>
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-center">
+                          {row.urgentNeed ? (
+                            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-black shadow-xs">
+                              <span>🚨 حاجة ماسة — {row.unassignedLessons} حصة بلا أستاذ</span>
+                            </span>
+                          ) : row.coveredByOtherSpecLessons > 0 ? (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 text-xs font-black">
+                              <span>⚠️ مسدود من اختصاص آخر ({row.coveredByOtherSpecLessons} حصة)</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold">
+                              <span>— مغطاة (لا حاجة ماسة)</span>
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-center font-mono font-black text-slate-900">{row.teachersCount}</td>
+                        <td className="p-3 text-center font-mono font-black text-slate-700">{row.requiredLessons} حصة</td>
+                        <td className="p-3 text-center font-mono font-black">
+                          <span
+                            className={
+                              row.diffHours < 0
+                                ? 'text-rose-700'
+                                : row.diffHours > 0
+                                  ? 'text-emerald-700'
+                                  : 'text-slate-600'
+                            }
+                          >
+                            {row.diffHours > 0 ? `+${row.diffHours}` : row.diffHours}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : activeTab === 'auto_settlement' ? (
+          /* TAB 5: Automated Ministerial Staffing Settlement & Priority Vacancy Coverage Engine */
+          <div className="space-y-4 p-4">
+            {/* Executive Charter + Run / Approve All / Print Bar */}
+            <div className="bg-gradient-to-l from-emerald-900 via-teal-900 to-slate-900 text-white rounded-2xl p-4 sm:p-5 space-y-3 shadow-md">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base sm:text-lg font-black flex items-center gap-2">
+                    <span>⚡ محرك التسوية الآلية وسدّ الشواغر (وفق الضوابط الوزارية المعتمدة)</span>
+                  </h3>
+                  <p className="text-xs text-emerald-100 font-bold mt-1">
+                    يرتّب الأولوية تلقائياً: (1) الحاجة الماسة بلا أستاذ ← (2) المسدود مؤقتاً من اختصاص آخر ← (3) عجز النصاب؛ ويُرشّح الأحدث مباشرة في المدرسة من مدارس الفائض مع حظر الإناث في المسائي وتطابق الجنس.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 no-print">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allApproved: Record<string, 'approved' | 'deferred'> = {};
+                      settlementPlan.proposals.forEach((p) => {
+                        allApproved[p.id] = 'approved';
+                      });
+                      setSettlementDecisions(allApproved);
+                    }}
+                    disabled={settlementPlan.proposals.length === 0}
+                    className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-50 shadow-sm"
+                  >
+                    ✓ اعتماد خطة سدّ الشواغر بالكامل ({settlementPlan.proposals.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => printElement('simple-directorate-print-area', { title: `خطة التسوية الآلية وسد الشواغر — ${poolLabel}` })}
+                    className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-black cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>طباعة أوامر التسوية</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-white/15 text-xs">
+                <div className="bg-white/10 rounded-xl p-2.5">
+                  <span className="text-emerald-200 font-bold block">حركات التسوية المقترحة</span>
+                  <span className="text-lg font-black">{settlementPlan.proposals.length} حركة</span>
+                </div>
+                <div className="bg-white/10 rounded-xl p-2.5">
+                  <span className="text-emerald-200 font-bold block">إجمالي الحصص المسدودة آلياً</span>
+                  <span className="text-lg font-black">{settlementPlan.totalHoursCovered} حصة</span>
+                </div>
+                <div className="bg-white/10 rounded-xl p-2.5">
+                  <span className="text-emerald-200 font-bold block">حاجات ماسة تم سدّها</span>
+                  <span className="text-lg font-black text-amber-300">{settlementPlan.coveredUrgentCount} مادة</span>
+                </div>
+                <div className="bg-white/10 rounded-xl p-2.5">
+                  <span className="text-rose-200 font-bold block">شواغر بلا فائض متاح</span>
+                  <span className="text-lg font-black text-rose-300">{settlementPlan.unresolvedVacancies.length} حالة</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Proposed Movements List */}
+            {settlementPlan.proposals.length === 0 ? (
+              <div className="p-8 text-center bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+                <p className="text-sm font-black text-slate-800">
+                  لا توجد حركات تسوية متاحة حالياً بين مدارس هذا الحوض (إما المدارس متوازنة أو لا يوجد فائض مطابق للضوابط).
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {settlementPlan.proposals.map((prop, idx) => {
+                  const decision = settlementDecisions[prop.id];
+                  const isPriority1 = prop.priorityRank === 1;
+                  return (
+                    <div
+                      key={prop.id}
+                      className={`rounded-2xl border-2 p-4 transition-all space-y-3 ${
+                        decision === 'approved'
+                          ? 'bg-emerald-50/80 border-emerald-500'
+                          : isPriority1
+                            ? 'bg-rose-50/70 border-rose-400'
+                            : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="w-7 h-7 rounded-lg bg-slate-900 text-white text-xs font-black flex items-center justify-center">
+                            {idx + 1}
+                          </span>
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-black ${
+                              isPriority1
+                                ? 'bg-rose-600 text-white animate-pulse'
+                                : prop.priorityRank === 2
+                                  ? 'bg-amber-100 text-amber-950 border border-amber-300'
+                                  : 'bg-blue-100 text-blue-900'
+                            }`}
+                          >
+                            {prop.priorityLabel}
+                          </span>
+                          <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-900 text-[11px] font-black">
+                            المادة: {prop.subject}
+                          </span>
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-black ${
+                              prop.movementType === 'reallocation'
+                                ? 'bg-purple-100 text-purple-900'
+                                : 'bg-teal-100 text-teal-900'
+                            }`}
+                          >
+                            {prop.movementLabel}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 no-print">
+                          <button
+                            type="button"
+                            onClick={() => setSettlementDecisions((prev) => ({ ...prev, [prop.id]: 'approved' }))}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-all ${
+                              decision === 'approved'
+                                ? 'bg-emerald-600 text-white shadow-xs'
+                                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
+                            }`}
+                          >
+                            {decision === 'approved' ? 'معتمد ✓' : 'اعتماد الأمر'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSettlementDecisions((prev) => ({ ...prev, [prop.id]: 'deferred' }))}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer transition-all ${
+                              decision === 'deferred'
+                                ? 'bg-slate-700 text-white'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {decision === 'deferred' ? 'مؤجل' : 'تأجيل'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Source -> Candidate -> Target Flow */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                          <span className="text-[10.5px] font-black text-emerald-800 block">من مدرسة الفائض (المصدر):</span>
+                          <p className="font-black text-slate-900 mt-0.5">{prop.sourceSchoolName}</p>
+                          <span className="text-[10.5px] text-slate-500">
+                            {prop.sourceSchoolShift === 'evening' ? 'مسائي' : 'صباحي'} •{' '}
+                            {prop.sourceSchoolGender === 'girls' ? 'بنات' : prop.sourceSchoolGender === 'mixed' ? 'مختلط' : 'بنين'}
+                          </span>
+                        </div>
+
+                        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                          <span className="text-[10.5px] font-black text-blue-800 block">المرشّح وفق الضوابط (الأحدث مباشرة):</span>
+                          <p className="font-black text-blue-950 mt-0.5 text-sm">{prop.teacherName}</p>
+                          <span className="text-[10.5px] text-blue-800 font-bold">
+                            المباشرة: {prop.teacherDirectYear} • نصابه الحالي: {prop.teacherAssignedLessons}/{prop.teacherLegalQuota} • يسدّ: {prop.lessonsToCover} حصة
+                          </span>
+                        </div>
+
+                        <div className={`p-3 rounded-xl border ${isPriority1 ? 'bg-rose-100/80 border-rose-300' : 'bg-amber-50 border-amber-200'}`}>
+                          <span className={`text-[10.5px] font-black block ${isPriority1 ? 'text-rose-800' : 'text-amber-800'}`}>
+                            إلى المدرسة المحتاجة (المستهدف):
+                          </span>
+                          <p className="font-black text-slate-900 mt-0.5">{prop.targetSchoolName}</p>
+                          <span className="text-[10.5px] text-slate-600">
+                            {prop.targetSchoolShift === 'evening' ? 'مسائي' : 'صباحي'} •{' '}
+                            {prop.targetSchoolGender === 'girls' ? 'بنات' : prop.targetSchoolGender === 'mixed' ? 'مختلط' : 'بنين'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Ministerial Justifications */}
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {prop.justifications.map((j, jIdx) => (
+                          <span
+                            key={jIdx}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold"
+                          >
+                            ✓ {j}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Unresolved Vacancies Requiring External Appointment/Transfer */}
+            {settlementPlan.unresolvedVacancies.length > 0 && (
+              <div className="rounded-2xl border-2 border-rose-300 bg-rose-50/70 p-4 space-y-2.5">
+                <h4 className="text-sm font-black text-rose-900 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600" />
+                  <span>شواغر متبقية لم يتوفر لها فائض داخل الحوض ({settlementPlan.unresolvedVacancies.length}) — تحتاج تنسيباً أو تعييناً:</span>
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                  {settlementPlan.unresolvedVacancies.map((u, uIdx) => (
+                    <div key={`${u.schoolId}_${u.subject}_${uIdx}`} className="p-3 rounded-xl bg-white border border-rose-200 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-black text-rose-900">{u.schoolName} — {u.subject}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                          عجز {u.shortageHours} حصة
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 font-bold">{u.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           /* TAB 3: Individual Teacher Quotas with STICKY Headers */

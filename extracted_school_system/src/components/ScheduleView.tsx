@@ -77,6 +77,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     teacherName: '',
     isOff: false
   });
+  const [showCoverTeacherBox, setShowCoverTeacherBox] = useState(false);
+  const [customCoverTeacherName, setCustomCoverTeacherName] = useState('');
 
   const [showAddRowModal, setShowAddRowModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -489,6 +491,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     const cell = row.lessons[lessonKey] as ScheduleCell;
     if (cell) {
       setCellForm({ ...cell });
+      setShowCoverTeacherBox(false);
+      setCustomCoverTeacherName('');
       setEditingCell({ rowId, lessonKey });
     }
   };
@@ -501,15 +505,20 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     const dayRows = scheduleMap[currentDayKey] ? [...scheduleMap[currentDayKey]] : [];
     const updatedRows = dayRows.map(row => {
       if (row.id === editingCell.rowId) {
-        const isVacant = Boolean(cellForm.isOff || !cellForm.subject.trim() || cellForm.subject.includes('شاغر') || cellForm.teacherName === 'شاغر');
+        const cleanSubject = cellForm.subject.trim();
+        const cleanTeacher = cellForm.teacherName.trim();
+        // Type 1 Vacancy (Full Off: no subject & no teacher)
+        const isFullVacantOff = Boolean(cellForm.isOff || !cleanSubject || cleanSubject.includes('شاغر'));
+        // Type 2 Vacancy (Subject exists in schedule, but NO teacher assigned -> Urgent Need!)
+        const isTeacherOnlyVacant = !isFullVacantOff && (!cleanTeacher || cleanTeacher === 'شاغر' || cleanTeacher === 'شاغر (بلا أستاذ)');
         return {
           ...row,
           lessons: {
             ...row.lessons,
             [editingCell.lessonKey]: {
-              subject: cellForm.subject.trim(),
-              teacherName: isVacant ? 'شاغر' : cellForm.teacherName.trim(),
-              isOff: isVacant
+              subject: isFullVacantOff ? 'شاغر / نشاط حر' : cleanSubject,
+              teacherName: isFullVacantOff ? 'شاغر' : (isTeacherOnlyVacant ? 'شاغر (بلا أستاذ)' : cleanTeacher),
+              isOff: isFullVacantOff
             }
           }
         };
@@ -1367,32 +1376,128 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                   </div>
                 </div>
 
-                {/* Off / Vacant Toggle */}
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-rose-50 border border-rose-200">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      id="cellOffToggle"
-                      checked={cellForm.isOff}
-                      onChange={e => setCellForm(prev => ({ 
-                        ...prev, 
-                        isOff: e.target.checked,
-                        subject: e.target.checked ? 'شاغر / نشاط حر' : (prev.subject === 'شاغر / نشاط حر' ? '' : prev.subject),
-                        teacherName: e.target.checked ? 'شاغر' : (prev.teacherName === 'شاغر' ? '' : prev.teacherName)
-                      }))}
-                      className="w-4 h-4 text-rose-600 rounded cursor-pointer"
-                    />
-                    <label htmlFor="cellOffToggle" className="font-extrabold text-rose-700 cursor-pointer">
-                      تفريغ الحصة وجعلها شاغرة (Off)
-                    </label>
+                {/* Two Types of Vacancy + Cover Vacancy With Any Teacher (Preserves Existing Flow 100%) */}
+                <div className="space-y-2.5">
+                  {/* Type 2 Vacancy: Subject exists, teacher is vacant (Urgent Need for Directorate!) */}
+                  <div className="p-3 rounded-xl bg-amber-50 border-2 border-amber-300 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-black text-amber-950 block">⚠️ شاغر أستاذ فقط (مادة بلا أستاذ — حاجة ماسة للملاك)</span>
+                        <span className="text-[10.5px] font-bold text-amber-800">
+                          تبقى المادة في الجدول وتُكتب تحتها عبارة «شاغر (بلا أستاذ)» لتظهر كحاجة ماسة في بوابة الملاك
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCoverTeacherBox(false);
+                          setCellForm(prev => ({
+                            ...prev,
+                            subject: (!prev.subject || prev.subject.includes('شاغر')) ? 'الرياضيات' : prev.subject,
+                            teacherName: 'شاغر (بلا أستاذ)',
+                            isOff: false
+                          }));
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black transition cursor-pointer shadow-xs"
+                      >
+                        تعيين: شاغر (بلا أستاذ)
+                      </button>
+                    </div>
+
+                    {/* Cover Vacancy Button: Pick ANY teacher (from another specialization) or type any name WITHOUT changing the subject! */}
+                    <div className="pt-2 border-t border-amber-200 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowCoverTeacherBox(v => !v)}
+                        className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      >
+                        <span>➕ سدّ الشاغر بإضافة أي اسم أستاذ (من اختصاص آخر أو اسم حر) مع إبقاء المادة كما هي</span>
+                      </button>
+
+                      {showCoverTeacherBox && (
+                        <div className="p-2.5 rounded-xl bg-white border border-emerald-300 space-y-2">
+                          <label className="block text-[10.5px] font-black text-emerald-900">
+                            اختر أي أستاذ من كادر المدرسة لسد شاغر مادة ({cellForm.subject || 'المحددة'}) دون تغيير اسم المادة:
+                          </label>
+                          <select
+                            value=""
+                            onChange={e => {
+                              const chosen = e.target.value;
+                              if (!chosen) return;
+                              setCellForm(prev => ({
+                                ...prev,
+                                teacherName: chosen,
+                                isOff: false
+                              }));
+                              setShowCoverTeacherBox(false);
+                            }}
+                            className="w-full px-3 py-2 rounded-lg border border-emerald-300 bg-emerald-50/50 text-slate-900 font-bold text-xs cursor-pointer"
+                          >
+                            <option value="">-- اختر أي أستاذ من جميع الاختصاصات لسد الشاغر --</option>
+                            {staffList.map(stf => {
+                              const name = (stf.fullName || `${stf.firstName} ${stf.secondName}`).trim();
+                              const spec = stf.specialization ? ` — اختصاص: ${stf.specialization}` : '';
+                              return <option key={stf.id} value={name}>{name}{spec}</option>;
+                            })}
+                          </select>
+
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={customCoverTeacherName}
+                              onChange={e => setCustomCoverTeacherName(e.target.value)}
+                              placeholder="أو اكتب أي اسم أستاذ (محاضر / منسب / اختصاص آخر)..."
+                              className="flex-1 px-3 py-2 rounded-lg border border-emerald-300 bg-white text-slate-900 font-bold text-xs focus:outline-none focus:border-emerald-600"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!customCoverTeacherName.trim()) return;
+                                setCellForm(prev => ({
+                                  ...prev,
+                                  teacherName: customCoverTeacherName.trim(),
+                                  isOff: false
+                                }));
+                                setCustomCoverTeacherName('');
+                                setShowCoverTeacherBox(false);
+                              }}
+                              className="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black cursor-pointer whitespace-nowrap"
+                            >
+                              اعتماد لسد الشاغر ✓
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setCellForm({ subject: 'شاغر / نشاط حر', teacherName: 'شاغر', isOff: true })}
-                    className="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-black transition cursor-pointer"
-                  >
-                    تفريغ سريع ✕
-                  </button>
+
+                  {/* Type 1 Vacancy: Full Off / Vacant (No subject & no teacher) */}
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id="cellOffToggle"
+                        checked={cellForm.isOff}
+                        onChange={e => setCellForm(prev => ({ 
+                          ...prev, 
+                          isOff: e.target.checked,
+                          subject: e.target.checked ? 'شاغر / نشاط حر' : (prev.subject === 'شاغر / نشاط حر' ? '' : prev.subject),
+                          teacherName: e.target.checked ? 'شاغر' : (prev.teacherName === 'شاغر' ? '' : prev.teacherName)
+                        }))}
+                        className="w-4 h-4 text-rose-600 rounded cursor-pointer"
+                      />
+                      <label htmlFor="cellOffToggle" className="font-extrabold text-rose-700 cursor-pointer">
+                        شاغر كامل (بلا مادة وبلا أستاذ — نهاية دوام / Off)
+                      </label>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCellForm({ subject: 'شاغر / نشاط حر', teacherName: 'شاغر', isOff: true })}
+                      className="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-black transition cursor-pointer"
+                    >
+                      تفريغ كامل ✕
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -2139,7 +2244,11 @@ const LessonCell: React.FC<{
   columnBgClass?: string;
   onClick: () => void;
 }> = ({ cell, isActive, columnBgClass = 'bg-[#e6f4f1]', onClick }) => {
-  const displayTeacher = cleanTeacherName(cell.teacherName);
+  const isTeacherOnlyVacant =
+    !cell.isOff &&
+    Boolean(cell.subject && !cell.subject.includes('شاغر')) &&
+    (!cell.teacherName || cell.teacherName.trim() === '' || cell.teacherName.includes('شاغر'));
+  const displayTeacher = isTeacherOnlyVacant ? '⚠️ شاغر (بلا أستاذ)' : cleanTeacherName(cell.teacherName);
 
   return (
     <td 
@@ -2151,6 +2260,8 @@ const LessonCell: React.FC<{
           ? 'bg-amber-300 text-slate-950 font-black border-amber-500 shadow-md ring-2 ring-amber-400' 
           : cell.isOff 
           ? 'bg-rose-50 text-rose-900 border-rose-300 font-bold shadow-2xs' 
+          : isTeacherOnlyVacant
+          ? 'bg-amber-50 text-rose-950 border-rose-400 border-dashed font-black shadow-2xs'
           : 'bg-white text-slate-900 border-slate-300/90 shadow-2xs hover:border-sky-400'
       }`}>
         {isActive && (
@@ -2168,7 +2279,11 @@ const LessonCell: React.FC<{
             <span className="font-black text-xs block leading-tight text-slate-900 truncate max-w-full">
               {cell.subject || 'بدون مادة'}
             </span>
-            <span className="text-[10px] font-extrabold text-slate-800 bg-slate-100 border border-slate-300 px-1.5 py-0.2 rounded-full inline-block whitespace-nowrap truncate max-w-full">
+            <span className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-full inline-block whitespace-nowrap truncate max-w-full ${
+              isTeacherOnlyVacant
+                ? 'text-rose-800 bg-rose-100 border border-rose-300'
+                : 'text-slate-800 bg-slate-100 border border-slate-300'
+            }`}>
               {displayTeacher}
             </span>
           </div>

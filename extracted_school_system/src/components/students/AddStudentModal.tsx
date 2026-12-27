@@ -88,11 +88,11 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
         {/* Zone 1: الاسم الرباعي واللقب (Emerald Zone) */}
         <div className="bg-white rounded-2xl p-4 border-2 border-emerald-300 shadow-sm space-y-3">
           <div className="text-xs font-black text-emerald-900 border-b border-emerald-100 pb-1.5">
-            1. الاسم الكامل للطالب (الحقول الثلاثة الأولى مطلوبة)
+            1. الاسم الكامل واسم الأم للطالب (الاسم الثلاثي واسم الأم مطلوبة إلزامياً *)
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 text-xs">
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5 text-xs">
             <div>
-              <label className="block font-black text-slate-800 mb-1">الاسم الأول *</label>
+              <label className="block font-black text-slate-800 mb-1">الاسم الأول <span className="text-rose-600">*</span></label>
               <input
                 ref={firstNameRef}
                 type="text"
@@ -104,7 +104,7 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
               />
             </div>
             <div>
-              <label className="block font-black text-slate-800 mb-1">اسم الأب *</label>
+              <label className="block font-black text-slate-800 mb-1">اسم الأب <span className="text-rose-600">*</span></label>
               <input
                 type="text"
                 required
@@ -115,7 +115,7 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
               />
             </div>
             <div>
-              <label className="block font-black text-slate-800 mb-1">اسم الجد *</label>
+              <label className="block font-black text-slate-800 mb-1">اسم الجد <span className="text-rose-600">*</span></label>
               <input
                 type="text"
                 required
@@ -126,22 +126,33 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
               />
             </div>
             <div>
+              <label className="block font-black text-purple-900 mb-1">اسم الأم <span className="text-rose-600">*</span></label>
+              <input
+                type="text"
+                required
+                value={newStudent.motherName || ''}
+                onChange={e => setNewStudent(p => ({ ...p, motherName: e.target.value }))}
+                placeholder="إلزامي"
+                className="w-full p-2.5 rounded-xl border-2 border-purple-300 bg-white text-purple-950 font-black focus:border-purple-600 outline-none"
+              />
+            </div>
+            <div>
               <label className="block font-black text-slate-700 mb-1">اسم والد الجد</label>
               <input
                 type="text"
                 value={newStudent.fourthName || ''}
                 onChange={e => setNewStudent(p => ({ ...p, fourthName: e.target.value }))}
-                placeholder="اختياري"
+                placeholder="لا يوجد"
                 className="w-full p-2.5 rounded-xl border-2 border-slate-300 bg-white text-slate-950 font-black focus:border-emerald-600 outline-none"
               />
             </div>
-            <div className="col-span-2 md:col-span-1">
+            <div>
               <label className="block font-black text-slate-700 mb-1">اللقب</label>
               <input
                 type="text"
                 value={newStudent.titleName || ''}
                 onChange={e => setNewStudent(p => ({ ...p, titleName: e.target.value }))}
-                placeholder="اختياري"
+                placeholder="لا يوجد"
                 className="w-full p-2.5 rounded-xl border-2 border-slate-300 bg-white text-slate-950 font-black focus:border-emerald-600 outline-none"
               />
             </div>
@@ -239,13 +250,12 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
             <div>
-              <label className="block font-black text-slate-800 mb-1">اسم الأم الثلاثي:</label>
+              <label className="block font-black text-slate-800 mb-1">المواليد (اختياري):</label>
               <input
-                type="text"
-                value={newStudent.motherName || ''}
-                onChange={e => setNewStudent(p => ({ ...p, motherName: e.target.value }))}
-                placeholder="لا يوجد"
-                className="w-full p-2.5 rounded-xl border-2 border-slate-300 bg-white text-purple-900 font-black focus:border-emerald-600 outline-none"
+                type="date"
+                value={newStudent.birthDate || ''}
+                onChange={e => setNewStudent(p => ({ ...p, birthDate: e.target.value }))}
+                className="w-full p-2.5 rounded-xl border-2 border-slate-300 bg-white text-slate-950 font-mono font-black focus:border-emerald-600 outline-none"
               />
             </div>
 

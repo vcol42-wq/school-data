@@ -267,16 +267,32 @@ function normalizeForSearch(str: string): string {
     if (!firstName || !secondName || !thirdName) {
       setAddStudentFeedback({
         type: 'error',
-        text: 'يرجى إدخال الاسم الأول واسم الأب واسم الجد على الأقل.'
+        text: 'يرجى إدخال الاسم الأول واسم الأب واسم الجد على الأقل (حقل إلزامي).'
+      });
+      return;
+    }
+
+    const motherNameVal = (newStudent.motherName || '').trim();
+    if (!motherNameVal || isUnknownFieldValue(motherNameVal)) {
+      setAddStudentFeedback({
+        type: 'error',
+        text: 'يرجى إدخال اسم الأم للطالب (حقل إلزامي).'
       });
       return;
     }
 
     const cleanGrade = (newStudent.currentGrade && newStudent.currentGrade !== 'الصف الأول')
-      ? newStudent.currentGrade
-      : (selectedGrade !== 'الكل' ? selectedGrade : (students[0]?.currentGrade || 'الأول المتوسط'));
+      ? newStudent.currentGrade.trim()
+      : (selectedGrade !== 'الكل' ? selectedGrade : (students[0]?.currentGrade || ''));
 
-    const cleanSection = newStudent.section || (selectedSection !== 'الكل' ? selectedSection : 'أ');
+    const cleanSection = (newStudent.section || (selectedSection !== 'الكل' ? selectedSection : '')).trim();
+    if (!cleanGrade || !cleanSection) {
+      setAddStudentFeedback({
+        type: 'error',
+        text: 'يرجى تحديد الصف والشعبة للطالب (حقل إلزامي).'
+      });
+      return;
+    }
 
     const cleanFullName = [
       firstName,
@@ -292,7 +308,7 @@ function normalizeForSearch(str: string): string {
     const isDuplicate = students.some(s => {
       const existingName = normalizeForSearch(
         [s.firstName, s.secondName, s.thirdName, s.fourthName, s.titleName]
-          .filter(Boolean)
+          .filter(v => v && !isUnknownFieldValue(v))
           .join(' ')
           .trim()
       );
@@ -308,9 +324,10 @@ function normalizeForSearch(str: string): string {
     }
 
     // Real Data Integrity: NEVER fabricate fake record numbers, mother names, or addresses.
-    // Any field left empty by the admin is cleanly stored as 'لا يوجد'.
+    // Any optional field left empty by the admin is cleanly stored as 'لا يوجد'.
     const cleanRecordNumber = (newStudent.recordNumber || '').trim() || UNKNOWN_FIELD_LABEL;
-    const cleanMotherName = (newStudent.motherName || '').trim() || UNKNOWN_FIELD_LABEL;
+    const cleanMotherName = motherNameVal;
+    const cleanBirthDate = (newStudent.birthDate || '').trim() || UNKNOWN_FIELD_LABEL;
     const cleanNationalCard = (newStudent.nationalCardNumber || '').trim() || UNKNOWN_FIELD_LABEL;
     const cleanRegisterPage = (newStudent.registerPageNumber || '').trim() || UNKNOWN_FIELD_LABEL;
     const cleanGuardianPhone = (newStudent.guardianPhone || '').trim() || UNKNOWN_FIELD_LABEL;
@@ -323,9 +340,10 @@ function normalizeForSearch(str: string): string {
       firstName,
       secondName,
       thirdName,
-      fourthName,
-      titleName,
+      fourthName: fourthName || UNKNOWN_FIELD_LABEL,
+      titleName: titleName || UNKNOWN_FIELD_LABEL,
       motherName: cleanMotherName,
+      birthDate: cleanBirthDate,
       nationalCardNumber: cleanNationalCard,
       currentGrade: cleanGrade,
       section: cleanSection,
@@ -333,6 +351,7 @@ function normalizeForSearch(str: string): string {
       registerPageNumber: cleanRegisterPage,
       guardianPhone: cleanGuardianPhone,
       address: cleanAddress,
+      conductScore: (newStudent.conductScore || '').trim() || UNKNOWN_FIELD_LABEL,
       fullName: cleanFullName,
       status: 'مستمر',
       healthStatus: newStudent.healthStatus || 'سليم',

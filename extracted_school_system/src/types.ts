@@ -59,8 +59,9 @@ export interface AppConfig {
   lastBackupDate?: string;
   backupCloudProvider?: 'google_drive' | 'local' | 'none';
   // بيانات التخطيط والإشراف التربوي الميدانية (Supervisory & Planning Data)
-  totalClassrooms?: number;      // إجمالي القاعات والصفوف في بناية المدرسة
-  vacantClassrooms?: number;     // عدد الصفوف الخالية الصالحة للتدريس
+  totalClassrooms?: number;      // عدد الصفوف الصالحة (إجمالي القاعات الصالحة في البناية)
+  usedClassrooms?: number;       // عدد الصفوف المستخدمة (المشغولة فعلياً بالشعب)
+  vacantClassrooms?: number;     // عدد الصفوف الخالية الصالحة للتدريس (تلقائياً = الصالحة - المستخدمة)
   vicePrincipalsCount?: number;  // عدد المعاونين الحاليين بالمدرسة
   clerksCount?: number;          // عدد الموظفين الإداريين / الكتاب
   serviceWorkersCount?: number;  // عدد موظفي الخدمة والحراس
@@ -207,6 +208,8 @@ export interface Student {
   fourthName?: string;
   titleName?: string;
   motherName?: string;
+  birthDate?: string;
+  gender?: 'male' | 'female' | 'لا يوجد';
   nationalCardNumber?: string;
   conductScore?: string;
   marksHistory?: StudentMark[];
@@ -232,6 +235,7 @@ export interface StaffMember {
   fourthName: string;
   titleName: string;
   motherName: string;
+  gender?: 'male' | 'female';
   birthDay: string;
   birthMonth: string;
   birthYear: string;
@@ -250,7 +254,7 @@ export interface StaffMember {
   schoolDirectYear: string;
   academicDegree: string;
   yearsOfService: number;
-  status: 'مستمر' | 'مجاز إجازة طويلة' | 'منسب إلى المدرسة' | 'منسب خارج المدرسة';
+  status: 'مستمر' | 'مجاز إجازة طويلة' | 'منسب إلى المدرسة' | 'منسب خارج المدرسة' | 'مكلف بعمل آخر / لديه عذر';
   appointmentOrderNo: string;
   firstDirectOrderNo: string;
   functionalTitle: string;
@@ -261,9 +265,11 @@ export interface StaffMember {
   actualSubjectTaught?: string; // المادة التي يدرسها فعلياً (قد تختلف عن الاختصاص)
   classesTaught: string[];
   sectionsTaughtCount: number;
-  teachingQuota: number;
+  teachingQuota: number;        // النصاب الفعلي (يُحسب ويُحدّث آلياً من جدول الحصص)
+  legalQuota?: number;          // النصاب القانوني المستحق (لحساب الفائض والشاغر بدقة)
   salaryAccountNumber?: string;
-  leaveType?: string;
+  leaveType?: string;           // نوع الإجازة (أمومة / مرضية / دراسية / 5 سنوات...)
+  excuseReason?: string;        // العذر الرسمي أو التكليف أو سبب التفريغ/تخفيض النصاب
   releaseOrderNoAndDate?: string;
 }
 

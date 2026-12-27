@@ -619,4 +619,24 @@
   }
 }
 
+/* Distinct color & gentle pulse highlight for schools with Urgent Need (unassigned lessons in schedule) */
+@keyframes urgentSchoolPulse {
+  0%, 100% {
+    background-color: rgba(255, 228, 230, 0.92);
+    box-shadow: inset 4px 0 0 0 #e11d48;
+  }
+  50% {
+    background-color: rgba(254, 205, 211, 0.95);
+    box-shadow: inset 6px 0 0 0 #be123c;
+  }
+}
+
+.urgent-school-pulse-row {
+  animation: urgentSchoolPulse 2.2s ease-in-out infinite;
+}
+
+.urgent-school-pulse-row:hover {
+  background-color: rgba(254, 205, 211, 1) !important;
+}
+
 /* End of Core Styles */

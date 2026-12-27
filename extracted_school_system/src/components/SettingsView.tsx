@@ -611,34 +611,71 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-            {/* Total Classrooms */}
+            {/* Total Usable Classrooms */}
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
               <label className="block font-black text-slate-800">
-                إجمالي قاعات وصفوف البناية:
+                عدد الصفوف الصالحة للتدريس <span className="text-rose-600">*</span>:
               </label>
               <input
                 type="number"
+                required
                 min={1}
-                value={formConfig.totalClassrooms ?? 14}
-                onChange={e => setFormConfig(p => ({ ...p, totalClassrooms: Number(e.target.value) }))}
+                value={formConfig.totalClassrooms ?? ''}
+                onChange={e => {
+                  const total = Math.max(0, Number(e.target.value) || 0);
+                  const used = Math.min(total, Number(formConfig.usedClassrooms ?? 0));
+                  setFormConfig(p => ({
+                    ...p,
+                    totalClassrooms: total,
+                    usedClassrooms: used,
+                    vacantClassrooms: Math.max(0, total - used)
+                  }));
+                }}
+                placeholder="مثال: 12"
                 className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900 text-center text-sm"
               />
-              <span className="text-[10px] text-slate-500 block">جميع الغرف الصالحة كصفوف</span>
+              <span className="text-[10px] text-slate-500 block">جميع القاعات الصالحة للتدريس في البناية</span>
             </div>
 
-            {/* Vacant Classrooms */}
+            {/* Used Classrooms */}
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
               <label className="block font-black text-slate-800">
+                عدد الصفوف المستخدمة حالياً <span className="text-rose-600">*</span>:
+              </label>
+              <input
+                type="number"
+                required
+                min={0}
+                max={formConfig.totalClassrooms ?? 200}
+                value={formConfig.usedClassrooms ?? ''}
+                onChange={e => {
+                  const used = Math.max(0, Number(e.target.value) || 0);
+                  const total = Number(formConfig.totalClassrooms ?? used);
+                  setFormConfig(p => ({
+                    ...p,
+                    usedClassrooms: used,
+                    vacantClassrooms: Math.max(0, total - used)
+                  }));
+                }}
+                placeholder="مثال: 10"
+                className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-blue-700 text-center text-sm"
+              />
+              <span className="text-[10px] text-slate-500 block">الصفوف المشغولة بالشعب الدراسية فعلياً</span>
+            </div>
+
+            {/* Vacant Classrooms (Auto-calculated = Total - Used) */}
+            <div className="p-3 bg-emerald-50/70 rounded-xl border border-emerald-200 space-y-1">
+              <label className="block font-black text-emerald-900">
                 عدد الصفوف الخالية الصالحة للتدريس:
               </label>
               <input
                 type="number"
                 min={0}
-                value={formConfig.vacantClassrooms ?? 2}
-                onChange={e => setFormConfig(p => ({ ...p, vacantClassrooms: Number(e.target.value) }))}
-                className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-emerald-700 text-center text-sm"
+                value={formConfig.vacantClassrooms ?? Math.max(0, (formConfig.totalClassrooms ?? 0) - (formConfig.usedClassrooms ?? 0))}
+                onChange={e => setFormConfig(p => ({ ...p, vacantClassrooms: Math.max(0, Number(e.target.value) || 0) }))}
+                className="w-full p-2 rounded-lg border border-emerald-300 bg-white font-black text-emerald-700 text-center text-sm"
               />
-              <span className="text-[10px] text-slate-500 block">معيار رئيسي لقرار شطر الشعب أو استقبال روافد</span>
+              <span className="text-[10px] text-emerald-700 block">يُحسب تلقائياً (الصالحة − المستخدمة) لنظام الملاكات</span>
             </div>
 
             {/* Vice Principals */}
