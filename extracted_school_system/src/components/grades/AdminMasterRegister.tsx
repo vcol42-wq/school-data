@@ -15,6 +15,7 @@ import {
 import { normalizeArabic } from '../../utils/syncService';
 import { applyMinisterialGrace } from '../../utils/gradeCalculations';
 import { GradeRegisterCoverPage } from './GradeRegisterCoverPage';
+import { printElement } from '../../utils/printHelper';
 
 interface AdminMasterRegisterProps {
   students: Student[];
@@ -147,11 +148,11 @@ export const AdminMasterRegister: React.FC<AdminMasterRegisterProps> = ({
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => printElement('admin-master-print-area', { title: `سجل الإدارة العام - ${selectedGrade} (${selectedSection})`, orientation: 'landscape' })}
             className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
           >
             <Printer className="w-3.5 h-3.5 text-amber-400" />
-            <span>طباعة الشيت الإداري</span>
+            <span>طباعة الشيت الإداري A4</span>
           </button>
         </div>
 
@@ -169,15 +170,19 @@ export const AdminMasterRegister: React.FC<AdminMasterRegisterProps> = ({
       </div>
 
       {/* 2. جدول الشيت الإداري المركزي الموحد */}
-      <div className="bg-white rounded-2xl border-2 border-slate-300 shadow-xl overflow-hidden">
-        <div className="w-full">
-          <table className="w-full text-center border-collapse text-xs">
+      <div id="admin-master-print-area" className="bg-white rounded-2xl border-2 border-slate-300 shadow-xl overflow-hidden">
+        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between text-xs font-black text-slate-800">
+          <span>{schoolName || 'إدارة المدرسة'} — سجل الإدارة العام ({getMetricLabel()})</span>
+          <span>الصف: {selectedGrade || 'الكل'} • الشعبة: {selectedSection || 'الكل'} • عدد المواد: {subjectsList.length}</span>
+        </div>
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-center border-collapse text-xs min-w-[960px]">
             <thead>
               <tr className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white font-black text-[11px] border-b-2 border-amber-500">
-                <th className="py-2.5 px-1 border-r border-slate-800 w-8 text-center">ت</th>
-                <th className="py-2.5 px-1 border-r border-slate-800 w-16 text-center">القيد</th>
-                <th className="py-2.5 px-2 border-r border-slate-800 text-right sticky right-0 bg-slate-950 z-10">
-                  اسم الطالب الرباعي
+                <th className="py-2.5 px-1.5 border-r border-slate-800 w-9 text-center">ت</th>
+                <th className="py-2.5 px-1.5 border-r border-slate-800 w-20 text-center">الرمز / القيد</th>
+                <th className="py-2.5 px-2.5 border-r border-slate-800 text-right sticky right-0 bg-slate-950 z-10 min-w-[175px]">
+                  اسم الطالب
                 </th>
 
                 {/* أعمدة المواد الدراسية */}
@@ -259,9 +264,9 @@ export const AdminMasterRegister: React.FC<AdminMasterRegisterProps> = ({
                         {idx + 1}
                       </td>
 
-                      {/* Record No */}
+                      {/* Student Code / Record No */}
                       <td className="py-2 px-1 font-mono font-bold border-r border-slate-200 text-blue-900 text-[11px]">
-                        #{std.recordNumber}
+                        {std.studentCode || (std.recordNumber && std.recordNumber !== 'لا يوجد' ? `#${std.recordNumber}` : '—')}
                       </td>
 
                       {/* Name */}
@@ -354,6 +359,32 @@ export const AdminMasterRegister: React.FC<AdminMasterRegisterProps> = ({
                 })
               )}
             </tbody>
+            {students.length > 0 && (
+              <tfoot>
+                <tr className="bg-slate-100 border-t-2 border-slate-400 font-black text-[11px] text-slate-900">
+                  <td colSpan={3} className="py-2.5 px-3 text-right border-r border-slate-300">
+                    نسبة النجاح لكل مادة (%)
+                  </td>
+                  {subjectsList.map(subj => {
+                    const scores = students.map(s => getStudentSubjectScore(s, subj)).filter(v => v > 0);
+                    const passed = scores.filter(v => v >= 50).length;
+                    const pct = scores.length > 0 ? Math.round((passed / scores.length) * 100) : null;
+                    return (
+                      <td key={`pct_${subj}`} className="py-2 px-1 border-r border-slate-300 font-mono">
+                        {pct !== null ? (
+                          <span className={pct >= 50 ? 'text-emerald-700' : 'text-rose-700'}>{pct}%</span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td colSpan={5} className="py-2 px-2 text-center text-slate-600">
+                    إجمالي الطلبة: {students.length}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </div>

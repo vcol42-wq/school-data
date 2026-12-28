@@ -71,39 +71,54 @@ export const StudentGradesView: React.FC<StudentGradesViewProps> = ({
   const [isPulling, setIsPulling] = useState<boolean>(false);
   const [pullMsg, setPullMsg] = useState<string>('');
 
-  // 4. قائمة المواد الدراسية المعتمدة مع إمكانية التخصيص
-  const [subjectList, setSubjectList] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('diyala_school_grade_subjects');
-      return saved ? JSON.parse(saved) : [
-        'التربية الإسلامية',
-        'اللغة العربية',
-        'اللغة الإنكليزية',
-        'الرياضيات',
-        'الاجتماعيات',
-        'الكيمياء',
-        'الأحياء',
-        'الفيزياء',
-        'النشاط البدني',
-        'التربية الفنية',
-        'التربية الأخلاقية',
-        'الحاسوب'
-      ];
-    } catch {
+  // 4. قائمة المواد الدراسية المعتمدة بالترتيب الوزاري المتداول (حسب المرحلة مع إصلاح تلقائي لأي قائمة ناقصة)
+  const getDefaultOfficialSubjects = (): string[] => {
+    if (config.schoolStage === 'primary') {
       return [
         'التربية الإسلامية',
         'اللغة العربية',
         'اللغة الإنكليزية',
         'الرياضيات',
+        'العلوم',
         'الاجتماعيات',
-        'الكيمياء',
-        'الأحياء',
-        'الفيزياء',
-        'النشاط البدني',
-        'التربية الفنية',
         'التربية الأخلاقية',
-        'الحاسوب'
+        'التربية الفنية',
+        'النشاط البدني'
       ];
+    }
+    return [
+      'التربية الإسلامية',
+      'اللغة العربية',
+      'اللغة الإنكليزية',
+      'الرياضيات',
+      'الاجتماعيات',
+      'الفيزياء',
+      'الكيمياء',
+      'الأحياء',
+      'الحاسوب',
+      'التربية الأخلاقية',
+      'التربية الفنية',
+      'النشاط البدني'
+    ];
+  };
+
+  const [subjectList, setSubjectList] = useState<string[]>(() => {
+    const defaults = getDefaultOfficialSubjects();
+    try {
+      const saved = localStorage.getItem('diyala_school_grade_subjects');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length >= 4) {
+          return parsed;
+        }
+        // Self-heal if previous bug collapsed subject list to 1 subject (e.g., ['الاجتماعيات'])
+        const merged = Array.from(new Set([...defaults, ...(Array.isArray(parsed) ? parsed : [])]));
+        localStorage.setItem('diyala_school_grade_subjects', JSON.stringify(merged));
+        return merged;
+      }
+      return defaults;
+    } catch {
+      return defaults;
     }
   });
 
@@ -178,13 +193,23 @@ export const StudentGradesView: React.FC<StudentGradesViewProps> = ({
     setPullMsg('🔒 رصد وتعديل الدرجات محصور بتطبيق الأستاذ حصراً — شاشة سطح المكتب للعرض والطباعة والإحصاء فقط.');
   };
 
+  const resolvedSchoolId = (config.schoolId && config.schoolId !== 'school_01')
+    ? config.schoolId
+    : (localStorage.getItem('diyala_school_id') && localStorage.getItem('diyala_school_id') !== 'school_01')
+      ? localStorage.getItem('diyala_school_id')!
+      : '';
+  const isOfflineLocalSchool = !resolvedSchoolId || resolvedSchoolId.startsWith('SCH-LOCAL-');
+
   // سحب الدرجات المرفوعة من تطبيق الأستاذ مع دعم الوضع الصامت للعمل التلقائي
   const handlePullCloudGrades = async (silent: boolean = false) => {
-    const schoolId = (config.schoolId && config.schoolId !== 'school_01')
-      ? config.schoolId
-      : (localStorage.getItem('diyala_school_id') && localStorage.getItem('diyala_school_id') !== 'school_01')
-        ? localStorage.getItem('diyala_school_id')!
-        : 'SCH-KAB2-5055';
+    if (isOfflineLocalSchool) {
+      if (!silent) {
+        setPullMsg('💻 المدرسة تعمل في الوضع المحلي الأوفلاين — سحب الدرجات من تطبيق الأستاذ يتطلب تفعيل الربط السحابي أولاً.');
+        setTimeout(() => setPullMsg(''), 5000);
+      }
+      return;
+    }
+    const schoolId = resolvedSchoolId;
     if (!silent) {
       setIsPulling(true);
       setPullMsg('جارٍ جلب وتحديث درجات الطلاب من سحابة تطبيق الأستاذ...');
@@ -193,10 +218,15 @@ export const StudentGradesView: React.FC<StudentGradesViewProps> = ({
       const result = await importGradesAndAttendance(schoolId, students, config.customSupabaseUrl, config.customSupabaseKey);
       if (result.success && result.updatedStudents) {
         setStudents(result.updatedStudents);
-        // Refresh subject list from localStorage if new subjects were added
+        // Merge any newly received cloud subjects WITHOUT ever shrinking the official subject list
         try {
-          const updatedSubs = localStorage.getItem('diyala_school_grade_subjects');
-          if (updatedSubs) setSubjectList(JSON.parse(updatedSubs));
+          const updatedSubsRaw = localStorage.getItem('diyala_school_grade_subjects');
+          if (updatedSubsRaw) {
+            const parsed = JSON.parse(updatedSubsRaw);
+            if (Array.isArray(parsed) && parsed.length >= 4) {
+              setSubjectList(parsed);
+            }
+          }
         } catch (_) {}
 
         if (!silent) {
@@ -226,11 +256,8 @@ export const StudentGradesView: React.FC<StudentGradesViewProps> = ({
 
   // 2. الاستماع اللحظي (Supabase Realtime) للتحديث التلقائي الفوري فور قيام أي أستاذ بالرفع
   useEffect(() => {
-    const schoolId = (config.schoolId && config.schoolId !== 'school_01')
-      ? config.schoolId
-      : (localStorage.getItem('diyala_school_id') && localStorage.getItem('diyala_school_id') !== 'school_01')
-        ? localStorage.getItem('diyala_school_id')!
-        : 'SCH-KAB2-5055';
+    if (isOfflineLocalSchool) return;
+    const schoolId = resolvedSchoolId;
     const client = getSupabase(schoolId);
     const channelName = `grades_live_${Date.now()}`;
     const channel = client.channel(channelName)
@@ -356,6 +383,22 @@ export const StudentGradesView: React.FC<StudentGradesViewProps> = ({
           >
             <Plus className="w-4 h-4" />
             <span>إضافة مادة</span>
+          </button>
+
+          {/* Restore Full Official Subjects Button */}
+          <button
+            type="button"
+            onClick={() => {
+              const merged = Array.from(new Set([...getDefaultOfficialSubjects(), ...subjectList]));
+              saveSubjects(merged);
+              setPullMsg(`✅ تم اعتماد واستعادة كامل المواد الوزارية (${merged.length} مادة) بالترتيب الرسمي المتداول.`);
+              setTimeout(() => setPullMsg(''), 4000);
+            }}
+            className="px-3.5 py-2.5 rounded-xl font-black text-xs bg-white/15 hover:bg-white/25 text-white border border-white/30 transition-all flex items-center gap-1.5 cursor-pointer"
+            title="استعادة جميع المواد الدراسية الوزارية بالترتيب المعتمد"
+          >
+            <BookOpen className="w-4 h-4 text-amber-200" />
+            <span>المواد الوزارية ({subjectList.length})</span>
           </button>
         </div>
       </div>

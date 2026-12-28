@@ -13,6 +13,7 @@ import {
 import { normalizeArabic } from '../../utils/syncService';
 import { calculateTermAverage, calculateYearlyEffort, calculateFinalGradeScore } from '../../utils/gradeCalculations';
 import { GradeRegisterCoverPage } from './GradeRegisterCoverPage';
+import { printElement } from '../../utils/printHelper';
 
 interface TeacherGraduatedRegisterProps {
   students: Student[];
@@ -140,9 +141,9 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => printElement('teacher-graduated-print-area', { title: `سجل المدرج - ${selectedSubject}`, orientation: 'landscape' })}
             className="px-3 py-1.5 bg-indigo-900 hover:bg-indigo-800 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
-            title="طباعة سجل درجات المدرس الرسمي كـ A4"
+            title="طباعة سجل درجات المدرس الرسمي كـ A4 أفقي"
           >
             <Printer className="w-3.5 h-3.5 text-amber-300" />
             <span>طباعة سجل المدرج A4</span>
@@ -163,84 +164,104 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
         />
       </div>
 
-      {/* 2. جدول سجل المدرج الرسمي المعتمد */}
-      <div className="bg-white rounded-2xl border-2 border-slate-300 shadow-xl overflow-hidden">
-        <div className="w-full">
-          <table className="w-full text-center border-collapse text-xs">
+      {/* 2. جدول سجل المدرج الرسمي المتداول (بالترتيب الوزاري المعتمد من اليمين إلى اليسار) */}
+      <div id="teacher-graduated-print-area" className="bg-white rounded-2xl border-2 border-slate-300 shadow-xl overflow-hidden">
+        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between text-xs font-black text-slate-800">
+          <span>{schoolName || 'إدارة المدرسة'} — سجل درجات المدرس (المدرج الثلاثي المتداول)</span>
+          <span>المادة: <strong className="text-indigo-700">{selectedSubject}</strong> • الصف: {selectedGrade || 'الكل'} ({selectedSection || 'الكل'})</span>
+        </div>
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-center border-collapse text-xs min-w-[980px]">
             <thead>
-              {/* الصف الأول من الترويسة */}
+              {/* الصف الأول من الترويسة — مطابق تماماً للترتيب المتداول في المدارس العراقية */}
               <tr className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 text-white font-black text-[11px]">
-                <th rowSpan={2} className="py-2 px-1 border-r border-indigo-700 w-8 text-center">ت</th>
-                <th rowSpan={2} className="py-2 px-1 border-r border-indigo-700 w-16 text-center">القيد</th>
-                <th rowSpan={2} className="py-2 px-2 border-r border-indigo-700 text-right">اسم الطالب الرباعي</th>
+                <th rowSpan={2} className="py-2 px-1.5 border-r border-indigo-700 w-9 text-center">ت</th>
+                <th rowSpan={2} className="py-2 px-1.5 border-r border-indigo-700 w-20 text-center">الرمز / القيد</th>
+                <th rowSpan={2} className="py-2 px-2.5 border-r border-indigo-700 text-right min-w-[180px]">اسم الطالب</th>
                 
                 {/* الفصل الأول */}
-                <th colSpan={showThirdMonthTerm1 ? 4 : 3} className="py-1 px-1 border-r border-indigo-700 bg-blue-900/60 text-blue-200">
+                <th colSpan={showThirdMonthTerm1 ? 4 : 3} className="py-1.5 px-1 border-r border-indigo-700 bg-blue-900/70 text-blue-100">
                   الفصل الأول
                 </th>
 
-                {/* نصف السنة */}
-                <th rowSpan={2} className="py-2 px-2 border-r border-indigo-700 bg-emerald-900/60 text-emerald-200 w-24">
+                {/* امتحان نصف السنة */}
+                <th rowSpan={2} className="py-2 px-2 border-r border-indigo-700 bg-emerald-900/70 text-emerald-100 w-20">
                   نصف السنة
                 </th>
 
                 {/* الفصل الثاني */}
-                <th colSpan={showThirdMonthTerm2 ? 4 : 3} className="py-1 px-1 border-r border-indigo-700 bg-purple-900/60 text-purple-200">
+                <th colSpan={showThirdMonthTerm2 ? 4 : 3} className="py-1.5 px-1 border-r border-indigo-700 bg-purple-900/70 text-purple-100">
                   الفصل الثاني
                 </th>
 
                 {/* السعي السنوي */}
-                <th rowSpan={2} className="py-2 px-2 border-r border-indigo-700 bg-amber-900/60 text-amber-200 w-24">
+                <th rowSpan={2} className="py-2 px-2 border-r border-indigo-700 bg-amber-900/75 text-amber-100 w-20">
                   السعي السنوي
                 </th>
 
-                {/* الامتحان النهائي */}
-                <th colSpan={2} className="py-1 px-1 border-r border-indigo-700 bg-rose-900/60 text-rose-200">
-                  الامتحان النهائي
+                {/* الدور الأول (امتحان آخر السنة + الدرجة النهائية) */}
+                <th colSpan={2} className="py-1.5 px-1 border-r border-indigo-700 bg-rose-900/75 text-rose-100">
+                  الدور الأول
                 </th>
 
-                {/* النتيجة النهائية */}
-                <th rowSpan={2} className="py-2 px-2 border-r border-indigo-700 bg-amber-600 text-slate-950 font-black w-24">
-                  الدرجة النهائية
+                {/* الدور الثاني (امتحان الإكمال + الدرجة النهائية بعد الإكمال) */}
+                <th colSpan={2} className="py-1.5 px-1 border-r border-indigo-700 bg-violet-900/75 text-violet-100">
+                  الدور الثاني (الإكمال)
                 </th>
 
-                <th rowSpan={2} className="py-2 px-2 text-center w-20">
+                <th rowSpan={2} className="py-2 px-2 text-center w-20 bg-slate-950 text-amber-300">
                   النتيجة
                 </th>
               </tr>
 
               {/* الصف الثاني من الترويسة الفرعية */}
-              <tr className="bg-indigo-950 text-indigo-200 font-bold text-[10px] border-b-2 border-indigo-400">
+              <tr className="bg-indigo-950 text-indigo-100 font-bold text-[10px] border-b-2 border-indigo-400">
                 {/* ف1 */}
-                <th className="py-1 px-1 border-r border-indigo-800 w-14">شهر 1</th>
-                <th className="py-1 px-1 border-r border-indigo-800 w-14">شهر 2</th>
-                {showThirdMonthTerm1 && <th className="py-1 px-1 border-r border-indigo-800 w-14 bg-indigo-900 text-amber-300">شهر 3 (اختياري)</th>}
-                <th className="py-1 px-1 border-r border-indigo-800 w-18 bg-blue-950 text-blue-300 font-black">معدل ف1</th>
+                <th className="py-1.5 px-1 border-r border-indigo-800 w-14">شهر 1</th>
+                <th className="py-1.5 px-1 border-r border-indigo-800 w-14">شهر 2</th>
+                {showThirdMonthTerm1 && <th className="py-1.5 px-1 border-r border-indigo-800 w-14 bg-indigo-900 text-amber-300">شهر 3</th>}
+                <th className="py-1.5 px-1 border-r border-indigo-800 w-16 bg-blue-950 text-blue-200 font-black">معدل ف1</th>
 
                 {/* ف2 */}
-                <th className="py-1 px-1 border-r border-indigo-800 w-14">شهر 1</th>
-                <th className="py-1 px-1 border-r border-indigo-800 w-14">شهر 2</th>
-                {showThirdMonthTerm2 && <th className="py-1 px-1 border-r border-indigo-800 w-14 bg-indigo-900 text-amber-300">شهر 3 (اختياري)</th>}
-                <th className="py-1 px-1 border-r border-indigo-800 w-18 bg-purple-950 text-purple-300 font-black">معدل ف2</th>
+                <th className="py-1.5 px-1 border-r border-indigo-800 w-14">شهر 1</th>
+                <th className="py-1.5 px-1 border-r border-indigo-800 w-14">شهر 2</th>
+                {showThirdMonthTerm2 && <th className="py-1.5 px-1 border-r border-indigo-800 w-14 bg-indigo-900 text-amber-300">شهر 3</th>}
+                <th className="py-1.5 px-1 border-r border-indigo-800 w-16 bg-purple-950 text-purple-200 font-black">معدل ف2</th>
 
-                {/* نهائي */}
-                <th className="py-1 px-1 border-r border-indigo-800 w-14">دور 1</th>
-                <th className="py-1 px-1 border-r border-indigo-800 w-14">دور 2</th>
+                {/* دور 1 */}
+                <th className="py-1.5 px-1 border-r border-indigo-800 w-16 bg-rose-950/70">آخر السنة</th>
+                <th className="py-1.5 px-1 border-r border-indigo-800 w-16 bg-amber-600 text-slate-950 font-black">النهائية د1</th>
+
+                {/* دور 2 */}
+                <th className="py-1.5 px-1 border-r border-indigo-800 w-16 bg-violet-950/70">امتحان د2</th>
+                <th className="py-1.5 px-1 border-r border-indigo-800 w-16 bg-violet-700 text-white font-black">النهائية د2</th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-slate-200">
               {students.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-12 text-center text-slate-500 font-bold">
+                  <td colSpan={16} className="py-12 text-center text-slate-500 font-bold">
                     لا يوجد طلاب في هذه الشعبة.
                   </td>
                 </tr>
               ) : (
                 students.map((std, idx) => {
                   const mark = getStudentMark(std, selectedSubject);
-                  const isFail = mark.finalGrade && mark.finalGrade > 0 && mark.finalGrade < 50;
-                  const isPass = mark.finalGrade && mark.finalGrade >= 50;
+                  const annual = Number(mark.annualAverage || 0);
+                  const d1Exam = Number(mark.finalWrittenD1 || 0);
+                  const d2Exam = mark.finalWrittenD2 !== null && mark.finalWrittenD2 !== undefined ? Number(mark.finalWrittenD2) : 0;
+                  const finalD1 = d1Exam > 0
+                    ? (annual > 0 ? Math.round((annual + d1Exam) / 2) : d1Exam)
+                    : (d2Exam === 0 && mark.finalGrade ? Number(mark.finalGrade) : 0);
+                  const finalD2 = d2Exam > 0
+                    ? (annual > 0 ? Math.round((annual + d2Exam) / 2) : d2Exam)
+                    : 0;
+                  const effectiveFinal = finalD2 > 0 ? finalD2 : (finalD1 > 0 ? finalD1 : Number(mark.finalGrade || 0));
+                  const isPass = effectiveFinal >= 50;
+                  const isSecondRoundCandidate = !isPass && finalD1 > 0 && finalD2 === 0;
+                  const isFail = effectiveFinal > 0 && effectiveFinal < 50;
+                  const cleanCodeOrRec = std.studentCode || (std.recordNumber && std.recordNumber !== 'لا يوجد' ? `#${std.recordNumber}` : '—');
 
                   return (
                     <tr key={std.id} className="hover:bg-indigo-50/40 transition-colors">
@@ -249,9 +270,9 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                         {idx + 1}
                       </td>
 
-                      {/* Record No */}
+                      {/* Student Code / Record No */}
                       <td className="py-1.5 px-1 font-mono font-bold border-r border-slate-200 text-blue-900 text-[11px]">
-                        #{std.recordNumber}
+                        {cleanCodeOrRec}
                       </td>
 
                       {/* Student Name */}
@@ -385,53 +406,50 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                         {mark.annualAverage && mark.annualAverage > 0 ? mark.annualAverage : '—'}
                       </td>
 
-                      {/* Final D1 */}
-                      <td className="py-1 px-1 border-r border-slate-200">
-                        <input
-                          type="number"
-                          readOnly
-                          min="0"
-                          max="100"
-                          value={mark.finalWrittenD1 && mark.finalWrittenD1 > 0 ? mark.finalWrittenD1 : ''}
-                          title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
-                          placeholder="—"
-                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-rose-200 bg-rose-50/40 text-slate-700 cursor-default outline-none"
-                        />
+                      {/* Final Exam D1 (امتحان آخر السنة - الدور الأول) */}
+                      <td className="py-1 px-1 border-r border-slate-200 font-mono font-bold text-slate-800 bg-rose-50/35">
+                        {d1Exam > 0 ? d1Exam : '—'}
                       </td>
 
-                      {/* Final D2 */}
-                      <td className="py-1 px-1 border-r border-slate-200">
-                        <input
-                          type="number"
-                          readOnly
-                          min="0"
-                          max="100"
-                          value={mark.finalWrittenD2 && mark.finalWrittenD2 > 0 ? mark.finalWrittenD2 : ''}
-                          title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
-                          placeholder="—"
-                          className="w-13 text-center py-1 rounded-md font-mono text-xs border border-purple-200 bg-purple-50/40 text-slate-700 cursor-default outline-none"
-                        />
-                      </td>
-
-                      {/* Final Grade (Auto) */}
-                      <td className="py-1.5 px-2 border-r border-slate-200 font-mono">
-                        <span className={`inline-block px-2.5 py-1 rounded-lg font-black text-xs ${
-                          isFail 
-                            ? 'bg-rose-100 text-rose-800 border border-rose-300' 
-                            : isPass 
-                              ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' 
+                      {/* Final Grade D1 (الدرجة النهائية للدور الأول) */}
+                      <td className="py-1.5 px-1.5 border-r border-slate-200 font-mono bg-amber-50/60">
+                        <span className={`inline-block px-2 py-0.5 rounded-lg font-black text-xs ${
+                          finalD1 > 0 && finalD1 < 50
+                            ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                            : finalD1 >= 50
+                              ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
                               : 'text-slate-400'
                         }`}>
-                          {mark.finalGrade && mark.finalGrade > 0 ? mark.finalGrade : '—'}
+                          {finalD1 > 0 ? finalD1 : '—'}
+                        </span>
+                      </td>
+
+                      {/* Final Exam D2 (امتحان الإكمال - الدور الثاني) */}
+                      <td className="py-1 px-1 border-r border-slate-200 font-mono font-bold text-slate-800 bg-violet-50/35">
+                        {d2Exam > 0 ? d2Exam : '—'}
+                      </td>
+
+                      {/* Final Grade D2 (الدرجة النهائية للدور الثاني) */}
+                      <td className="py-1.5 px-1.5 border-r border-slate-200 font-mono bg-violet-50/60">
+                        <span className={`inline-block px-2 py-0.5 rounded-lg font-black text-xs ${
+                          finalD2 > 0 && finalD2 < 50
+                            ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                            : finalD2 >= 50
+                              ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                              : 'text-slate-400'
+                        }`}>
+                          {finalD2 > 0 ? finalD2 : '—'}
                         </span>
                       </td>
 
                       {/* Result */}
                       <td className="py-1.5 px-2 text-center font-bold">
                         {isPass ? (
-                          <span className="text-emerald-700 font-black text-xs">ناجح</span>
+                          <span className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-black text-xs">ناجح</span>
+                        ) : isSecondRoundCandidate ? (
+                          <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 font-black text-xs">مكمل</span>
                         ) : isFail ? (
-                          <span className="text-rose-600 font-black text-xs">راسب</span>
+                          <span className="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 font-black text-xs">راسب</span>
                         ) : (
                           <span className="text-slate-400 text-xs">—</span>
                         )}

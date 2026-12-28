@@ -944,10 +944,27 @@ export async function importGradesAndAttendance(
     try {
       localStorage.setItem('diyala_school_students', JSON.stringify(sanitized));
 
-      // Ensure all subjects from dbGrades are added to the school's subject list
+      // Ensure all subjects from dbGrades are merged into the school's full official subject list (NEVER wipe defaults!)
+      const DEFAULT_OFFICIAL_SUBJECTS = [
+        'التربية الإسلامية',
+        'اللغة العربية',
+        'اللغة الإنكليزية',
+        'الرياضيات',
+        'الاجتماعيات',
+        'الفيزياء',
+        'الكيمياء',
+        'الأحياء',
+        'الحاسوب',
+        'التربية الأخلاقية',
+        'التربية الفنية',
+        'النشاط البدني'
+      ];
       const savedSubsRaw = localStorage.getItem('diyala_school_grade_subjects');
-      const savedSubs: string[] = savedSubsRaw ? JSON.parse(savedSubsRaw) : [];
-      let subsChanged = false;
+      const parsedSaved: string[] = savedSubsRaw ? JSON.parse(savedSubsRaw) : [];
+      const savedSubs: string[] = parsedSaved.length >= 4
+        ? [...parsedSaved]
+        : Array.from(new Set([...DEFAULT_OFFICIAL_SUBJECTS, ...parsedSaved]));
+      let subsChanged = parsedSaved.length < 4;
       (dbGrades || []).forEach(g => {
         if (g.subject && typeof g.subject === 'string') {
           const subTrimmed = g.subject.trim();
