@@ -38,6 +38,8 @@ import {
 } from '../utils/studentAccessCodes';
 import { printElement } from '../utils/printHelper';
 import { QrCodeSvg } from './QrCodeSvg';
+import { isDesktopActivated } from '../utils/licenseService';
+import { LicenseModal } from './LicenseModal';
 
 interface StudentAccessCodesHubProps {
   students: Student[];
@@ -51,6 +53,17 @@ export const StudentAccessCodesHub: React.FC<StudentAccessCodesHubProps> = ({
   onBackToMain
 }) => {
   const activeSchoolId = (config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01').trim();
+  const [isActivated, setIsActivated] = useState<boolean>(() => isDesktopActivated());
+  const [showLicenseModal, setShowLicenseModal] = useState<boolean>(false);
+  const isOfflineLocalSchool = !isActivated || !activeSchoolId || activeSchoolId === 'school_01' || activeSchoolId.startsWith('SCH-LOCAL-');
+
+  const requireSubscriptionForCodes = () => {
+    setStatusBanner({
+      type: 'info',
+      text: '🔒 فعّل الاشتراك (كود الربط السحابي) لرؤية ونسخ وطباعة أكواد وباركودات الطلبة وربطها بتطبيق الطالب.'
+    });
+    setShowLicenseModal(true);
+  };
 
   const activeStudents = useMemo(
     () =>
@@ -260,7 +273,13 @@ export const StudentAccessCodesHub: React.FC<StudentAccessCodesHubProps> = ({
 
             <button
               type="button"
-              onClick={() => openPrintCards(filteredStudents)}
+              onClick={() => {
+                if (isOfflineLocalSchool) {
+                  requireSubscriptionForCodes();
+                  return;
+                }
+                openPrintCards(filteredStudents);
+              }}
               disabled={filteredStudents.length === 0}
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-black flex items-center gap-1.5 shadow-xs cursor-pointer transition-all"
             >
@@ -270,7 +289,13 @@ export const StudentAccessCodesHub: React.FC<StudentAccessCodesHubProps> = ({
 
             <button
               type="button"
-              onClick={handleSyncCloud}
+              onClick={() => {
+                if (isOfflineLocalSchool) {
+                  requireSubscriptionForCodes();
+                  return;
+                }
+                handleSyncCloud();
+              }}
               disabled={isSyncingCloud}
               className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer transition-all"
             >
@@ -469,29 +494,47 @@ export const StudentAccessCodesHub: React.FC<StudentAccessCodesHubProps> = ({
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-center">
-                        <div className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 rounded-xl px-3 py-1">
-                          <span className="font-mono font-black text-sm tracking-widest text-blue-900 dir-ltr">
-                            {code}
-                          </span>
+                        {isOfflineLocalSchool ? (
                           <button
                             type="button"
-                            onClick={() => handleCopyCode(std.id, code)}
-                            title="نسخ الكود"
-                            className="p-1 rounded-md hover:bg-blue-200/60 text-blue-700 cursor-pointer"
+                            onClick={requireSubscriptionForCodes}
+                            className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 border border-amber-400/50 rounded-xl px-3 py-1.5 text-amber-300 text-[11px] font-black cursor-pointer"
+                            title="فعّل الاشتراك لرؤية كود الطالب"
                           >
-                            {copiedId === std.id ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-700" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
+                            <Lock className="w-3.5 h-3.5 text-amber-400" />
+                            <span>فعّل الاشتراك لرؤية الكود</span>
                           </button>
-                        </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 rounded-xl px-3 py-1">
+                            <span className="font-mono font-black text-sm tracking-widest text-blue-900 dir-ltr">
+                              {code}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCode(std.id, code)}
+                              title="نسخ الكود"
+                              className="p-1 rounded-md hover:bg-blue-200/60 text-blue-700 cursor-pointer"
+                            >
+                              {copiedId === std.id ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-700" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setPreviewStudent(std)}
+                            onClick={() => {
+                              if (isOfflineLocalSchool) {
+                                requireSubscriptionForCodes();
+                                return;
+                              }
+                              setPreviewStudent(std);
+                            }}
                             className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black flex items-center gap-1 cursor-pointer"
                           >
                             <QrCode className="w-3.5 h-3.5" />
@@ -499,7 +542,13 @@ export const StudentAccessCodesHub: React.FC<StudentAccessCodesHubProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => openPrintCards([std])}
+                            onClick={() => {
+                              if (isOfflineLocalSchool) {
+                                requireSubscriptionForCodes();
+                                return;
+                              }
+                              openPrintCards([std]);
+                            }}
                             title="طباعة بطاقة هذا الطالب فقط"
                             className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 cursor-pointer"
                           >
@@ -507,7 +556,13 @@ export const StudentAccessCodesHub: React.FC<StudentAccessCodesHubProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleRegenerateOne(std)}
+                            onClick={() => {
+                              if (isOfflineLocalSchool) {
+                                requireSubscriptionForCodes();
+                                return;
+                              }
+                              handleRegenerateOne(std);
+                            }}
                             title="إصدار كود جديد وإلغاء القديم"
                             className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer"
                           >
@@ -700,6 +755,17 @@ export const StudentAccessCodesHub: React.FC<StudentAccessCodesHubProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {showLicenseModal && (
+        <LicenseModal
+          isOpen={showLicenseModal}
+          onClose={() => setShowLicenseModal(false)}
+          onActivated={() => {
+            setIsActivated(true);
+            setShowLicenseModal(false);
+          }}
+        />
       )}
     </div>
   );

@@ -604,6 +604,14 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
   // Fetch Cloud assignments on mount and reconcile with profiles (strictly skipped in Offline Standalone Mode!)
   const isOfflineLocalSchool = !isActivated || !activeSchoolId || activeSchoolId === 'school_01' || activeSchoolId.startsWith('SCH-LOCAL-');
 
+  const requireSubscriptionForCodes = () => {
+    setStatusMessage({
+      type: 'info',
+      text: '🔒 فعّل الاشتراك (كود التفعيل السحابي) لرؤية ونسخ وطباعة الأكواد وربطها بهواتف الكادر والمشرفين.'
+    });
+    setShowLicenseModal(true);
+  };
+
   const fetchCloudAssignments = useCallback(async () => {
     if (isOfflineLocalSchool) {
       setStatusMessage({
@@ -1242,6 +1250,10 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
           {/* Print Security Passes Button */}
           <button
             onClick={() => {
+              if (isOfflineLocalSchool) {
+                requireSubscriptionForCodes();
+                return;
+              }
               setPrintTarget('all_teachers');
               setIsPrintModalOpen(true);
             }}
@@ -1254,7 +1266,13 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
 
           {/* Purge & Clean Sync to Supabase */}
           <button
-            onClick={handlePurgeAndResyncCloud}
+            onClick={() => {
+              if (isOfflineLocalSchool) {
+                requireSubscriptionForCodes();
+                return;
+              }
+              handlePurgeAndResyncCloud();
+            }}
             disabled={isSavingCloud}
             className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs md:text-sm shadow-md transition-all cursor-pointer active:scale-95 disabled:opacity-50"
             title="تفريغ جدول السحابة بالكامل من الأكواد القديمة والمشوهة وإعادة الرفع النظيف المتطابق 100%"
@@ -1354,35 +1372,65 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
           <div className="flex flex-col sm:flex-row items-center gap-3 bg-white/90 p-3.5 rounded-2xl border-2 border-amber-300 shadow-sm shrink-0">
             <div className="text-center sm:text-right">
               <div className="text-[10px] text-slate-500 font-bold">رمز دخول المشرف المعتمد:</div>
-              <div className="font-mono text-xl font-black tracking-widest text-amber-600 mt-0.5">
-                {showPinMap['supervisor'] ? supervisor.code : '••••••••'}
-              </div>
+              {isOfflineLocalSchool ? (
+                <button
+                  type="button"
+                  onClick={requireSubscriptionForCodes}
+                  className="mt-1 px-3 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-black text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                  title="فعّل الاشتراك لرؤية كود المشرف"
+                >
+                  <Lock className="w-3.5 h-3.5 text-amber-600" />
+                  <span>فعّل الاشتراك لرؤية الكود</span>
+                </button>
+              ) : (
+                <div className="font-mono text-xl font-black tracking-widest text-amber-600 mt-0.5">
+                  {showPinMap['supervisor'] ? supervisor.code : '••••••••'}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setShowPinMap(prev => ({ ...prev, supervisor: !prev['supervisor'] }))}
+                onClick={() => {
+                  if (isOfflineLocalSchool) {
+                    requireSubscriptionForCodes();
+                    return;
+                  }
+                  setShowPinMap(prev => ({ ...prev, supervisor: !prev['supervisor'] }));
+                }}
                 className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-                title={showPinMap['supervisor'] ? 'إخفاء الرمز' : 'إظهار الرمز'}
+                title={isOfflineLocalSchool ? 'فعّل الاشتراك لرؤية الرمز' : (showPinMap['supervisor'] ? 'إخفاء الرمز' : 'إظهار الرمز')}
               >
-                {showPinMap['supervisor'] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {isOfflineLocalSchool ? <Lock className="w-4 h-4 text-amber-600" /> : (showPinMap['supervisor'] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />)}
               </button>
 
               <button
                 type="button"
-                onClick={() => handleCopyCode(supervisor.code, 'supervisor')}
+                onClick={() => {
+                  if (isOfflineLocalSchool) {
+                    requireSubscriptionForCodes();
+                    return;
+                  }
+                  handleCopyCode(supervisor.code, 'supervisor');
+                }}
                 className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-                title="نسخ كود المشرف"
+                title={isOfflineLocalSchool ? 'فعّل الاشتراك لنسخ الكود' : 'نسخ كود المشرف'}
               >
                 {copiedKey === 'supervisor' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
               </button>
 
               <button
                 type="button"
-                onClick={handleRegenerateSupervisorCode}
+                onClick={() => {
+                  if (isOfflineLocalSchool) {
+                    requireSubscriptionForCodes();
+                    return;
+                  }
+                  handleRegenerateSupervisorCode();
+                }}
                 className="p-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 cursor-pointer"
-                title="توليد كود مشرف جديد"
+                title={isOfflineLocalSchool ? 'فعّل الاشتراك لتوليد الكود' : 'توليد كود مشرف جديد'}
               >
                 <Shuffle className="w-4 h-4" />
               </button>
@@ -1390,6 +1438,10 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  if (isOfflineLocalSchool) {
+                    requireSubscriptionForCodes();
+                    return;
+                  }
                   setPrintTarget('supervisor_only');
                   setIsPrintModalOpen(true);
                 }}
@@ -1753,53 +1805,65 @@ export const TeacherAuthorityHub: React.FC<TeacherAuthorityHubProps> = ({
                         {/* 4. كود الرفع السري الموحد (PIN) */}
                         {activeTab === 'teaching' && (
                           <td className="p-3.5">
-                            <div className="flex items-center gap-1.5">
-                              <div className="relative flex-1">
-                                <input
-                                  type={isPinVisible ? 'text' : 'password'}
-                                  value={prof.secretCode}
-                                  onChange={(e) => {
-                                    const val = e.target.value.trim();
-                                    const updated = [...profiles];
-                                    updated[originalIndex].secretCode = val;
-                                    saveProfilesState(updated);
-                                  }}
-                                  maxLength={8}
-                                  className="w-full font-mono text-center tracking-widest text-sm font-black py-1 px-2 rounded-xl bg-slate-900 text-amber-400 border border-slate-700 shadow-inner focus:outline-none focus:ring-2 focus:ring-amber-400"
-                                  placeholder="4 أرقام"
-                                />
+                            {isOfflineLocalSchool ? (
+                              <button
+                                type="button"
+                                onClick={requireSubscriptionForCodes}
+                                className="w-full py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-400/40 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-xs"
+                                title="فعّل الاشتراك لرؤية كود الأستاذ"
+                              >
+                                <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                <span>فعّل الاشتراك لرؤية الكود</span>
+                              </button>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <div className="relative flex-1">
+                                  <input
+                                    type={isPinVisible ? 'text' : 'password'}
+                                    value={prof.secretCode}
+                                    onChange={(e) => {
+                                      const val = e.target.value.trim();
+                                      const updated = [...profiles];
+                                      updated[originalIndex].secretCode = val;
+                                      saveProfilesState(updated);
+                                    }}
+                                    maxLength={8}
+                                    className="w-full font-mono text-center tracking-widest text-sm font-black py-1 px-2 rounded-xl bg-slate-900 text-amber-400 border border-slate-700 shadow-inner focus:outline-none focus:ring-2 focus:ring-amber-400"
+                                    placeholder="4 أرقام"
+                                  />
+                                </div>
+
+                                {/* Show/Hide PIN */}
+                                <button
+                                  type="button"
+                                  onClick={() => setShowPinMap(prev => ({ ...prev, [prof.teacherId]: !prev[prof.teacherId] }))}
+                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                                  title={isPinVisible ? 'إخفاء الرمز' : 'إظهار الرمز'}
+                                >
+                                  {isPinVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                </button>
+
+                                {/* Copy PIN */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyCode(prof.secretCode, prof.teacherId)}
+                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                                  title="نسخ الكود"
+                                >
+                                  {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                                </button>
+
+                                {/* Regenerate Random PIN */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRegenerateCode(originalIndex)}
+                                  className="p-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 cursor-pointer"
+                                  title="توليد كود عشوائي جديد"
+                                >
+                                  <Shuffle className="w-3.5 h-3.5" />
+                                </button>
                               </div>
-
-                              {/* Show/Hide PIN */}
-                              <button
-                                type="button"
-                                onClick={() => setShowPinMap(prev => ({ ...prev, [prof.teacherId]: !prev[prof.teacherId] }))}
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
-                                title={isPinVisible ? 'إخفاء الرمز' : 'إظهار الرمز'}
-                              >
-                                {isPinVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                              </button>
-
-                              {/* Copy PIN */}
-                              <button
-                                type="button"
-                                onClick={() => handleCopyCode(prof.secretCode, prof.teacherId)}
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
-                                title="نسخ الكود"
-                              >
-                                {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                              </button>
-
-                              {/* Regenerate Random PIN */}
-                              <button
-                                type="button"
-                                onClick={() => handleRegenerateCode(originalIndex)}
-                                className="p-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 cursor-pointer"
-                                title="توليد كود عشوائي جديد"
-                              >
-                                <Shuffle className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                            )}
                           </td>
                         )}
 
