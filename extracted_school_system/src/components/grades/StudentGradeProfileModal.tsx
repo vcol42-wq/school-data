@@ -17,6 +17,22 @@ import {
 } from 'lucide-react';
 import { normalizeArabic } from '../../utils/syncService';
 import { isOralAndWrittenSubject, applyMinisterialGrace } from '../../utils/gradeCalculations';
+import { printElement } from '../../utils/printHelper';
+
+const DEFAULT_REPORT_SUBJECTS = [
+  'التربية الإسلامية',
+  'اللغة العربية',
+  'اللغة الإنكليزية',
+  'الرياضيات',
+  'الاجتماعيات',
+  'الفيزياء',
+  'الكيمياء',
+  'الأحياء',
+  'الحاسوب',
+  'التربية الأخلاقية',
+  'التربية الفنية',
+  'النشاط البدني'
+];
 
 interface StudentGradeProfileModalProps {
   student: Student | null;
@@ -32,7 +48,7 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
   isOpen,
   onClose,
   subjectsList,
-  schoolName = 'ثانوية المتميزين للبنين',
+  schoolName = 'إدارة المدرسة',
   onSaveMark
 }) => {
   const [viewMode, setViewMode] = useState<'detailed' | 'summary'>('detailed');
@@ -41,6 +57,14 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
   if (!isOpen || !student) return null;
 
   const marksHistory = student.marksHistory || [];
+  // Always display ALL curriculum subjects together (NEVER collapse to a single subject!)
+  const effectiveSubjects = Array.from(
+    new Set([
+      ...(subjectsList && subjectsList.length >= 4 ? subjectsList : DEFAULT_REPORT_SUBJECTS),
+      ...(subjectsList || []),
+      ...marksHistory.map(m => m.subject).filter(Boolean)
+    ])
+  );
 
   const getMarkForSubject = (subj: string): StudentMark => {
     const norm = normalizeArabic(subj);
@@ -58,7 +82,7 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
   };
 
   // تجهيز مصفوفة الدرجات للتقييم الإجمالي ودرجات القرار
-  const evaluationList = subjectsList.map(subj => {
+  const evaluationList = effectiveSubjects.map(subj => {
     const mark = getMarkForSubject(subj);
     // الدرجة المعتمدة للتقييم: النهائية > السعي > نصف السنة > معدل ف1
     const score = (mark.finalGrade && mark.finalGrade > 0) ? mark.finalGrade :
@@ -89,7 +113,10 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
     failingCount <= 2 ? `مكمل (${failingCount})` : `راسب (${failingCount})`;
 
   const handlePrint = () => {
-    window.print();
+    printElement('student-grade-profile-print-area', {
+      title: `بطاقة درجات الطالب - ${student.firstName} ${student.secondName}`,
+      orientation: 'landscape'
+    });
   };
 
   return (
@@ -159,8 +186,10 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
           <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs flex items-center gap-2.5">
             <FileText className="w-4 h-4 text-purple-600 shrink-0" />
             <div>
-              <span className="text-[10px] font-black text-slate-400 block">رقم القيد المدرسي:</span>
-              <span className="font-black text-slate-900 font-mono text-xs">#{student.recordNumber}</span>
+              <span className="text-[10px] font-black text-slate-400 block">الرمز / رقم القيد:</span>
+              <span className="font-black text-slate-900 font-mono text-xs">
+                {student.studentCode || (student.recordNumber && student.recordNumber !== 'لا يوجد' ? `#${student.recordNumber}` : '—')}
+              </span>
             </div>
           </div>
 
@@ -240,8 +269,12 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
           </div>
         </div>
 
-        {/* 4. Table Area: Subjects in Column 1, Progressive Grades Across Columns */}
-        <div className="flex-1 overflow-x-auto overflow-y-auto p-4 custom-scrollbar bg-slate-50/50">
+        {/* 4. Table Area: ALL Subjects in Column 1, Progressive Grades Across Columns */}
+        <div id="student-grade-profile-print-area" className="flex-1 overflow-x-auto overflow-y-auto p-4 custom-scrollbar bg-slate-50/50">
+          <div className="mb-3 px-3 py-2 bg-white rounded-xl border border-slate-200 flex flex-wrap items-center justify-between text-xs font-black text-slate-800">
+            <span>{schoolName || 'إدارة المدرسة'} — بطاقة الدرجات العامة لجميع المواد ({effectiveSubjects.length} مادة)</span>
+            <span>الطالب: {student.firstName} {student.secondName} {student.thirdName} • {student.currentGrade} ({student.section})</span>
+          </div>
           <table className="w-full text-center border-collapse text-xs bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-w-[900px]">
             <thead>
               {viewMode === 'detailed' ? (
@@ -308,7 +341,7 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
             </thead>
 
             <tbody className="divide-y divide-slate-200">
-              {subjectsList.map((subjectName, idx) => {
+              {effectiveSubjects.map((subjectName, idx) => {
                 const mark = getMarkForSubject(subjectName);
                 const isOral = isOralAndWrittenSubject(subjectName);
                 const graceItem = graceAnalysis.items.find(g => g.subject === subjectName);
