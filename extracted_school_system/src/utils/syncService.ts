@@ -1451,7 +1451,7 @@ export async function sendDirective(
   try {
     let cleanSchoolId = schoolId?.trim();
     let schoolName = 'مدرستي النموذجية';
-    let pairingCode = '112233';
+    let pairingCode = '';
 
     try {
       const savedConfig = localStorage.getItem('diyala_school_config');

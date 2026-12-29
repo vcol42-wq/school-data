@@ -15,6 +15,7 @@ import { LicenseModal } from './LicenseModal';
 import { AndroidAppModal } from './AndroidAppModal';
 import { IntegrationGuideModal } from './IntegrationGuideModal';
 import { isDesktopActivated } from '../utils/licenseService';
+import { generateUniqueSchoolCodes, isDummyOrPlaceholderCode } from '../utils/pairingCodeGenerator';
 
 interface GradeLocksState {
   m1: boolean;      // الشهر الأول
@@ -96,15 +97,20 @@ export const PrincipalSyncDashboard: React.FC<PrincipalSyncDashboardProps> = ({ 
         if (parsed.schoolId && parsed.schoolId !== 'school_01') return parsed.schoolId;
       }
     } catch {}
-    return 'SCH-KAB2-5055';
+    return '';
   });
   const [pairingCode, setPairingCode] = useState<string>(() => {
-    const saved = localStorage.getItem('diyala_pairing_code');
-    if (saved && saved !== '112233') return saved;
-    return 'TCH-4223';
+    const saved = localStorage.getItem('diyala_pairing_code') || config.pairingCode || '';
+    return isDummyOrPlaceholderCode(saved) ? '' : saved;
   });
-  const [studentPairingCode, setStudentPairingCode] = useState<string>(() => localStorage.getItem('diyala_student_pairing_code') || '223344');
-  const [principalPairingCode, setPrincipalPairingCode] = useState<string>(() => localStorage.getItem('diyala_principal_pairing_code') || '334455');
+  const [studentPairingCode, setStudentPairingCode] = useState<string>(() => {
+    const saved = localStorage.getItem('diyala_student_pairing_code') || config.studentPairingCode || '';
+    return isDummyOrPlaceholderCode(saved) ? '' : saved;
+  });
+  const [principalPairingCode, setPrincipalPairingCode] = useState<string>(() => {
+    const saved = localStorage.getItem('diyala_principal_pairing_code') || config.principalPairingCode || '';
+    return isDummyOrPlaceholderCode(saved) ? '' : saved;
+  });
   const [activeQrRole, setActiveQrRole] = useState<'teacher' | 'student' | 'principal'>('teacher');
   const [connectionStatus, setConnectionStatus] = useState<'checking' | 'connected' | 'error'>('checking');
   const [teachers, setTeachers] = useState<any[]>([]);
@@ -181,28 +187,37 @@ export const PrincipalSyncDashboard: React.FC<PrincipalSyncDashboardProps> = ({ 
   }, []);
 
   const generateNewIdentity = async () => {
-    if (!confirm('هل أنت متأكد من توليد هوية ورموز جديدة؟ سيؤدي هذا لقطع الاتصال عن التطبيقات المرتبطة حالياً ويجب عليهم إعادة المسح.')) return;
-    const newId = `SCH-${Math.random().toString(36).toUpperCase().substr(2, 6)}`;
-    const randSuffix = Math.random().toString(36).substring(2, 4).toUpperCase();
-    const newPrincipalPairing = `ADM-${Math.floor(1000 + Math.random() * 9000)}-${randSuffix}`;
-    const newPairing = `TCH-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newStudentPairing = Math.floor(1000 + Math.random() * 9000).toString();
+    if (!confirm('هل أنت متأكد من توليد هوية ورموز جديدة وفريدة؟ سيؤدي هذا لقطع الاتصال عن التطبيقات المرتبطة حالياً ويجب عليهم إعادة المسح.')) return;
+    const newId = schoolId && schoolId !== 'school_01' ? schoolId : `SCH-${Math.random().toString(36).toUpperCase().substr(2, 6)}`;
+    const fresh = await generateUniqueSchoolCodes(supabase, newId);
+    const newPrincipalPairing = fresh.principalPairingCode;
+    const newPairing = fresh.pairingCode;
+    const newStudentPairing = fresh.studentPairingCode;
     setSchoolId(newId);
     setPairingCode(newPairing);
     setStudentPairingCode(newStudentPairing);
     setPrincipalPairingCode(newPrincipalPairing);
     localStorage.setItem('diyala_school_id', newId);
+    localStorage.setItem('diyala_school_pairing_code', newPairing);
     localStorage.setItem('diyala_pairing_code', newPairing);
     localStorage.setItem('diyala_student_pairing_code', newStudentPairing);
     localStorage.setItem('diyala_principal_pairing_code', newPrincipalPairing);
 
     try {
+      let existingConfig: any = {};
+      try {
+        const { data } = await supabase.from('schools').select('config').eq('id', newId).single();
+        if (data?.config && typeof data.config === 'object') existingConfig = data.config;
+      } catch {}
       await supabase.from('schools').upsert({
         id: newId,
         name: config.schoolName || 'مدرسة سحابية',
         pairing_code: newPairing,
         admin_email: config.adminEmail || '',
         config: {
+          ...existingConfig,
+          pairing_code: newPairing,
+          pairingCode: newPairing,
           student_pairing_code: newStudentPairing,
           studentPairingCode: newStudentPairing,
           principal_pairing_code: newPrincipalPairing,
@@ -422,9 +437,14 @@ export const PrincipalSyncDashboard: React.FC<PrincipalSyncDashboardProps> = ({ 
 
   useEffect(() => {
     const registerSchool = async () => {
+      if (!schoolId || schoolId === 'school_01') return;
       try {
-        const stCode = localStorage.getItem('diyala_student_pairing_code') || studentPairingCode || '223344';
-        const prCode = localStorage.getItem('diyala_principal_pairing_code') || principalPairingCode || '334455';
+        const rawSt = localStorage.getItem('diyala_student_pairing_code') || studentPairingCode || '';
+        const rawPr = localStorage.getItem('diyala_principal_pairing_code') || principalPairingCode || '';
+        const stCode = isDummyOrPlaceholderCode(rawSt) ? '' : rawSt;
+        const prCode = isDummyOrPlaceholderCode(rawPr) ? '' : rawPr;
+        const tchCode = isDummyOrPlaceholderCode(pairingCode) ? '' : pairingCode;
+        if (!tchCode && !stCode && !prCode) return;
         
         let existingConfig: any = {};
         try {

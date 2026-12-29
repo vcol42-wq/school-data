@@ -834,14 +834,16 @@ class SyncRepository @Inject constructor(
                 return response.body()!!.first()
             }
 
-            // 3. Fallback: all schools match
+            // 3. Strict exact match for teacher pairing code only (zero cross-role or dummy collisions)
+            val bannedTeacherDummy = setOf("112233", "223344", "334455", "123456", "000000", "5821", "TCH-4819", "TCH-4223", "ADM-7821-X9")
+            if (clean.uppercase() in bannedTeacherDummy) return null
             val allResponse = api.getSchools(apiKey = key, auth = "Bearer $key")
             if (allResponse.isSuccessful && !allResponse.body().isNullOrEmpty()) {
                 return allResponse.body()!!.firstOrNull { s ->
-                    s.pairing_code.equals(clean, ignoreCase = true) || 
+                    s.pairing_code.equals(clean, ignoreCase = true) ||
                     s.id.equals(clean, ignoreCase = true) ||
-                    s.config?.get("principal_pairing_code")?.toString()?.equals(clean, ignoreCase = true) == true ||
-                    s.config?.get("student_pairing_code")?.toString()?.equals(clean, ignoreCase = true) == true
+                    s.config?.get("pairing_code")?.toString()?.trim()?.equals(clean, ignoreCase = true) == true ||
+                    s.config?.get("pairingCode")?.toString()?.trim()?.equals(clean, ignoreCase = true) == true
                 }
             }
             null
@@ -854,7 +856,8 @@ class SyncRepository @Inject constructor(
     suspend fun verifyPrincipalSchoolByCode(code: String): SupabaseSchoolDto? {
         return try {
             val clean = code.trim()
-            if (clean.isBlank() || clean == "112233" || clean == "223344" || clean == "334455" || clean == "123456" || clean == "000000") {
+            val bannedPrincipalDummy = setOf("112233", "223344", "334455", "123456", "000000", "5821", "TCH-4819", "TCH-4223", "ADM-7821-X9")
+            if (clean.isBlank() || clean.uppercase() in bannedPrincipalDummy) {
                 return null
             }
             val (url, key) = resolveCredentials(null, null)
@@ -873,7 +876,6 @@ class SyncRepository @Inject constructor(
                     (pCodeCamel != null && pCodeCamel.isNotBlank() && pCodeCamel.equals(clean, ignoreCase = true)) ||
                     (supCode != null && supCode.isNotBlank() && (supCode.equals(clean, ignoreCase = true) || supCode.removePrefix("SUP-").equals(clean, ignoreCase = true))) ||
                     (mgrCode != null && mgrCode.isNotBlank() && mgrCode.equals(clean, ignoreCase = true)) ||
-                    (s.pairing_code.isNotBlank() && s.pairing_code.equals(clean, ignoreCase = true)) ||
                     (s.id.isNotBlank() && s.id.equals(clean, ignoreCase = true))
                 }
             }

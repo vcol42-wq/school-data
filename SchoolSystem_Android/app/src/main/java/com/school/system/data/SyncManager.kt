@@ -265,7 +265,7 @@ class SyncManager @Inject constructor(
             } else if (trimmed.startsWith("SCH-", ignoreCase = true)) {
                 schoolId = trimmed
                 pairingCode = trimmed
-            } else if (trimmed.length in 4..14 && trimmed.all { it.isDigit() || it.isLetter() || it == '-' || it == '_' }) {
+            } else if (trimmed.length in 4..24 && trimmed.all { it.isDigit() || it.isLetter() || it == '-' || it == '_' }) {
                 pairingCode = trimmed
             }
 

@@ -33,6 +33,7 @@ import QRCode from 'qrcode';
 import { Portal } from './common/Portal';
 import { LicenseModal } from './LicenseModal';
 import { isDesktopActivated } from '../utils/licenseService';
+import { isDummyOrPlaceholderCode } from '../utils/pairingCodeGenerator';
 import { Student, StaffMember, AppConfig, DayScheduleMap } from '../types';
 import { 
   exportSchoolDataWithProgress, 
@@ -63,9 +64,12 @@ export const CloudLiveInspector: React.FC<CloudLiveInspectorProps> = ({
 }) => {
   const schoolId = config.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
   const schoolName = config.schoolName || 'المدرسة النموذجية';
-  const pairingCode = config.pairingCode || localStorage.getItem('diyala_pairing_code') || '112233';
-  const studentPairingCode = config.studentPairingCode || localStorage.getItem('diyala_student_pairing_code') || '223344';
-  const principalPairingCode = config.principalPairingCode || localStorage.getItem('diyala_principal_pairing_code') || '334455';
+  const rawPairing = config.pairingCode || localStorage.getItem('diyala_pairing_code') || '';
+  const rawStudent = config.studentPairingCode || localStorage.getItem('diyala_student_pairing_code') || '';
+  const rawPrincipal = config.principalPairingCode || localStorage.getItem('diyala_principal_pairing_code') || '';
+  const pairingCode = isDummyOrPlaceholderCode(rawPairing) ? '' : rawPairing;
+  const studentPairingCode = isDummyOrPlaceholderCode(rawStudent) ? '' : rawStudent;
+  const principalPairingCode = isDummyOrPlaceholderCode(rawPrincipal) ? '' : rawPrincipal;
   const adminEmail = config.adminEmail || '';
 
   // 3-Role QR selector state

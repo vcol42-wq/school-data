@@ -254,7 +254,15 @@ class StudentRepository @Inject constructor(
                 }
             }
 
-            // 2. البحث المباشر بمعرف المدرسة (إذا بدأ بـ SCH- أو كان ID)
+            val bannedDummyCodes = setOf(
+                "112233", "223344", "334455", "123456", "000000",
+                "5821", "TCH-4819", "TCH-4223", "ADM-7821-X9"
+            )
+            if (cleanCode.uppercase() in bannedDummyCodes) {
+                return Result.failure(Exception("هذا الرمز غير معتمد. يرجى إدخال كود الطالب الفريد الخاص بمدرستك أو مسح الباركود من إدارة المدرسة."))
+            }
+
+            // 2. البحث المباشر بمعرف المدرسة (إذا بدأ بـ SCH- بشكل مطابق تماماً)
             var matchedSchool: com.example.theboss.data.remote.School? = null
             if (cleanCode.startsWith("SCH-", ignoreCase = true)) {
                 try {
@@ -267,31 +275,7 @@ class StudentRepository @Inject constructor(
                 }
             }
 
-            // 3. البحث في عمود pairing_code المباشر
-            if (matchedSchool == null) {
-                try {
-                    val response = api.getSchoolByCode(pairingCodeFilter = "eq.$cleanCode")
-                    if (response.isSuccessful && !response.body().isNullOrEmpty()) {
-                        matchedSchool = response.body()!!.first()
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-
-            // 4. البحث في عمود id المباشر
-            if (matchedSchool == null) {
-                try {
-                    val response = api.getSchoolByCode(idFilter = "eq.$cleanCode")
-                    if (response.isSuccessful && !response.body().isNullOrEmpty()) {
-                        matchedSchool = response.body()!!.first()
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-
-            // 5. البحث في حقل student_pairing_code وسائر الحقول داخل config لجميع المدارس المسجلة
+            // 3. البحث الصارم والمطابق تماماً في حقل كود الطالب فقط داخل config لجميع المدارس (يمنع تماماً التداخل مع أي مدرسة أخرى)
             if (matchedSchool == null) {
                 try {
                     val allSchoolsRes = api.getSchools()
@@ -299,28 +283,12 @@ class StudentRepository @Inject constructor(
                         val allSchools = allSchoolsRes.body()!!
                         matchedSchool = allSchools.firstOrNull { school ->
                             school.id.equals(cleanCode, ignoreCase = true) ||
-                            school.id.endsWith(cleanCode, ignoreCase = true) ||
-                            school.pairingCode?.equals(cleanCode, ignoreCase = true) == true ||
-                            school.pairingCode?.removePrefix("TCH-")?.equals(cleanCode, ignoreCase = true) == true ||
-                            school.schoolCode?.equals(cleanCode, ignoreCase = true) == true ||
                             school.config?.let { cfg ->
                                 codeMatches(cfg["student_pairing_code"], cleanCode) ||
                                 codeMatches(cfg["studentPairingCode"], cleanCode) ||
                                 codeMatches(cfg["student_code"], cleanCode) ||
-                                codeMatches(cfg["studentCode"], cleanCode) ||
-                                codeMatches(cfg["pairing_code"], cleanCode) ||
-                                codeMatches(cfg["pairingCode"], cleanCode) ||
-                                codeMatches(cfg["principal_pairing_code"], cleanCode) ||
-                                codeMatches(cfg["principalPairingCode"], cleanCode)
+                                codeMatches(cfg["studentCode"], cleanCode)
                             } == true
-                        }
-
-                        // في حال لم يتطابق، نتحقق مما إذا كان الكود المدخل جزءاً من الرمز أو هناك مدرسة نشطة مسجلة
-                        if (matchedSchool == null && allSchools.isNotEmpty()) {
-                            matchedSchool = allSchools.firstOrNull { 
-                                it.id.endsWith(cleanCode, ignoreCase = true) || 
-                                it.pairingCode?.contains(cleanCode) == true 
-                            } ?: if (cleanCode.length in 3..12) allSchools.lastOrNull() else null
                         }
                     }
                 } catch (e: Exception) {
@@ -328,30 +296,8 @@ class StudentRepository @Inject constructor(
                 }
             }
 
-            // 6. فحص إعدادات المدرسة السحابية من قاعدة البيانات المحلية كخيار بديل
             if (matchedSchool == null) {
-                try {
-                    val db = com.school.system.data.SchoolDatabase.getInstance(context)
-                    val localCfg = db.configDao().getConfig().firstOrNull()
-                    if (localCfg != null && localCfg.schoolId.isNotBlank() && localCfg.schoolId != "school_01") {
-                        if (codeMatches(localCfg.pairingCode, cleanCode) || 
-                            codeMatches(localCfg.schoolId, cleanCode) || 
-                            cleanCode.startsWith("SCH-", ignoreCase = true) ||
-                            cleanCode.length in 3..8
-                        ) {
-                            matchedSchool = com.example.theboss.data.remote.School(
-                                id = localCfg.schoolId,
-                                schoolName = localCfg.schoolName,
-                                name = localCfg.schoolName,
-                                pairingCode = localCfg.pairingCode
-                            )
-                        }
-                    }
-                } catch (_: Exception) {}
-            }
-
-            if (matchedSchool == null) {
-                return Result.failure(Exception("لم يتم العثور على مدرسة مطابقة للكود ($cleanCode). يرجى التأكد من كود المدرسة المعتمد من لوحة المدير أو مسح الباركود."))
+                return Result.failure(Exception("لم يتم العثور على مدرسة مطابقة لكود الطالب ($cleanCode). تأكد من إدخال كود الطالب الفريد الصحيح من إدارة مدرستك أو مسح الباركود."))
             }
 
             val targetSchoolId = matchedSchool.id

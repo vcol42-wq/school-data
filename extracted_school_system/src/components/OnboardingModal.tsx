@@ -32,6 +32,7 @@ import {
   activateDesktopLicense, 
   isDesktopActivated 
 } from '../utils/licenseService';
+import { generateUniqueSchoolCodes, isDummyOrPlaceholderCode } from '../utils/pairingCodeGenerator';
 import { defaultAppConfig } from '../data/initialData';
 
 interface OnboardingModalProps {
@@ -139,9 +140,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     try {
       const restoreResult = await restoreSchoolData(school.id);
       if (restoreResult.success) {
-        const teacherCode = restoreResult.config?.pairingCode || restoreResult.schoolMeta?.pairing_code || '112233';
-        const studentCode = restoreResult.config?.studentPairingCode || '223344';
-        const principalCode = restoreResult.config?.principalPairingCode || '334455';
+        const rawTeacher = restoreResult.config?.pairingCode || restoreResult.schoolMeta?.pairing_code || '';
+        const rawStudent = restoreResult.config?.studentPairingCode || (restoreResult.config as any)?.student_pairing_code || '';
+        const rawPrincipal = restoreResult.config?.principalPairingCode || (restoreResult.config as any)?.principal_pairing_code || '';
+        const teacherCode = isDummyOrPlaceholderCode(rawTeacher) ? '' : rawTeacher;
+        const studentCode = isDummyOrPlaceholderCode(rawStudent) ? '' : rawStudent;
+        const principalCode = isDummyOrPlaceholderCode(rawPrincipal) ? '' : rawPrincipal;
 
         localStorage.setItem('diyala_school_id', school.id);
         localStorage.setItem('diyala_school_pairing_code', teacherCode);
@@ -263,14 +267,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       let generatedStudentCode = '';
 
       if (isLicenseValid) {
-        // ONLY generate and register cloud codes if licensed!
-        const randSuffix = Math.random().toString(36).substring(2, 4).toUpperCase();
-        generatedPrincipalCode = `ADM-${Math.floor(1000 + Math.random() * 9000)}-${randSuffix}`;
-        generatedTeacherCode = `TCH-${Math.floor(1000 + Math.random() * 9000)}`;
-        generatedStudentCode = Math.floor(1000 + Math.random() * 9000).toString();
+        // ONLY generate globally unique, collision-verified cloud codes if licensed!
+        const client = getSupabase(generatedId);
+        const freshCodes = await generateUniqueSchoolCodes(client, generatedId);
+        generatedPrincipalCode = freshCodes.principalPairingCode;
+        generatedTeacherCode = freshCodes.pairingCode;
+        generatedStudentCode = freshCodes.studentPairingCode;
 
         // Register School directly in Supabase Cloud
-        const client = getSupabase(generatedId);
         const { error: regError } = await client.from('schools').insert([{
           id: generatedId,
           name: cleanSchoolName,
@@ -286,12 +290,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             totalClassrooms: parsedTotalClassrooms,
             usedClassrooms: parsedUsedClassrooms,
             vacantClassrooms: computedVacantClassrooms,
+            vicePrincipalsCount: 0,
+            clerksCount: 0,
+            serviceWorkersCount: 0,
             passcode,
             schoolStartHour: '08:00',
             lessonDurationMinutes: 45,
             breakDurationMinutes: 10,
+            pairingCode: generatedTeacherCode,
+            pairing_code: generatedTeacherCode,
             studentPairingCode: generatedStudentCode,
-            principalPairingCode: generatedPrincipalCode
+            student_pairing_code: generatedStudentCode,
+            principalPairingCode: generatedPrincipalCode,
+            principal_pairing_code: generatedPrincipalCode
           }
         }]);
 

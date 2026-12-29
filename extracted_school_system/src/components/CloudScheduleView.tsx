@@ -39,7 +39,7 @@ export const CloudScheduleView: React.FC<CloudScheduleViewProps> = ({
 
   const configSaved = JSON.parse(localStorage.getItem('diyala_school_config') || '{}');
   const schoolId = configSaved.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
-  const pairingCode = configSaved.pairingCode || localStorage.getItem('diyala_pairing_code') || '112233';
+  const pairingCode = configSaved.pairingCode || localStorage.getItem('diyala_pairing_code') || '';
   const schoolName = configSaved.schoolName || 'مدرستنا';
   const adminEmail = configSaved.adminEmail || '';
 

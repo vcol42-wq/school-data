@@ -28,6 +28,12 @@ import {
 } from 'lucide-react';
 import { refreshSupabaseClient, getSupabase } from '../utils/supabaseClient';
 import { purgeSchoolDataFromCloud, searchSchoolsInSupabase, restoreSchoolData, CloudSchoolSummary } from '../utils/syncService';
+import { isDesktopActivated, activateDesktopLicense } from '../utils/licenseService';
+import {
+  generateUniqueSchoolCodes,
+  isDummyOrPlaceholderCode,
+  countRealAdminStaffFromList
+} from '../utils/pairingCodeGenerator';
 import { ReportAiContentModal, AiReportData } from './ReportAiContentModal';
 import { PrincipalSupervisorModal } from './PrincipalSupervisorModal';
 import { MessageSquare } from 'lucide-react';
@@ -296,9 +302,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       const res = await restoreSchoolData(school.id);
       if (res.success) {
-        const teacherCode = res.config?.pairingCode || res.schoolMeta?.pairing_code || '112233';
-        const studentCode = res.config?.studentPairingCode || '223344';
-        const principalCode = res.config?.principalPairingCode || '334455';
+        const rawTeacher = res.config?.pairingCode || res.schoolMeta?.pairing_code || '';
+        const rawStudent = res.config?.studentPairingCode || (res.config as any)?.student_pairing_code || '';
+        const rawPrincipal = res.config?.principalPairingCode || (res.config as any)?.principal_pairing_code || '';
+        const teacherCode = isDummyOrPlaceholderCode(rawTeacher) ? '' : rawTeacher;
+        const studentCode = isDummyOrPlaceholderCode(rawStudent) ? '' : rawStudent;
+        const principalCode = isDummyOrPlaceholderCode(rawPrincipal) ? '' : rawPrincipal;
 
         const newConfig = {
           ...config,
@@ -338,40 +347,142 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  // حساب الأعداد الحقيقية للمعاونين والإداريين وموظفي الخدمة مباشرة من سجل الكادر الفعلي (دون أي أرقام افتراضية وهمية)
+  const realStaffCounts = React.useMemo(() => {
+    return countRealAdminStaffFromList(staffList || []);
+  }, [staffList]);
+
+  const [isGeneratingCodes, setIsGeneratingCodes] = useState(false);
+
+  const handleGenerateFreshUniqueCodes = async () => {
+    if (!isDesktopActivated()) {
+      alert('🔒 توليد الرموز السحابية الفريدة يتطلب تفعيل ترخيص الربط السحابي أولاً.');
+      return;
+    }
+    if (!confirm('هل تريد توليد 3 رموز اقتران جديدة وفريدة ومضمونة عدم التداخل مع أي مدرسة أخرى في السحابة؟\n(ملاحظة: سيحتاج المستخدمون لإدخال الرموز الجديدة أو مسح الباركود المحدث)')) {
+      return;
+    }
+    setIsGeneratingCodes(true);
+    try {
+      const schoolId = formConfig.schoolId || localStorage.getItem('diyala_school_id') || '';
+      const client = getSupabase(schoolId || 'school_01');
+      const fresh = await generateUniqueSchoolCodes(client, schoolId);
+      const updated = {
+        ...formConfig,
+        pairingCode: fresh.pairingCode,
+        studentPairingCode: fresh.studentPairingCode,
+        principalPairingCode: fresh.principalPairingCode
+      };
+      setFormConfig(updated);
+      setConfig(updated);
+      localStorage.setItem('diyala_school_pairing_code', fresh.pairingCode);
+      localStorage.setItem('diyala_pairing_code', fresh.pairingCode);
+      localStorage.setItem('diyala_student_pairing_code', fresh.studentPairingCode);
+      localStorage.setItem('diyala_principal_pairing_code', fresh.principalPairingCode);
+
+      if (schoolId && schoolId !== 'school_01') {
+        let existingCloudCfg: Record<string, any> = {};
+        try {
+          const { data } = await client.from('schools').select('config').eq('id', schoolId).single();
+          if (data?.config && typeof data.config === 'object') existingCloudCfg = data.config;
+        } catch {}
+        await client.from('schools').upsert({
+          id: schoolId,
+          name: updated.schoolName,
+          pairing_code: fresh.pairingCode,
+          admin_email: updated.adminEmail || '',
+          config: {
+            ...existingCloudCfg,
+            pairingCode: fresh.pairingCode,
+            pairing_code: fresh.pairingCode,
+            studentPairingCode: fresh.studentPairingCode,
+            student_pairing_code: fresh.studentPairingCode,
+            principalPairingCode: fresh.principalPairingCode,
+            principal_pairing_code: fresh.principalPairingCode
+          }
+        }, { onConflict: 'id' });
+      }
+      alert(`✅ تم توليد ومزامنة الرموز الفريدة بنجاح:\n• الأستاذ والمشرف: ${fresh.pairingCode}\n• الطالب وولي الأمر: ${fresh.studentPairingCode}\n• المدير: ${fresh.principalPairingCode}`);
+    } catch (err: any) {
+      alert('تعذر توليد الرموز السحابية: ' + (err?.message || ''));
+    } finally {
+      setIsGeneratingCodes(false);
+    }
+  };
+
   // Save Settings Safely (without destroying data or regenerating IDs)
-  const handleSaveConfig = (e: React.FormEvent) => {
+  const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    setConfig({ ...formConfig });
-    localStorage.setItem('diyala_school_name', formConfig.schoolName || '');
-    localStorage.setItem('diyala_admin_email', formConfig.adminEmail || '');
-    localStorage.setItem('diyala_pairing_code', formConfig.pairingCode || '');
-    localStorage.setItem('diyala_student_pairing_code', formConfig.studentPairingCode || '');
-    localStorage.setItem('diyala_principal_pairing_code', formConfig.principalPairingCode || '');
-    
-    try {
-      const schoolId = formConfig.schoolId || localStorage.getItem('diyala_school_id') || 'school_01';
-      const client = getSupabase(schoolId);
-      client.from('schools').upsert({
-        id: schoolId,
-        name: formConfig.schoolName,
-        pairing_code: formConfig.pairingCode || '',
-        admin_email: formConfig.adminEmail || '',
-        config: {
-          managerName: formConfig.managerName || '',
-          directorateName: formConfig.directorateName || '',
-          sectionName: formConfig.sectionName || '',
-          schoolStage: formConfig.schoolStage || 'intermediate',
-          schoolStartHour: formConfig.schoolStartHour || '08:00',
-          lessonDurationMinutes: Number(formConfig.lessonDurationMinutes) || 45,
-          breakDurationMinutes: Number(formConfig.breakDurationMinutes) || 10,
-          studentPairingCode: formConfig.studentPairingCode || '',
-          principalPairingCode: formConfig.principalPairingCode || ''
-        }
-      }, { onConflict: 'id' }).then(() => {});
-    } catch (_) {}
+    const cleanPairing = isDummyOrPlaceholderCode(formConfig.pairingCode) ? '' : (formConfig.pairingCode || '').trim();
+    const cleanStudent = isDummyOrPlaceholderCode(formConfig.studentPairingCode) ? '' : (formConfig.studentPairingCode || '').trim();
+    const cleanPrincipal = isDummyOrPlaceholderCode(formConfig.principalPairingCode) ? '' : (formConfig.principalPairingCode || '').trim();
 
-    alert('تم حفظ كافة إعدادات النظام وتحديث التوقيتات وأكواد الاقتران الثلاثية بنجاح!');
+    const sanitizedConfig: AppConfig = {
+      ...formConfig,
+      pairingCode: cleanPairing,
+      studentPairingCode: cleanStudent,
+      principalPairingCode: cleanPrincipal,
+      vicePrincipalsCount: Math.max(0, Number(formConfig.vicePrincipalsCount ?? realStaffCounts.vicePrincipalsCount) || 0),
+      clerksCount: Math.max(0, Number(formConfig.clerksCount ?? realStaffCounts.clerksCount) || 0),
+      serviceWorkersCount: Math.max(0, Number(formConfig.serviceWorkersCount ?? realStaffCounts.serviceWorkersCount) || 0)
+    };
+
+    setFormConfig(sanitizedConfig);
+    setConfig(sanitizedConfig);
+    localStorage.setItem('diyala_school_name', sanitizedConfig.schoolName || '');
+    localStorage.setItem('diyala_admin_email', sanitizedConfig.adminEmail || '');
+    localStorage.setItem('diyala_school_pairing_code', cleanPairing);
+    localStorage.setItem('diyala_pairing_code', cleanPairing);
+    localStorage.setItem('diyala_student_pairing_code', cleanStudent);
+    localStorage.setItem('diyala_principal_pairing_code', cleanPrincipal);
+    
+    if (isDesktopActivated()) {
+      try {
+        const schoolId = sanitizedConfig.schoolId || localStorage.getItem('diyala_school_id') || '';
+        if (schoolId && schoolId !== 'school_01') {
+          const client = getSupabase(schoolId);
+          let existingCloudCfg: Record<string, any> = {};
+          try {
+            const { data } = await client.from('schools').select('config').eq('id', schoolId).single();
+            if (data?.config && typeof data.config === 'object') existingCloudCfg = data.config;
+          } catch {}
+
+          await client.from('schools').upsert({
+            id: schoolId,
+            name: sanitizedConfig.schoolName,
+            pairing_code: cleanPairing,
+            admin_email: sanitizedConfig.adminEmail || '',
+            config: {
+              ...existingCloudCfg,
+              managerName: sanitizedConfig.managerName || '',
+              directorateName: sanitizedConfig.directorateName || '',
+              sectionName: sanitizedConfig.sectionName || '',
+              schoolStage: sanitizedConfig.schoolStage || 'intermediate',
+              schoolGender: sanitizedConfig.schoolGender || 'boys',
+              schoolShift: sanitizedConfig.schoolShift || 'morning',
+              totalClassrooms: sanitizedConfig.totalClassrooms ?? 0,
+              usedClassrooms: sanitizedConfig.usedClassrooms ?? 0,
+              vacantClassrooms: sanitizedConfig.vacantClassrooms ?? 0,
+              vicePrincipalsCount: sanitizedConfig.vicePrincipalsCount ?? 0,
+              clerksCount: sanitizedConfig.clerksCount ?? 0,
+              serviceWorkersCount: sanitizedConfig.serviceWorkersCount ?? 0,
+              schoolStartHour: sanitizedConfig.schoolStartHour || '08:00',
+              lessonDurationMinutes: Number(sanitizedConfig.lessonDurationMinutes) || 45,
+              breakDurationMinutes: Number(sanitizedConfig.breakDurationMinutes) || 10,
+              pairingCode: cleanPairing,
+              pairing_code: cleanPairing,
+              studentPairingCode: cleanStudent,
+              student_pairing_code: cleanStudent,
+              principalPairingCode: cleanPrincipal,
+              principal_pairing_code: cleanPrincipal
+            }
+          }, { onConflict: 'id' });
+        }
+      } catch (_) {}
+    }
+
+    alert('تم حفظ كافة إعدادات النظام وتحديث التوقيتات والبيانات وأكواد الاقتران بنجاح!');
   };
 
   if (!isAuthenticated) {
@@ -541,54 +652,76 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
             </div>
 
-            {/* 3-Role Pairing Codes Section */}
+            {/* 3-Role Pairing Codes Section (Strictly Unique — Zero Fake Placeholders) */}
             <div className="col-span-full pt-4 mt-2 border-t border-slate-100">
-              <h4 className="text-xs font-black text-slate-800 mb-3 flex items-center gap-1.5">
-                <span>🔐 أكواد الاقتران والربط السحابي الثلاثية (للتطبيق الموحد)</span>
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {/* Teacher Code */}
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-                  <span className="block text-[11px] font-black text-slate-700">
-                    👨‍🏫 كود المدرس والمشرف:
-                  </span>
-                  <input
-                    type="text"
-                    value={formConfig.pairingCode || ''}
-                    placeholder="مثال: TCH-4819"
-                    onChange={e => setFormConfig(p => ({ ...p, pairingCode: e.target.value }))}
-                    className="w-full p-2 rounded-lg border border-slate-300 bg-white text-center font-mono font-black text-sm text-indigo-700 tracking-widest"
-                  />
-                </div>
-
-                {/* Student Code */}
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-                  <span className="block text-[11px] font-black text-slate-700">
-                    🎓 كود الطالب وولي الأمر (4 أرقام):
-                  </span>
-                  <input
-                    type="text"
-                    value={formConfig.studentPairingCode || ''}
-                    placeholder="مثال: 5821"
-                    onChange={e => setFormConfig(p => ({ ...p, studentPairingCode: e.target.value }))}
-                    className="w-full p-2 rounded-lg border border-slate-300 bg-white text-center font-mono font-black text-sm text-emerald-700 tracking-widest"
-                  />
-                </div>
-
-                {/* Principal Code */}
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-                  <span className="block text-[11px] font-black text-slate-700">
-                    👑 كود وبوابة المدير:
-                  </span>
-                  <input
-                    type="text"
-                    value={formConfig.principalPairingCode || ''}
-                    placeholder="مثال: ADM-7821-X9"
-                    onChange={e => setFormConfig(p => ({ ...p, principalPairingCode: e.target.value }))}
-                    className="w-full p-2 rounded-lg border border-slate-300 bg-white text-center font-mono font-black text-sm text-slate-900 tracking-widest"
-                  />
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h4 className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+                  <span>🔐 أكواد الاقتران والربط السحابي الثلاثية الفريدة (مضمونة عدم التداخل)</span>
+                </h4>
+                {isDesktopActivated() && (
+                  <button
+                    type="button"
+                    disabled={isGeneratingCodes}
+                    onClick={handleGenerateFreshUniqueCodes}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[11px] font-black shadow-xs cursor-pointer transition-all"
+                  >
+                    {isGeneratingCodes ? 'جاري التوليد والتحقق...' : '🎲 توليد رموز فريدة جديدة ومزامنتها'}
+                  </button>
+                )}
               </div>
+
+              {!isDesktopActivated() ? (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+                  🔒 الوضع المحلي (أوفلاين): لا توجد رموز سحابية نشطة حالياً. يتم توليد 3 رموز فريدة ومشفّرة تلقائياً (للأستاذ، للطالب، وللمدير) فور تفعيل الربط السحابي لضمان عدم تداخل أي رمز مع أي مدرسة أخرى.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {/* Teacher Code */}
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                    <span className="block text-[11px] font-black text-slate-700">
+                      👨‍🏫 كود المدرس والمشرف الفريد:
+                    </span>
+                    <input
+                      type="text"
+                      value={isDummyOrPlaceholderCode(formConfig.pairingCode) ? '' : (formConfig.pairingCode || '')}
+                      placeholder="اضغط زر التوليد أعلاه..."
+                      onChange={e => setFormConfig(p => ({ ...p, pairingCode: e.target.value.trim().toUpperCase() }))}
+                      className="w-full p-2 rounded-lg border border-slate-300 bg-white text-center font-mono font-black text-sm text-indigo-700 tracking-wider"
+                      dir="ltr"
+                    />
+                  </div>
+
+                  {/* Student Code */}
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                    <span className="block text-[11px] font-black text-slate-700">
+                      🎓 كود الطالب وولي الأمر الفريد:
+                    </span>
+                    <input
+                      type="text"
+                      value={isDummyOrPlaceholderCode(formConfig.studentPairingCode) ? '' : (formConfig.studentPairingCode || '')}
+                      placeholder="اضغط زر التوليد أعلاه..."
+                      onChange={e => setFormConfig(p => ({ ...p, studentPairingCode: e.target.value.trim().toUpperCase() }))}
+                      className="w-full p-2 rounded-lg border border-slate-300 bg-white text-center font-mono font-black text-sm text-emerald-700 tracking-wider"
+                      dir="ltr"
+                    />
+                  </div>
+
+                  {/* Principal Code */}
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                    <span className="block text-[11px] font-black text-slate-700">
+                      👑 كود وبوابة المدير الفريد:
+                    </span>
+                    <input
+                      type="text"
+                      value={isDummyOrPlaceholderCode(formConfig.principalPairingCode) ? '' : (formConfig.principalPairingCode || '')}
+                      placeholder="اضغط زر التوليد أعلاه..."
+                      onChange={e => setFormConfig(p => ({ ...p, principalPairingCode: e.target.value.trim().toUpperCase() }))}
+                      className="w-full p-2 rounded-lg border border-slate-300 bg-white text-center font-mono font-black text-sm text-slate-900 tracking-wider"
+                      dir="ltr"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -678,49 +811,70 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="text-[10px] text-emerald-700 block">يُحسب تلقائياً (الصالحة − المستخدمة) لنظام الملاكات</span>
             </div>
 
-            {/* Vice Principals */}
+            {/* Vice Principals (Real count from Staff Register — zero fake defaults!) */}
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-              <label className="block font-black text-slate-800">
-                عدد المعاونين الحاليين:
-              </label>
+              <div className="flex items-center justify-between gap-1">
+                <label className="block font-black text-slate-800">
+                  عدد المعاونين الحاليين:
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setFormConfig(p => ({
+                    ...p,
+                    vicePrincipalsCount: realStaffCounts.vicePrincipalsCount,
+                    clerksCount: realStaffCounts.clerksCount,
+                    serviceWorkersCount: realStaffCounts.serviceWorkersCount
+                  }))}
+                  className="text-[10px] font-black text-indigo-700 hover:underline cursor-pointer"
+                  title="سحب الأعداد الحقيقية من سجل الكادر الفعلي للمدرسة"
+                >
+                  ↻ من السجل ({realStaffCounts.vicePrincipalsCount})
+                </button>
+              </div>
               <input
                 type="number"
                 min={0}
-                value={formConfig.vicePrincipalsCount ?? 2}
-                onChange={e => setFormConfig(p => ({ ...p, vicePrincipalsCount: Number(e.target.value) }))}
+                value={formConfig.vicePrincipalsCount ?? realStaffCounts.vicePrincipalsCount}
+                onChange={e => setFormConfig(p => ({ ...p, vicePrincipalsCount: Math.max(0, Number(e.target.value) || 0) }))}
                 className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900 text-center text-sm"
               />
-              <span className="text-[10px] text-slate-500 block">حسب النظام الوزاري المعتمد</span>
+              <span className="text-[10px] text-slate-500 block">المسجل فعلياً في سجل الكادر: {realStaffCounts.vicePrincipalsCount}</span>
             </div>
 
-            {/* Clerks */}
+            {/* Clerks (Real count from Staff Register — zero fake defaults!) */}
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-              <label className="block font-black text-slate-800">
-                عدد الموظفين الإداريين (الكتّاب):
-              </label>
+              <div className="flex items-center justify-between gap-1">
+                <label className="block font-black text-slate-800">
+                  عدد الموظفين الإداريين (الكتّاب):
+                </label>
+                <span className="text-[10px] font-bold text-slate-500">في السجل: {realStaffCounts.clerksCount}</span>
+              </div>
               <input
                 type="number"
                 min={0}
-                value={formConfig.clerksCount ?? 1}
-                onChange={e => setFormConfig(p => ({ ...p, clerksCount: Number(e.target.value) }))}
+                value={formConfig.clerksCount ?? realStaffCounts.clerksCount}
+                onChange={e => setFormConfig(p => ({ ...p, clerksCount: Math.max(0, Number(e.target.value) || 0) }))}
                 className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900 text-center text-sm"
               />
-              <span className="text-[10px] text-slate-500 block">وفق استحقاق كادر المدرسة</span>
+              <span className="text-[10px] text-slate-500 block">المسجل فعلياً في سجل الكادر: {realStaffCounts.clerksCount}</span>
             </div>
 
-            {/* Service Workers */}
+            {/* Service Workers (Real count from Staff Register — zero fake defaults!) */}
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-              <label className="block font-black text-slate-800">
-                عدد موظفي الخدمة والحراس:
-              </label>
+              <div className="flex items-center justify-between gap-1">
+                <label className="block font-black text-slate-800">
+                  عدد موظفي الخدمة والحراس:
+                </label>
+                <span className="text-[10px] font-bold text-slate-500">في السجل: {realStaffCounts.serviceWorkersCount}</span>
+              </div>
               <input
                 type="number"
                 min={0}
-                value={formConfig.serviceWorkersCount ?? 2}
-                onChange={e => setFormConfig(p => ({ ...p, serviceWorkersCount: Number(e.target.value) }))}
+                value={formConfig.serviceWorkersCount ?? realStaffCounts.serviceWorkersCount}
+                onChange={e => setFormConfig(p => ({ ...p, serviceWorkersCount: Math.max(0, Number(e.target.value) || 0) }))}
                 className="w-full p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900 text-center text-sm"
               />
-              <span className="text-[10px] text-slate-500 block">خدمة وحراسة المدرسة</span>
+              <span className="text-[10px] text-slate-500 block">المسجل فعلياً في سجل الكادر: {realStaffCounts.serviceWorkersCount}</span>
             </div>
 
             {/* Shift & Gender */}
