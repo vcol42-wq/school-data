@@ -242,14 +242,14 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
         />
       </div>
 
-      {/* 2. جدول سجل المدرج الرسمي المتداول (بالترتيب الوزاري المعتمد من اليمين إلى اليسار) */}
-      <div id="teacher-graduated-print-area" className="bg-white rounded-2xl border-2 border-slate-300 shadow-xl overflow-hidden">
+      {/* 2. جدول سجل المدرج الرسمي المتداول بخلايا مربعة ومستطيلة منحنية الزوايا مطابقة لجدول الدروس */}
+      <div id="teacher-graduated-print-area" className="bg-white rounded-2xl border-2 border-sky-300 shadow-xl overflow-hidden">
         <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between text-xs font-black text-slate-800">
           <span>{schoolName || 'إدارة المدرسة'} — سجل درجات المدرس (المدرج الثلاثي المتداول)</span>
           <span>المادة: <strong className="text-indigo-700">{selectedSubject}</strong> • الصف: {selectedGrade || 'الكل'} ({selectedSection || 'الكل'})</span>
         </div>
-        <div className="w-full overflow-x-auto">
-          <table className="w-full text-center border-collapse text-xs min-w-[980px]">
+        <div className="w-full overflow-x-auto grade-tile-shell">
+          <table className="grade-tile-table w-full text-center border-separate border-spacing-1 text-xs min-w-[980px]">
             <thead>
               {/* الصف الأول من الترويسة — مطابق تماماً للترتيب المتداول في المدارس العراقية */}
               <tr className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 text-white font-black text-[11px]">

@@ -150,6 +150,10 @@ export const printElement = (
           page-break-inside: auto;
           font-size: 11.5px;
         }
+        table.grade-tile-table {
+          border-collapse: separate !important;
+          border-spacing: 3px !important;
+        }
         thead {
           display: table-header-group;
         }
@@ -168,6 +172,17 @@ export const printElement = (
           border: 1px solid #94a3b8 !important;
           color: #0f172a !important;
           padding: 6px 8px !important;
+        }
+        table.grade-tile-table th {
+          border-radius: 7px !important;
+          border: 1.3px solid #334155 !important;
+          padding: 6px 5px !important;
+        }
+        table.grade-tile-table td {
+          border-radius: 7px !important;
+          border: 1.2px solid #94a3b8 !important;
+          background-color: #ffffff !important;
+          padding: 5px 5px !important;
         }
         tbody tr:nth-child(even) td {
           background-color: #f8fafc !important;

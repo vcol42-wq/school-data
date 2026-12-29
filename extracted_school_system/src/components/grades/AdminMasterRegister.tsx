@@ -169,14 +169,14 @@ export const AdminMasterRegister: React.FC<AdminMasterRegisterProps> = ({
         />
       </div>
 
-      {/* 2. جدول الشيت الإداري المركزي الموحد */}
-      <div id="admin-master-print-area" className="bg-white rounded-2xl border-2 border-slate-300 shadow-xl overflow-hidden">
+      {/* 2. جدول الشيت الإداري المركزي الموحد بخلايا مربعة ومستطيلة منحنية الزوايا مطابقة لجدول الدروس */}
+      <div id="admin-master-print-area" className="bg-white rounded-2xl border-2 border-sky-300 shadow-xl overflow-hidden">
         <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between text-xs font-black text-slate-800">
           <span>{schoolName || 'إدارة المدرسة'} — سجل الإدارة العام ({getMetricLabel()})</span>
           <span>الصف: {selectedGrade || 'الكل'} • الشعبة: {selectedSection || 'الكل'} • عدد المواد: {subjectsList.length}</span>
         </div>
-        <div className="w-full overflow-x-auto">
-          <table className="w-full text-center border-collapse text-xs min-w-[960px]">
+        <div className="w-full overflow-x-auto grade-tile-shell">
+          <table className="grade-tile-table w-full text-center border-separate border-spacing-1 text-xs min-w-[960px]">
             <thead>
               <tr className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white font-black text-[11px] border-b-2 border-amber-500">
                 <th className="py-2.5 px-1.5 border-r border-slate-800 w-9 text-center">ت</th>

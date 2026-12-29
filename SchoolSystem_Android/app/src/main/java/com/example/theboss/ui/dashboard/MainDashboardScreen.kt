@@ -1033,28 +1033,44 @@ private fun UnifiedStudentReportCard(
                     val subjW = 92.dp
                     val cellW = 46.dp
 
+                    val tileShape = RoundedCornerShape(8.dp)
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFFE6F4F1))
+                            .border(1.2.dp, Color(0xFF7DD3FC), RoundedCornerShape(14.dp))
+                            .padding(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        // Header row
+                        // Header row (Rounded rectangular tiles matching schedule grid)
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color(0xFF1E293B))
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                modifier = Modifier.width(subjW).padding(vertical = 8.dp, horizontal = 6.dp),
+                                modifier = Modifier
+                                    .width(subjW)
+                                    .padding(1.5.dp)
+                                    .clip(tileShape)
+                                    .background(Color(0xFF0C4A6E), tileShape)
+                                    .border(1.dp, Color(0xFF38BDF8), tileShape)
+                                    .padding(vertical = 8.dp, horizontal = 6.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
-                                Text("المادة", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                Text("المادة", color = Color(0xFFFDE047), fontWeight = FontWeight.Black, fontSize = 11.sp)
                             }
                             Row(modifier = Modifier.weight(1f).horizontalScroll(hScroll)) {
                                 cols.forEach { (title, _) ->
                                     Box(
-                                        modifier = Modifier.width(cellW).padding(vertical = 8.dp),
+                                        modifier = Modifier
+                                            .width(cellW)
+                                            .padding(1.5.dp)
+                                            .clip(tileShape)
+                                            .background(Color(0xFF1E293B), tileShape)
+                                            .border(1.dp, Color(0xFF475569), tileShape)
+                                            .padding(vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(title, color = Color(0xFFFDE047), fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1)
@@ -1063,7 +1079,7 @@ private fun UnifiedStudentReportCard(
                             }
                         }
 
-                        // Data rows
+                        // Data rows (Each score in its own 4-sided rounded tile)
                         rows.forEachIndexed { idx, row ->
                             val rowBg = if (idx % 2 == 0) Color.White else Color(0xFFF8FAFC)
                             val valuesByKey = mapOf(
@@ -1082,19 +1098,22 @@ private fun UnifiedStudentReportCard(
                             val pubSet = row.publishedStages.toSet()
 
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(rowBg)
-                                    .border(0.5.dp, Color(0xFFE2E8F0)),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
-                                    modifier = Modifier.width(subjW).padding(vertical = 8.dp, horizontal = 6.dp),
+                                    modifier = Modifier
+                                        .width(subjW)
+                                        .padding(1.5.dp)
+                                        .clip(tileShape)
+                                        .background(Color.White, tileShape)
+                                        .border(1.1.dp, Color(0xFF7DD3FC), tileShape)
+                                        .padding(vertical = 8.dp, horizontal = 6.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     Text(
                                         text = row.subject,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Black,
                                         fontSize = 11.sp,
                                         color = Color(0xFF0F172A),
                                         maxLines = 1,
@@ -1105,25 +1124,43 @@ private fun UnifiedStudentReportCard(
                                     cols.forEach { (_, key) ->
                                         val isPublished = key in pubSet
                                         val score = valuesByKey[key]
-                                        val (txt, txtColor, pillBg) = when {
-                                            !isPublished -> Triple("🔒", Color(0xFF94A3B8), Color.Transparent)
-                                            score == null -> Triple("—", Color(0xFF94A3B8), Color.Transparent)
-                                            score >= 50 -> Triple("$score", Color(0xFF065F46), Color(0xFFD1FAE5))
-                                            else -> Triple("$score", Color(0xFF991B1B), Color(0xFFFEE2E2))
+                                        val txt = when {
+                                            !isPublished -> "🔒"
+                                            score == null -> "—"
+                                            else -> "$score"
+                                        }
+                                        val txtColor = when {
+                                            !isPublished || score == null -> Color(0xFF94A3B8)
+                                            score >= 50 -> Color(0xFF065F46)
+                                            else -> Color(0xFF991B1B)
+                                        }
+                                        val tileBg = when {
+                                            !isPublished -> Color(0xFFF1F5F9)
+                                            score == null -> rowBg
+                                            score >= 50 -> Color(0xFFECFDF5)
+                                            else -> Color(0xFFFEF2F2)
+                                        }
+                                        val tileBorder = when {
+                                            !isPublished || score == null -> Color(0xFFCBD5E1)
+                                            score >= 50 -> Color(0xFF6EE7B7)
+                                            else -> Color(0xFFFCA5A5)
                                         }
                                         Box(
-                                            modifier = Modifier.width(cellW).padding(vertical = 6.dp, horizontal = 2.dp),
+                                            modifier = Modifier
+                                                .width(cellW)
+                                                .padding(1.5.dp)
+                                                .clip(tileShape)
+                                                .background(tileBg, tileShape)
+                                                .border(1.1.dp, tileBorder, tileShape)
+                                                .padding(vertical = 7.dp, horizontal = 2.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Surface(color = pillBg, shape = RoundedCornerShape(6.dp)) {
-                                                Text(
-                                                    text = txt,
-                                                    fontSize = if (isPublished && score != null) 11.sp else 10.sp,
-                                                    fontWeight = if (isPublished && score != null) FontWeight.Black else FontWeight.Normal,
-                                                    color = txtColor,
-                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                                )
-                                            }
+                                            Text(
+                                                text = txt,
+                                                fontSize = if (isPublished && score != null) 11.sp else 10.sp,
+                                                fontWeight = if (isPublished && score != null) FontWeight.Black else FontWeight.Normal,
+                                                color = txtColor
+                                            )
                                         }
                                     }
                                 }

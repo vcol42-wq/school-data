@@ -121,47 +121,47 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
           <p className="font-bold"><strong>المعدل العام:</strong> <span className="font-mono font-black text-emerald-800">{avgScore > 0 ? `${avgScore}%` : '—'}</span></p>
         </div>
 
-        {/* Full Subjects Grades Table (ALL Subjects at Once in Circulated Iraqi Order) */}
-        <div className="overflow-x-auto">
-          <h4 className="font-black text-xs mb-2 border-r-4 border-emerald-600 pr-2">كشف درجات جميع المواد الدراسية ({rows.length} مادة):</h4>
-          <table className="data-grid w-full text-center border-collapse border border-slate-400 text-[11px]">
+        {/* Full Subjects Grades Table (ALL Subjects at Once in Circulated Iraqi Order — Rounded Tile Cells) */}
+        <div className="overflow-x-auto grade-tile-shell">
+          <h4 className="font-black text-xs mb-2 border-r-4 border-emerald-600 pr-2 text-slate-900">كشف درجات جميع المواد الدراسية ({rows.length} مادة):</h4>
+          <table className="grade-tile-table data-grid w-full text-center border-separate border-spacing-1 text-[11px]">
             <thead>
-              <tr className="bg-slate-100 font-black border-b-2 border-slate-500">
-                <th className="py-2 px-2 border-r border-slate-400 text-right">المادة الدراسية</th>
-                <th className="py-2 px-1 border-r border-slate-400">معدل ف1</th>
-                <th className="py-2 px-1 border-r border-slate-400">نصف السنة</th>
-                <th className="py-2 px-1 border-r border-slate-400">معدل ف2</th>
-                <th className="py-2 px-1 border-r border-slate-400 bg-amber-50">السعي السنوي</th>
-                <th className="py-2 px-1 border-r border-slate-400">آخر السنة د1</th>
-                <th className="py-2 px-1 border-r border-slate-400 bg-emerald-50">النهائية د1</th>
-                <th className="py-2 px-1 border-r border-slate-400">إكمال د2</th>
-                <th className="py-2 px-1 bg-indigo-50">النهائية د2</th>
+              <tr className="bg-gradient-to-r from-sky-900 via-indigo-900 to-slate-900 text-white font-black">
+                <th className="py-2 px-2.5 rounded-xl bg-sky-900 text-right">المادة الدراسية</th>
+                <th className="py-2 px-1 rounded-xl bg-blue-900">معدل ف1</th>
+                <th className="py-2 px-1 rounded-xl bg-emerald-900">نصف السنة</th>
+                <th className="py-2 px-1 rounded-xl bg-purple-900">معدل ف2</th>
+                <th className="py-2 px-1 rounded-xl bg-amber-700 text-amber-100">السعي السنوي</th>
+                <th className="py-2 px-1 rounded-xl bg-rose-900">آخر السنة د1</th>
+                <th className="py-2 px-1 rounded-xl bg-emerald-700 text-white">النهائية د1</th>
+                <th className="py-2 px-1 rounded-xl bg-violet-900">إكمال د2</th>
+                <th className="py-2 px-1 rounded-xl bg-indigo-700 text-white">النهائية د2</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-300">
+            <tbody>
               {rows.map((r, i) => (
                 <tr key={r.subj + i}>
-                  <td className="py-1.5 px-2 border-r border-slate-300 font-black text-right">{r.subj}</td>
-                  <td className="py-1.5 px-1 border-r border-slate-300 font-mono">{r.t1 > 0 ? r.t1 : '—'}</td>
-                  <td className="py-1.5 px-1 border-r border-slate-300 font-mono font-bold">{r.mid > 0 ? r.mid : '—'}</td>
-                  <td className="py-1.5 px-1 border-r border-slate-300 font-mono">{r.t2 > 0 ? r.t2 : '—'}</td>
-                  <td className="py-1.5 px-1 border-r border-slate-300 font-mono font-black bg-amber-50/50">{r.annual > 0 ? r.annual : '—'}</td>
-                  <td className="py-1.5 px-1 border-r border-slate-300 font-mono">{r.d1 > 0 ? r.d1 : '—'}</td>
-                  <td className={`py-1.5 px-1 border-r border-slate-300 font-mono font-black ${r.finalD1 > 0 && r.finalD1 < 50 ? 'text-rose-700' : 'text-emerald-800'}`}>
+                  <td className="py-1.5 px-2.5 font-black text-right text-slate-900">{r.subj}</td>
+                  <td className="py-1.5 px-1 font-mono font-bold text-slate-800">{r.t1 > 0 ? r.t1 : '—'}</td>
+                  <td className="py-1.5 px-1 font-mono font-bold text-emerald-900">{r.mid > 0 ? r.mid : '—'}</td>
+                  <td className="py-1.5 px-1 font-mono font-bold text-slate-800">{r.t2 > 0 ? r.t2 : '—'}</td>
+                  <td className="py-1.5 px-1 font-mono font-black text-amber-950 bg-amber-50">{r.annual > 0 ? r.annual : '—'}</td>
+                  <td className="py-1.5 px-1 font-mono font-bold text-slate-800">{r.d1 > 0 ? r.d1 : '—'}</td>
+                  <td className={`py-1.5 px-1 font-mono font-black ${r.finalD1 > 0 && r.finalD1 < 50 ? 'text-rose-700 bg-rose-50' : 'text-emerald-800 bg-emerald-50/60'}`}>
                     {r.finalD1 > 0 ? r.finalD1 : '—'}
                   </td>
-                  <td className="py-1.5 px-1 border-r border-slate-300 font-mono">{r.d2 > 0 ? r.d2 : '—'}</td>
-                  <td className={`py-1.5 px-1 font-mono font-black ${r.finalD2 > 0 && r.finalD2 < 50 ? 'text-rose-700' : 'text-indigo-800'}`}>
+                  <td className="py-1.5 px-1 font-mono font-bold text-slate-800">{r.d2 > 0 ? r.d2 : '—'}</td>
+                  <td className={`py-1.5 px-1 font-mono font-black ${r.finalD2 > 0 && r.finalD2 < 50 ? 'text-rose-700 bg-rose-50' : 'text-indigo-800 bg-indigo-50/60'}`}>
                     {r.finalD2 > 0 ? r.finalD2 : '—'}
                   </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
-              <tr className="bg-slate-100 font-black border-t-2 border-slate-500">
-                <td colSpan={4} className="py-2 px-2 text-right border-r border-slate-400">المجموع والمعدل العام:</td>
-                <td colSpan={2} className="py-2 px-2 font-mono border-r border-slate-400">المجموع: {totalSum > 0 ? totalSum : '—'}</td>
-                <td colSpan={3} className="py-2 px-2 font-mono text-emerald-900">المعدل: {avgScore > 0 ? `${avgScore}%` : '—'}</td>
+              <tr className="font-black">
+                <td colSpan={4} className="py-2 px-2.5 text-right bg-slate-100 text-slate-900">المجموع والمعدل العام:</td>
+                <td colSpan={2} className="py-2 px-2 font-mono bg-amber-50 text-amber-950">المجموع: {totalSum > 0 ? totalSum : '—'}</td>
+                <td colSpan={3} className="py-2 px-2 font-mono bg-emerald-50 text-emerald-900">المعدل: {avgScore > 0 ? `${avgScore}%` : '—'}</td>
               </tr>
             </tfoot>
           </table>

@@ -271,13 +271,14 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
           </div>
         </div>
 
-        {/* 4. Table Area: ALL Subjects in Column 1, Progressive Grades Across Columns */}
+        {/* 4. Table Area: ALL Subjects in Column 1, Progressive Grades Across Columns — Rounded Tile Grid */}
         <div id="student-grade-profile-print-area" className="flex-1 overflow-x-auto overflow-y-auto p-4 custom-scrollbar bg-slate-50/50">
-          <div className="mb-3 px-3 py-2 bg-white rounded-xl border border-slate-200 flex flex-wrap items-center justify-between text-xs font-black text-slate-800">
+          <div className="mb-3 px-3 py-2 bg-white rounded-xl border-2 border-sky-200 flex flex-wrap items-center justify-between text-xs font-black text-slate-800">
             <span>{schoolName || 'إدارة المدرسة'} — بطاقة الدرجات العامة لجميع المواد ({effectiveSubjects.length} مادة)</span>
             <span>الطالب: {student.firstName} {student.secondName} {student.thirdName} • {student.currentGrade} ({student.section})</span>
           </div>
-          <table className="w-full text-center border-collapse text-xs bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-w-[900px]">
+          <div className="grade-tile-shell overflow-x-auto">
+          <table className="grade-tile-table w-full text-center border-separate border-spacing-1 text-xs min-w-[900px]">
             <thead>
               {viewMode === 'detailed' ? (
                 <>
@@ -530,6 +531,7 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
               })}
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* 5. Official Iraqi A4 Print Footer & Seal */}

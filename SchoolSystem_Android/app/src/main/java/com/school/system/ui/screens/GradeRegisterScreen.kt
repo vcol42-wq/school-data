@@ -34,6 +34,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -4133,12 +4134,16 @@ fun generateGradesHtml(
                 }
                 table {
                     width: 100%;
-                    border-collapse: collapse;
+                    border-collapse: separate;
+                    border-spacing: 3px;
                     text-align: center;
                     table-layout: auto;
                     margin-top: 2px;
                     page-break-inside: auto;
-                    border: 0.6pt solid #94a3b8 !important;
+                    background: #eef6f4;
+                    padding: 3px;
+                    border-radius: 10px;
+                    border: 1pt solid #94a3b8 !important;
                 }
                 thead {
                     display: table-header-group;
@@ -4151,7 +4156,9 @@ fun generateGradesHtml(
                     break-inside: avoid;
                 }
                 th, td {
-                    border: 0.5pt solid #94a3b8 !important;
+                    border: 0.9pt solid #64748b !important;
+                    border-radius: 6px !important;
+                    background-color: #ffffff;
                     box-sizing: border-box;
                     -webkit-print-color-adjust: exact !important;
                     print-color-adjust: exact !important;
@@ -5383,14 +5390,17 @@ fun PaperHeaderCell(
     } else {
         textColor ?: currentTheme.tableHeaderTextColor
     }
-    val borderColor = if (currentTheme.isDark) currentTheme.tableBorderColor else Color(0xFF475569)
+    val borderColor = if (currentTheme.isDark) currentTheme.tableBorderColor else Color(0xFF64748B)
+    val tileShape = RoundedCornerShape(8.dp)
 
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
-            .border(0.8.dp, borderColor)
-            .background(effectiveBg)
+            .padding(1.5.dp)
+            .clip(tileShape)
+            .background(effectiveBg, tileShape)
+            .border(1.2.dp, borderColor, tileShape)
             .padding(horizontal = 2.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -5432,13 +5442,16 @@ fun PaperHeaderCellWithAdd(
         textColor ?: currentTheme.tableHeaderTextColor
     }
     val borderColor = currentTheme.tableBorderColor
+    val tileShape = RoundedCornerShape(8.dp)
 
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
-            .border(0.5.dp, borderColor)
-            .background(effectiveBg),
+            .padding(1.5.dp)
+            .clip(tileShape)
+            .background(effectiveBg, tileShape)
+            .border(1.2.dp, borderColor, tileShape),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -5524,12 +5537,16 @@ fun EditableHeaderCell(
         textColor ?: currentTheme.tableHeaderTextColor
     }
 
+    val tileShape = RoundedCornerShape(8.dp)
+
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
-            .border(0.5.dp, currentTheme.tableBorderColor)
-            .background(effectiveBg)
+            .padding(1.5.dp)
+            .clip(tileShape)
+            .background(effectiveBg, tileShape)
+            .border(1.1.dp, currentTheme.tableBorderColor, tileShape)
             .clickable { onClick() }
             .padding(horizontal = 2.dp), 
         contentAlignment = Alignment.Center
@@ -5586,12 +5603,16 @@ fun PaperTableCell(
         else -> Modifier
     }
 
+    val tileShape = RoundedCornerShape(8.dp)
+
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
-            .border(0.8.dp, borderColor)
-            .background(effectiveBg)
+            .padding(1.5.dp)
+            .clip(tileShape)
+            .background(effectiveBg, tileShape)
+            .border(1.15.dp, borderColor, tileShape)
             .then(clickModifier)
             .padding(start = 3.dp, end = 2.dp),
         contentAlignment = if (isName) Alignment.CenterStart else Alignment.Center
@@ -5636,12 +5657,16 @@ fun PaperInputCell(
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val coroutineScope = rememberCoroutineScope()
 
+    val tileShape = RoundedCornerShape(8.dp)
+
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
-            .border(0.5.dp, borderColor)
-            .background(cellBg)
+            .padding(1.5.dp)
+            .clip(tileShape)
+            .background(cellBg, tileShape)
+            .border(1.15.dp, borderColor, tileShape)
             .then(
                 if (!isEditable) {
                     Modifier.clickable {

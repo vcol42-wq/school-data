@@ -18,6 +18,7 @@ import {
 import { normalizeArabic } from '../../utils/syncService';
 import { isOralAndWrittenSubject, calculateMonthScore, calculateExamScore } from '../../utils/gradeCalculations';
 import { GradeRegisterCoverPage } from './GradeRegisterCoverPage';
+import { printElement } from '../../utils/printHelper';
 
 interface DailyGradeRegisterProps {
   students: Student[];
@@ -470,7 +471,7 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => printElement('daily-grade-print-area', { title: `سجل اليومي - ${selectedSubject}`, orientation: 'landscape' })}
             className="px-3.5 py-1.5 mr-auto bg-amber-700 hover:bg-amber-800 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
             title="طباعة سجل اليومي والنشاط كـ A4"
           >
@@ -493,15 +494,19 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
         />
       </div>
 
-      {/* 3. جدول الرصد والإدخال اليومي */}
-      <div className="bg-white rounded-2xl border-2 border-slate-300 shadow-xl overflow-hidden">
-        <div className="w-full">
-          <table className="w-full text-center border-collapse text-xs">
+      {/* 3. جدول الرصد والإدخال اليومي بخلايا مربعة ومستطيلة منحنية الزوايا مطابقة لجدول الدروس */}
+      <div id="daily-grade-print-area" className="bg-white rounded-2xl border-2 border-sky-300 shadow-xl overflow-hidden">
+        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between text-xs font-black text-slate-800">
+          <span>{schoolName || 'إدارة المدرسة'} — سجل اليومي والأنشطة الصفية</span>
+          <span>المادة: <strong className="text-amber-700">{selectedSubject}</strong> • الصف: {selectedGrade || 'الكل'} ({selectedSection || 'الكل'})</span>
+        </div>
+        <div className="w-full overflow-x-auto grade-tile-shell">
+          <table className="grade-tile-table w-full text-center border-separate border-spacing-1 text-xs min-w-[820px]">
             <thead>
-              <tr className="bg-gradient-to-r from-amber-700 via-amber-600 to-orange-700 text-white font-black text-[11px] border-b-2 border-amber-400">
-                <th className="py-2.5 px-1 border-r border-amber-500 w-8 text-center">ت</th>
-                <th className="py-2.5 px-1.5 border-r border-amber-500 w-16 text-center">القيد</th>
-                <th className="py-2.5 px-2 border-r border-amber-500 text-right">اسم الطالب الرباعي</th>
+              <tr className="bg-gradient-to-r from-amber-700 via-amber-600 to-orange-700 text-white font-black text-[11px]">
+                <th className="py-2.5 px-1.5 rounded-xl bg-amber-800 w-9 text-center">ت</th>
+                <th className="py-2.5 px-1.5 rounded-xl bg-amber-800 w-20 text-center">القيد</th>
+                <th className="py-2.5 px-3 rounded-xl bg-amber-900 text-right min-w-[175px]">اسم الطالب الرباعي</th>
                 
                 {/* أعمدة حسب المحطة المحددة */}
                 {['m1', 'm2', 'm1_3', 'm3', 'm4', 'm2_3'].includes(subStage) && (
