@@ -448,12 +448,42 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   const activeTiming = activeSlotIndex === null ? null : slotTimings[activeSlotIndex];
   const activeRemainingSeconds = activeTiming
     ? Math.max(0, Math.floor(activeTiming.endMin * 60 - (scheduleNow.getHours() * 3600 + scheduleNow.getMinutes() * 60 + scheduleNow.getSeconds())))
-
-
-
     : 0;
+  const activeTotalSeconds = activeTiming ? Math.max(1, (activeTiming.endMin - activeTiming.startMin) * 60) : 1;
+  const activeProgressPct = activeTiming
+    ? Math.max(0, Math.min(100, Math.round(((activeTotalSeconds - activeRemainingSeconds) / activeTotalSeconds) * 100)))
+    : 0;
+  const isFinalFiveMins = Boolean(activeTiming && activeRemainingSeconds > 0 && activeRemainingSeconds <= 300);
+
+  const firstSlotStartSec = (slotTimings[0]?.startMin ?? 8 * 60) * 60;
+  const lastSlotEndSec = (slotTimings[slotTimings.length - 1]?.endMin ?? 13 * 60) * 60;
+  const currentSecOfDay = scheduleNow.getHours() * 3600 + scheduleNow.getMinutes() * 60 + scheduleNow.getSeconds();
+  const isBeforeSchoolDay = activeSlotIndex === null && currentSecOfDay < firstSlotStartSec;
+  const secondsUntilNextStart = isBeforeSchoolDay
+    ? Math.max(0, firstSlotStartSec - currentSecOfDay)
+    : Math.max(0, (24 * 3600 - currentSecOfDay) + firstSlotStartSec);
+
   const formatScheduleCountdown = (seconds: number) =>
     `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  const formatHoursMinutesAr = (seconds: number) => {
+    const totalMins = Math.max(0, Math.ceil(seconds / 60));
+    const hrs = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    return hrs > 0 ? `${hrs} س و ${String(mins).padStart(2, '0')} د` : `${mins} دقيقة`;
+  };
+
+  const activeLessonDisplayTitle = (() => {
+    if (activeSlotIndex === null || !activeTiming) {
+      return isBeforeSchoolDay ? 'قبل بداية الدوام الرسمي' : 'انتهى الدوام الرسمي اليوم';
+    }
+    if (activeTiming.type === 'break') {
+      const breakIdx = Math.floor(activeSlotIndex / 2) + 1;
+      return `الفرصة بعد الدرس ${breakIdx}`;
+    }
+    const lessonIdx = Math.floor(activeSlotIndex / 2) + 1;
+    const key = `lesson${lessonIdx}`;
+    return customLessonNames[key] || `الدرس ${lessonIdx}`;
+  })();
 
   // Determine active slot based on system clock
   useEffect(() => {
@@ -834,30 +864,112 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           </div>
         </div>
 
+        {/* Always-Visible Sticky Live Remaining Time Bar (ظاهر دوماً أثناء تصفح الجدول) */}
+        <div
+          className={`sticky top-0 z-20 mb-2.5 rounded-2xl border-2 px-4 py-2.5 shadow-md transition-all no-print ${
+            activeTiming
+              ? isFinalFiveMins
+                ? 'bg-gradient-to-l from-rose-950 via-rose-900 to-red-900 border-rose-400 text-white'
+                : activeTiming.type === 'break'
+                  ? 'bg-gradient-to-l from-pink-900 via-fuchsia-900 to-purple-900 border-pink-400 text-white'
+                  : 'bg-gradient-to-l from-slate-950 via-indigo-950 to-sky-950 border-amber-400 text-white'
+              : 'bg-gradient-to-l from-slate-900 via-slate-800 to-slate-900 border-slate-600 text-slate-100'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="relative flex h-3 w-3 shrink-0">
+                {activeTiming && (
+                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${isFinalFiveMins ? 'bg-rose-400' : 'bg-emerald-400'}`} />
+                )}
+                <span className={`relative inline-flex rounded-full h-3 w-3 ${activeTiming ? (isFinalFiveMins ? 'bg-rose-400' : 'bg-emerald-400') : 'bg-slate-400'}`} />
+              </span>
+              <div className="leading-tight">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs sm:text-sm font-black text-white">{activeLessonDisplayTitle}</span>
+                  {activeTiming && (
+                    <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg bg-white/15 text-amber-200" dir="ltr">
+                      {activeTiming.start} — {activeTiming.end}
+                    </span>
+                  )}
+                </div>
+                {activeTiming && (
+                  <div className="mt-1 w-44 sm:w-64 h-1.5 bg-white/15 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-700 ${isFinalFiveMins ? 'bg-rose-400' : 'bg-amber-400'}`}
+                      style={{ width: `${activeProgressPct}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 px-3 py-1 rounded-xl bg-black/35 border border-white/15">
+                <Clock className={`w-4 h-4 ${activeTiming ? (isFinalFiveMins ? 'text-rose-300 animate-pulse' : 'text-amber-300') : 'text-sky-300'}`} />
+                <span className="text-[11px] font-bold text-slate-200">
+                  {activeTiming ? 'الوقت المتبقي:' : 'لبداية الدوام القادم:'}
+                </span>
+                <span
+                  className={`font-mono text-base sm:text-lg font-black tracking-wider ${
+                    activeTiming ? (isFinalFiveMins ? 'text-rose-300' : 'text-amber-300') : 'text-sky-300'
+                  }`}
+                  dir="ltr"
+                >
+                  {activeTiming ? formatScheduleCountdown(activeRemainingSeconds) : formatHoursMinutesAr(secondsUntilNextStart)}
+                </span>
+              </div>
+
+              <span className="hidden sm:inline-block text-[11px] font-mono font-bold text-slate-300 bg-white/10 px-2.5 py-1 rounded-lg">
+                {scheduleNow.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              </span>
+            </div>
+          </div>
+        </div>
+
         {/* Responsive Table */}
         <div className="overflow-x-auto no-scrollbar bg-[#e6f4f1] p-2 rounded-2xl shadow-inner">
           <table className="w-full text-center border-separate border-spacing-1 min-w-[950px]">
             <thead>
-              {/* Row 1: Timings header */}
+              {/* Row 1: Timings header (replaces active slot's static time with live remaining countdown!) */}
               <tr className="bg-gradient-to-r from-sky-800 via-sky-700 to-pink-700 text-white text-xs font-mono">
                 <th className="py-2 px-2 rounded-xl bg-sky-900 text-amber-300 font-sans font-black w-40 text-center">
-                  توقيت الدرس ←
+                  {activeTiming ? '⏱️ المتبقي / التوقيت' : 'توقيت الدرس ←'}
                 </th>
-                {slotTimings.map((st, i) => (
-                  <th 
-                    key={i} 
-                    className={`py-2 px-1 rounded-xl font-black text-xs ${
-                      activeSlotIndex === i ? 'bg-amber-400 text-slate-950 font-black animate-pulse' : st.type === 'break' ? (st.dur === 0 ? 'bg-pink-200 text-pink-950 font-bold text-[11px]' : 'bg-pink-600 text-white') : ''
-                    }`}
-                  >
-                    {st.type === 'break' && st.dur === 0 ? 'دمج' : (
-                      <span className={`flex flex-col items-center leading-tight whitespace-nowrap ${st.type === 'break' ? 'text-[9px]' : ''}`} dir="ltr">
-                        <span>{st.start}</span>
-                        <span className="opacity-80">{st.end}</span>
-                      </span>
-                    )}
-                  </th>
-                ))}
+                {slotTimings.map((st, i) => {
+                  const isCurrent = activeSlotIndex === i;
+                  return (
+                    <th
+                      key={i}
+                      title={isCurrent ? `الوقت المتبقي حالياً (${st.start} - ${st.end})` : `${st.start} - ${st.end}`}
+                      className={`py-2 px-1 rounded-xl font-black text-xs transition-all ${
+                        isCurrent
+                          ? isFinalFiveMins
+                            ? 'bg-rose-600 text-white ring-2 ring-rose-300 shadow-md'
+                            : 'bg-amber-400 text-slate-950 ring-2 ring-amber-200 shadow-md'
+                          : st.type === 'break'
+                            ? (st.dur === 0 ? 'bg-pink-200 text-pink-950 font-bold text-[11px]' : 'bg-pink-600 text-white')
+                            : ''
+                      }`}
+                    >
+                      {st.type === 'break' && st.dur === 0 ? 'دمج' : isCurrent ? (
+                        <span className="flex flex-col items-center leading-tight whitespace-nowrap">
+                          <span className={`text-[9px] font-sans font-black ${isFinalFiveMins ? 'text-rose-100' : 'text-slate-800'}`}>
+                            {st.type === 'break' ? '🔔 متبقي' : '⏱️ المتبقي'}
+                          </span>
+                          <span className="font-mono text-sm font-black tracking-wider" dir="ltr">
+                            {formatScheduleCountdown(activeRemainingSeconds)}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className={`flex flex-col items-center leading-tight whitespace-nowrap ${st.type === 'break' ? 'text-[9px]' : ''}`} dir="ltr">
+                          <span>{st.start}</span>
+                          <span className="opacity-80">{st.end}</span>
+                        </span>
+                      )}
+                    </th>
+                  );
+                })}
                 <th className="py-2 px-1 w-10 font-black rounded-xl text-center">إجراء</th>
               </tr>
 
