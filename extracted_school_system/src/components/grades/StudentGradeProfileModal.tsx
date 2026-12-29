@@ -57,6 +57,8 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
   if (!isOpen || !student) return null;
 
   const marksHistory = student.marksHistory || [];
+  const hasAnyT1M3 = marksHistory.some(m => Number(m.m1Month3Avg || m.m1Month3 || 0) > 0);
+  const hasAnyT2M3 = marksHistory.some(m => Number(m.m2Month3Avg || m.m2Month3 || 0) > 0);
   // Always display ALL curriculum subjects together (NEVER collapse to a single subject!)
   const effectiveSubjects = Array.from(
     new Set([
@@ -283,13 +285,13 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
                     <th rowSpan={2} className="py-2.5 px-3 border-r border-slate-700 text-right min-w-[160px] sticky right-0 bg-slate-900 z-10">
                       المادة الدراسية
                     </th>
-                    <th colSpan={4} className="py-1 px-1 border-r border-slate-700 bg-blue-900/60 text-blue-200">
+                    <th colSpan={hasAnyT1M3 ? 5 : 4} className="py-1 px-1 border-r border-slate-700 bg-blue-900/60 text-blue-200">
                       الفصل الأول
                     </th>
                     <th colSpan={2} className="py-1 px-1 border-r border-slate-700 bg-emerald-900/60 text-emerald-200">
                       نصف السنة
                     </th>
-                    <th colSpan={4} className="py-1 px-1 border-r border-slate-700 bg-purple-900/60 text-purple-200">
+                    <th colSpan={hasAnyT2M3 ? 5 : 4} className="py-1 px-1 border-r border-slate-700 bg-purple-900/60 text-purple-200">
                       الفصل الثاني
                     </th>
                     <th rowSpan={2} className="py-2.5 px-2 border-r border-slate-700 bg-amber-900/60 text-amber-200 min-w-[70px]">
@@ -310,6 +312,7 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
                     <th className="py-1.5 px-1 border-r border-slate-700">يومي 1</th>
                     <th className="py-1.5 px-1 border-r border-slate-700">ش 1</th>
                     <th className="py-1.5 px-1 border-r border-slate-700">ش 2</th>
+                    {hasAnyT1M3 && <th className="py-1.5 px-1 border-r border-slate-700 bg-cyan-950 text-cyan-200">ش 3</th>}
                     <th className="py-1.5 px-1 border-r border-slate-700 bg-blue-950 text-blue-300 font-black">معدل ف1</th>
                     {/* نصف السنة */}
                     <th className="py-1.5 px-1 border-r border-slate-700">شفهي</th>
@@ -318,6 +321,7 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
                     <th className="py-1.5 px-1 border-r border-slate-700">يومي 2</th>
                     <th className="py-1.5 px-1 border-r border-slate-700">ش 3</th>
                     <th className="py-1.5 px-1 border-r border-slate-700">ش 4</th>
+                    {hasAnyT2M3 && <th className="py-1.5 px-1 border-r border-slate-700 bg-violet-950 text-violet-200">ش 3</th>}
                     <th className="py-1.5 px-1 border-r border-slate-700 bg-purple-950 text-purple-300 font-black">معدل ف2</th>
                     {/* النهائي */}
                     <th className="py-1.5 px-1 border-r border-slate-700">شفهي</th>
@@ -389,6 +393,11 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
                         <td className="py-2 px-1 border-r border-slate-200 font-mono text-slate-800 font-bold">
                           {mark.m2MonthAvg || '—'}
                         </td>
+                        {hasAnyT1M3 && (
+                          <td className="py-2 px-1 border-r border-slate-200 font-mono text-cyan-800 font-bold bg-cyan-50/40">
+                            {Number(mark.m1Month3Avg || mark.m1Month3 || 0) || '—'}
+                          </td>
+                        )}
                         <td className="py-2 px-1 border-r border-slate-200 font-mono font-black text-blue-900 bg-blue-50/50">
                           {mark.term1Avg || '—'}
                         </td>
@@ -411,6 +420,11 @@ export const StudentGradeProfileModal: React.FC<StudentGradeProfileModalProps> =
                         <td className="py-2 px-1 border-r border-slate-200 font-mono text-slate-800 font-bold">
                           {mark.m4MonthAvg || '—'}
                         </td>
+                        {hasAnyT2M3 && (
+                          <td className="py-2 px-1 border-r border-slate-200 font-mono text-violet-800 font-bold bg-violet-50/40">
+                            {Number(mark.m2Month3Avg || mark.m2Month3 || 0) || '—'}
+                          </td>
+                        )}
                         <td className="py-2 px-1 border-r border-slate-200 font-mono font-black text-purple-900 bg-purple-50/50">
                           {mark.term2Avg || '—'}
                         </td>

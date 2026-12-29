@@ -892,15 +892,29 @@ export async function importGradesAndAttendance(
           m => normalizeArabic(m.subject) === stdSubj
         );
 
+        const m1Month3Val = Number(marks.m1Month3Avg ?? marks.m1Month3 ?? 0);
+        const m2Month3Val = Number(marks.m2Month3Avg ?? marks.m2Month3 ?? 0);
+
         const latestRecorded = (marks.finalGrade && marks.finalGrade > 0) ? marks.finalGrade :
           (marks.annualAverage && marks.annualAverage > 0) ? marks.annualAverage :
           (marks.term2Avg && marks.term2Avg > 0) ? marks.term2Avg :
+          (m2Month3Val > 0) ? m2Month3Val :
           (marks.m4MonthAvg && marks.m4MonthAvg > 0) ? marks.m4MonthAvg :
           (marks.m3MonthAvg && marks.m3MonthAvg > 0) ? marks.m3MonthAvg :
           (marks.midtermFinalGrade && marks.midtermFinalGrade > 0) ? marks.midtermFinalGrade :
           (marks.term1Avg && marks.term1Avg > 0) ? marks.term1Avg :
+          (m1Month3Val > 0) ? m1Month3Val :
           (marks.m2MonthAvg && marks.m2MonthAvg > 0) ? marks.m2MonthAvg :
           (marks.m1MonthAvg && marks.m1MonthAvg > 0) ? marks.m1MonthAvg : 0;
+
+        const computedTerm1Fallback = (() => {
+          const t1Parts = [marks.m1MonthAvg, marks.m2MonthAvg, m1Month3Val > 0 ? m1Month3Val : 0].filter((v: any) => Number(v) > 0);
+          return t1Parts.length >= 2 ? Math.round(t1Parts.reduce((a: number, b: number) => a + Number(b), 0) / t1Parts.length) : (marks.m1MonthAvg || 0);
+        })();
+        const computedTerm2Fallback = (() => {
+          const t2Parts = [marks.m3MonthAvg, marks.m4MonthAvg, m2Month3Val > 0 ? m2Month3Val : 0].filter((v: any) => Number(v) > 0);
+          return t2Parts.length >= 2 ? Math.round(t2Parts.reduce((a: number, b: number) => a + Number(b), 0) / t2Parts.length) : (marks.m3MonthAvg || 0);
+        })();
 
         const newMarkEntry: StudentMark = {
           year: academicYear,
@@ -916,9 +930,18 @@ export async function importGradesAndAttendance(
           month2Daily: Array.isArray(marks.m2Daily) && marks.m2Daily.length > 0 ? marks.m2Daily[0] : (marks.month2Daily ?? 0),
           month2Written: marks.m2Written ?? marks.month2Written ?? 0,
           month2: marks.m2MonthAvg ?? marks.month2 ?? 0,
-          term1Avg: marks.term1Avg ?? (marks.m1MonthAvg && marks.m2MonthAvg ? Math.round((marks.m1MonthAvg + marks.m2MonthAvg) / 2) : (marks.m1MonthAvg || 0)),
+          m1Month3Daily: Array.isArray(marks.m1Month3Daily) ? marks.m1Month3Daily : [0, 0, 0, 0, 0],
+          m1Month3Written: marks.m1Month3Written ?? 0,
+          m2Month3Daily: Array.isArray(marks.m2Month3Daily) ? marks.m2Month3Daily : [0, 0, 0, 0, 0],
+          m2Month3Written: marks.m2Month3Written ?? 0,
+          term1Avg: marks.term1Avg ?? computedTerm1Fallback,
+          term2Avg: marks.term2Avg ?? computedTerm2Fallback,
           annualAverage: marks.annualAverage ?? (marks.term1Avg || marks.m1MonthAvg || 0),
-          ...marks
+          ...marks,
+          m1Month3: m1Month3Val,
+          m1Month3Avg: m1Month3Val,
+          m2Month3: m2Month3Val,
+          m2Month3Avg: m2Month3Val
         };
 
         if (existingMarkIdx > -1) {
@@ -1241,6 +1264,8 @@ export async function restoreSchoolData(schoolId: string, supervisorPin?: string
       const marksHistory: StudentMark[] = studentGrades.map(gradeRow => {
         const { subject, marks } = gradeRow;
         const academicYear = '2024-2025';
+        const m1M3 = Number(marks?.m1Month3Avg ?? marks?.m1Month3 ?? 0);
+        const m2M3 = Number(marks?.m2Month3Avg ?? marks?.m2Month3 ?? 0);
         return {
           year: academicYear,
           subject: subject,
@@ -1248,7 +1273,11 @@ export async function restoreSchoolData(schoolId: string, supervisorPin?: string
           finalExam: marks.finalExamTotal,
           finalGrade: marks.finalGrade,
           total: marks.finalGrade,
-          ...marks
+          ...marks,
+          m1Month3: m1M3,
+          m1Month3Avg: m1M3,
+          m2Month3: m2M3,
+          m2Month3Avg: m2M3
         };
       });
 

@@ -1357,10 +1357,12 @@ class StudentRepository @Inject constructor(
                     // دمج تراكمي: أي درجة جديدة منشورة تُحدَّث، وأي شهر سابق محفوظ لا يُمحى أبداً
                     val m1 = (if ("m1" in allowedStages) extractInt(marks, "m1MonthAvg", "m1_month_avg") else null) ?: prevRow?.m1
                     val m2 = (if ("m2" in allowedStages) extractInt(marks, "m2MonthAvg", "m2_month_avg") else null) ?: prevRow?.m2
+                    val m1_3 = (if ("m1_3" in allowedStages) extractInt(marks, "m1Month3Avg", "m1Month3", "m1_month3_avg") else null) ?: prevRow?.m1_3
                     val term1 = (if ("term1" in allowedStages) extractInt(marks, "term1Avg", "term1_avg") else null) ?: prevRow?.term1
                     val midterm = (if ("midterm" in allowedStages) extractInt(marks, "midtermFinalGrade", "midtermTotal", "midtermScore") else null) ?: prevRow?.midterm
                     val m3 = (if ("m3" in allowedStages) extractInt(marks, "m3MonthAvg", "m3_month_avg") else null) ?: prevRow?.m3
                     val m4 = (if ("m4" in allowedStages) extractInt(marks, "m4MonthAvg", "m4_month_avg") else null) ?: prevRow?.m4
+                    val m2_3 = (if ("m2_3" in allowedStages) extractInt(marks, "m2Month3Avg", "m2Month3", "m2_month3_avg") else null) ?: prevRow?.m2_3
                     val term2 = (if ("term2" in allowedStages) extractInt(marks, "term2Avg", "term2_avg") else null) ?: prevRow?.term2
                     val annual = (if ("annual" in allowedStages) extractInt(marks, "annualAverage", "annual_average") else null) ?: prevRow?.annual
                     val finalG = (if ("final" in allowedStages) extractInt(marks, "finalGrade", "final_grade") else null) ?: prevRow?.finalGrade
@@ -1370,10 +1372,12 @@ class StudentRepository @Inject constructor(
                     mergedPublished.addAll(allowedStages)
                     if (m1 != null) mergedPublished.add("m1")
                     if (m2 != null) mergedPublished.add("m2")
+                    if (m1_3 != null) mergedPublished.add("m1_3")
                     if (term1 != null) mergedPublished.add("term1")
                     if (midterm != null) mergedPublished.add("midterm")
                     if (m3 != null) mergedPublished.add("m3")
                     if (m4 != null) mergedPublished.add("m4")
+                    if (m2_3 != null) mergedPublished.add("m2_3")
                     if (term2 != null) mergedPublished.add("term2")
                     if (annual != null) mergedPublished.add("annual")
                     if (finalG != null) mergedPublished.add("final")
@@ -1382,10 +1386,12 @@ class StudentRepository @Inject constructor(
                         subject = subjName,
                         m1 = m1,
                         m2 = m2,
+                        m1_3 = m1_3,
                         term1 = term1,
                         midterm = midterm,
                         m3 = m3,
                         m4 = m4,
+                        m2_3 = m2_3,
                         term2 = term2,
                         annual = annual,
                         finalGrade = finalG,
@@ -1402,10 +1408,12 @@ class StudentRepository @Inject constructor(
                     val stageEntries = listOf(
                         "الشهر الأول (ف1)" to r.m1,
                         "الشهر الثاني (ف1)" to r.m2,
+                        "الشهر الثالث (ف1)" to r.m1_3,
                         "معدل الفصل الأول" to r.term1,
                         "نصف السنة" to r.midterm,
                         "الشهر الأول (ف2)" to r.m3,
                         "الشهر الثاني (ف2)" to r.m4,
+                        "الشهر الثالث (ف2)" to r.m2_3,
                         "معدل الفصل الثاني" to r.term2,
                         "السعي السنوي" to r.annual,
                         "الدرجة النهائية" to r.finalGrade

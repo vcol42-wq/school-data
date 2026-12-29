@@ -148,6 +148,18 @@ fun calculateProgressiveStats(students: List<Student>): ProgressiveEvaluationRes
         return ProgressiveEvaluationResult("الفصل الثاني", total, passed, failed, rate)
     }
 
+    // 3.5. فحص درجات الشهر الثالث الاختياري (ف2)
+    val hasM2_3 = students.any { it.marks.m2Month3Avg > 0f || it.marks.m2Month3Written > 0f || it.marks.m2Month3Daily.any { d -> d > 0f } }
+    if (hasM2_3) {
+        val passed = students.count {
+            val score = if (it.marks.m2Month3Avg > 0f) it.marks.m2Month3Avg else (it.marks.m2Month3Written + it.marks.m2Month3Daily.sum())
+            score >= 50f
+        }
+        val failed = (total - passed).coerceAtLeast(0)
+        val rate = ((passed.toFloat() / total) * 100).toInt()
+        return ProgressiveEvaluationResult("الشهر الثالث (ف2)", total, passed, failed, rate)
+    }
+
     // 4. فحص درجات الشهر الرابع
     val hasM4 = students.any { it.marks.m4MonthAvg > 0f || it.marks.m4Written > 0f || it.marks.m4Daily.any { d -> d > 0f } }
     if (hasM4) {
@@ -184,13 +196,30 @@ fun calculateProgressiveStats(students: List<Student>): ProgressiveEvaluationRes
         return ProgressiveEvaluationResult("نصف السنة", total, passed, failed, rate)
     }
 
-    // 7. فحص معدل الفصل الأول (يتطلب إدخال الشهر الثاني)
-    val hasTerm1 = students.any { it.marks.term1Avg > 0f && (it.marks.m2MonthAvg > 0f || it.marks.m2Written > 0f || it.marks.m2Daily.any { d -> d > 0f }) }
+    // 7. فحص معدل الفصل الأول (يتطلب إدخال الشهر الثاني أو الثالث الاختياري)
+    val hasTerm1 = students.any {
+        it.marks.term1Avg > 0f && (
+            it.marks.m2MonthAvg > 0f || it.marks.m2Written > 0f || it.marks.m2Daily.any { d -> d > 0f } ||
+            it.marks.m1Month3Avg > 0f || it.marks.m1Month3Written > 0f || it.marks.m1Month3Daily.any { d -> d > 0f }
+        )
+    }
     if (hasTerm1) {
         val passed = students.count { it.marks.term1Avg >= 50f }
         val failed = (total - passed).coerceAtLeast(0)
         val rate = ((passed.toFloat() / total) * 100).toInt()
         return ProgressiveEvaluationResult("الفصل الأول", total, passed, failed, rate)
+    }
+
+    // 7.5. فحص درجات الشهر الثالث الاختياري (ف1)
+    val hasM1_3 = students.any { it.marks.m1Month3Avg > 0f || it.marks.m1Month3Written > 0f || it.marks.m1Month3Daily.any { d -> d > 0f } }
+    if (hasM1_3) {
+        val passed = students.count {
+            val score = if (it.marks.m1Month3Avg > 0f) it.marks.m1Month3Avg else (it.marks.m1Month3Written + it.marks.m1Month3Daily.sum())
+            score >= 50f
+        }
+        val failed = (total - passed).coerceAtLeast(0)
+        val rate = ((passed.toFloat() / total) * 100).toInt()
+        return ProgressiveEvaluationResult("الشهر الثالث (ف1)", total, passed, failed, rate)
     }
 
     // 8. فحص درجات الشهر الثاني
@@ -263,6 +292,39 @@ fun GradeRegisterScreen(
     var studentToEdit by remember { mutableStateOf<Student?>(null) }
     var headerToEdit by remember { mutableStateOf<Int?>(null) }
     val listState = rememberLazyListState()
+
+    // الشهر الثالث الاختياري للفصل الأول والثاني (إضافة / حذف مع حفظ تلقائي لكل شعبة ومادة)
+    val optionalM3Prefs = remember(context) {
+        context.getSharedPreferences("grade_optional_m3_prefs", Context.MODE_PRIVATE)
+    }
+    val prefKeyT1M3 = remember(grade, section, subject) { "t1_m3_${grade}_${section}_$subject" }
+    val prefKeyT2M3 = remember(grade, section, subject) { "t2_m3_${grade}_${section}_$subject" }
+    var showTerm1Month3 by remember(prefKeyT1M3) {
+        mutableStateOf(optionalM3Prefs.getBoolean(prefKeyT1M3, false))
+    }
+    var showTerm2Month3 by remember(prefKeyT2M3) {
+        mutableStateOf(optionalM3Prefs.getBoolean(prefKeyT2M3, false))
+    }
+    var confirmDeleteThirdMonthTerm by remember { mutableStateOf<Int?>(null) }
+
+    val studentsHaveT1M3 = remember(students) {
+        students.any { it.marks.m1Month3Avg > 0f || it.marks.m1Month3Written > 0f || it.marks.m1Month3Daily.any { d -> d > 0f } }
+    }
+    val studentsHaveT2M3 = remember(students) {
+        students.any { it.marks.m2Month3Avg > 0f || it.marks.m2Month3Written > 0f || it.marks.m2Month3Daily.any { d -> d > 0f } }
+    }
+    LaunchedEffect(studentsHaveT1M3) {
+        if (studentsHaveT1M3 && !showTerm1Month3) {
+            showTerm1Month3 = true
+            optionalM3Prefs.edit().putBoolean(prefKeyT1M3, true).apply()
+        }
+    }
+    LaunchedEffect(studentsHaveT2M3) {
+        if (studentsHaveT2M3 && !showTerm2Month3) {
+            showTerm2Month3 = true
+            optionalM3Prefs.edit().putBoolean(prefKeyT2M3, true).apply()
+        }
+    }
 
     val currentTheme = com.school.system.ui.theme.LocalAppTheme.current
     val coroutineScope = rememberCoroutineScope()
@@ -895,6 +957,128 @@ fun GradeRegisterScreen(
                             unselectedContentColor = currentTheme.textSecondaryColor
                         ) { Text("سجل الغيابات", modifier = Modifier.padding(tabPadding), fontWeight = if (selectedTab == 3) FontWeight.Black else FontWeight.Normal, fontSize = if (isLandscape) 12.sp else 13.5.sp) }
                     }
+
+                    // شريط إدارة الشهر الثالث الاختياري (إضافة / حذف لكل فصل بشكل مستقل)
+                    if (selectedTab == 0 || selectedTab == 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(currentTheme.surfaceColor)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // زر الشهر الثالث للفصل الأول
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (showTerm1Month3) Color(0xFF0E7490).copy(alpha = 0.14f) else currentTheme.backgroundColor,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (showTerm1Month3) Color(0xFF0E7490) else currentTheme.tableBorderColor
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !isEditingLocked && !showTerm1Month3) {
+                                            showTerm1Month3 = true
+                                            optionalM3Prefs.edit().putBoolean(prefKeyT1M3, true).apply()
+                                            Toast.makeText(context, "تمت إضافة الشهر الثالث الاختياري (الفصل الأول) ✓", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (showTerm1Month3) "✓ ش3 ف1 مفعّل" else "+ شهر ثالث (ف1)",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (showTerm1Month3) Color(0xFF0E7490) else currentTheme.textPrimaryColor,
+                                        maxLines = 1
+                                    )
+                                    if (showTerm1Month3 && !isEditingLocked) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color(0xFFDC2626).copy(alpha = 0.14f),
+                                            modifier = Modifier.clickable {
+                                                if (studentsHaveT1M3) {
+                                                    confirmDeleteThirdMonthTerm = 1
+                                                } else {
+                                                    showTerm1Month3 = false
+                                                    optionalM3Prefs.edit().putBoolean(prefKeyT1M3, false).apply()
+                                                    Toast.makeText(context, "تم إخفاء الشهر الثالث (ف1)", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        ) {
+                                            Text(
+                                                text = "حذف ✕",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color(0xFFDC2626),
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // زر الشهر الثالث للفصل الثاني
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (showTerm2Month3) Color(0xFF7C3AED).copy(alpha = 0.14f) else currentTheme.backgroundColor,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (showTerm2Month3) Color(0xFF7C3AED) else currentTheme.tableBorderColor
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !isEditingLocked && !showTerm2Month3) {
+                                            showTerm2Month3 = true
+                                            optionalM3Prefs.edit().putBoolean(prefKeyT2M3, true).apply()
+                                            Toast.makeText(context, "تمت إضافة الشهر الثالث الاختياري (الفصل الثاني) ✓", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (showTerm2Month3) "✓ ش3 ف2 مفعّل" else "+ شهر ثالث (ف2)",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (showTerm2Month3) Color(0xFF7C3AED) else currentTheme.textPrimaryColor,
+                                        maxLines = 1
+                                    )
+                                    if (showTerm2Month3 && !isEditingLocked) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color(0xFFDC2626).copy(alpha = 0.14f),
+                                            modifier = Modifier.clickable {
+                                                if (studentsHaveT2M3) {
+                                                    confirmDeleteThirdMonthTerm = 2
+                                                } else {
+                                                    showTerm2Month3 = false
+                                                    optionalM3Prefs.edit().putBoolean(prefKeyT2M3, false).apply()
+                                                    Toast.makeText(context, "تم إخفاء الشهر الثالث (ف2)", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        ) {
+                                            Text(
+                                                text = "حذف ✕",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color(0xFFDC2626),
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -980,7 +1164,9 @@ fun GradeRegisterScreen(
                             },
                             isEditable = !isEditingLocked,
                             isSpecial = isSpecial,
-                            gradeLocks = gradeLocks
+                            gradeLocks = gradeLocks,
+                            showTerm1Month3 = showTerm1Month3,
+                            showTerm2Month3 = showTerm2Month3
                         )
                         1 -> TeacherRegisterTable(
                             students = students, 
@@ -995,7 +1181,9 @@ fun GradeRegisterScreen(
                             },
                             isEditable = !isEditingLocked, 
                             isSpecial = isSpecial,
-                            gradeLocks = gradeLocks
+                            gradeLocks = gradeLocks,
+                            showTerm1Month3 = showTerm1Month3,
+                            showTerm2Month3 = showTerm2Month3
                         )
                         2 -> AdminRegisterTable(
                             students = students, 
@@ -1053,19 +1241,69 @@ fun GradeRegisterScreen(
             }
         }
 
+        if (confirmDeleteThirdMonthTerm != null) {
+            val termToDelete = confirmDeleteThirdMonthTerm!!
+            val termLabel = if (termToDelete == 1) "الفصل الأول" else "الفصل الثاني"
+            AlertDialog(
+                onDismissRequest = { confirmDeleteThirdMonthTerm = null },
+                title = {
+                    Text(
+                        text = "حذف الشهر الثالث الاختياري ($termLabel)",
+                        fontWeight = FontWeight.Black,
+                        fontSize = 15.sp,
+                        color = Color(0xFFDC2626)
+                    )
+                },
+                text = {
+                    Text(
+                        text = "توجد درجات مرصودة في الشهر الثالث ($termLabel) لهذه الشعبة.\n\nعند الحذف سيتم تصفير جميع درجات اليومي والتحريري والمعدل للشهر الثالث وإعادة احتساب معدل $termLabel تلقائياً على أساس شهرين، مع مزامنة التحديث للسحابة.\n\nهل تريد المتابعة؟",
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            confirmDeleteThirdMonthTerm = null
+                            if (termToDelete == 1) {
+                                showTerm1Month3 = false
+                                optionalM3Prefs.edit().putBoolean(prefKeyT1M3, false).apply()
+                            } else {
+                                showTerm2Month3 = false
+                                optionalM3Prefs.edit().putBoolean(prefKeyT2M3, false).apply()
+                            }
+                            viewModel.clearOptionalThirdMonth(termToDelete) { count ->
+                                Toast.makeText(context, "تم حذف الشهر الثالث ($termLabel) وإعادة احتساب المعدل لـ $count طالب ✓", Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                    ) {
+                        Text("نعم، حذف وتحديث المعدل", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDeleteThirdMonthTerm = null }) {
+                        Text("إلغاء")
+                    }
+                }
+            )
+        }
+
         if (showPublishGradesDialog) {
-            val allStages = remember {
-                listOf(
-                    "m1" to "الشهر الأول (ف1)",
-                    "m2" to "الشهر الثاني (ف1)",
-                    "term1" to "معدل الفصل الأول",
-                    "midterm" to "نصف السنة",
-                    "m3" to "الشهر الأول (ف2)",
-                    "m4" to "الشهر الثاني (ف2)",
-                    "term2" to "معدل الفصل الثاني",
-                    "annual" to "السعي السنوي",
-                    "final" to "الدرجة النهائية"
-                )
+            val allStages = remember(showTerm1Month3, showTerm2Month3) {
+                buildList {
+                    add("m1" to "الشهر الأول (ف1)")
+                    add("m2" to "الشهر الثاني (ف1)")
+                    if (showTerm1Month3) add("m1_3" to "الشهر الثالث الاختياري (ف1)")
+                    add("term1" to "معدل الفصل الأول")
+                    add("midterm" to "نصف السنة")
+                    add("m3" to "الشهر الأول (ف2)")
+                    add("m4" to "الشهر الثاني (ف2)")
+                    if (showTerm2Month3) add("m2_3" to "الشهر الثالث الاختياري (ف2)")
+                    add("term2" to "معدل الفصل الثاني")
+                    add("annual" to "السعي السنوي")
+                    add("final" to "الدرجة النهائية")
+                }
             }
             var draftStages by remember(showPublishGradesDialog, publishedStages) {
                 mutableStateOf(publishedStages)
@@ -3239,11 +3477,44 @@ fun generateGradesHtml(
         }
     } else emptyList()
 
+    val m1_3HasData = students.any { it.marks.m1Month3Avg > 0f || it.marks.m1Month3Written > 0f || it.marks.m1Month3Daily.any { d -> d > 0f } }
+    val m2_3HasData = students.any { it.marks.m2Month3Avg > 0f || it.marks.m2Month3Written > 0f || it.marks.m2Month3Daily.any { d -> d > 0f } }
+
+    val m1_3Cols: List<Pair<Int, String>> = if (isSpecial && m1_3HasData) {
+        val named = (0..4).mapNotNull { i ->
+            val name = columnSettings?.columnNames?.getOrNull(20 + i)?.trim()
+            if (!name.isNullOrBlank()) Pair(i, name) else null
+        }
+        val maxMarkIdx = (0..4).indexOfLast { i -> students.any { (it.marks.m1Month3Daily.getOrNull(i) ?: 0f) > 0f } }
+        val count = maxOf(1, maxOf(named.maxOfOrNull { it.first } ?: -1, maxMarkIdx) + 1)
+        (0 until count).map { i ->
+            val custom = columnSettings?.columnNames?.getOrNull(20 + i)?.trim()
+            val label = if (!custom.isNullOrBlank()) custom else if (count == 1) "شفهي" else "شفهي ${i + 1}"
+            Pair(i, label)
+        }
+    } else emptyList()
+
+    val m2_3Cols: List<Pair<Int, String>> = if (isSpecial && m2_3HasData) {
+        val named = (0..4).mapNotNull { i ->
+            val name = columnSettings?.columnNames?.getOrNull(25 + i)?.trim()
+            if (!name.isNullOrBlank()) Pair(i, name) else null
+        }
+        val maxMarkIdx = (0..4).indexOfLast { i -> students.any { (it.marks.m2Month3Daily.getOrNull(i) ?: 0f) > 0f } }
+        val count = maxOf(1, maxOf(named.maxOfOrNull { it.first } ?: -1, maxMarkIdx) + 1)
+        (0 until count).map { i ->
+            val custom = columnSettings?.columnNames?.getOrNull(25 + i)?.trim()
+            val label = if (!custom.isNullOrBlank()) custom else if (count == 1) "شفهي" else "شفهي ${i + 1}"
+            Pair(i, label)
+        }
+    } else emptyList()
+
     val m1ColSpan = if (!isSpecial) 3 else (m1Cols.size + (if (m1Cols.size > 1) 1 else 0) + 2)
     val m2ColSpan = if (!isSpecial) 3 else (m2Cols.size + (if (m2Cols.size > 1) 1 else 0) + 2)
+    val m1_3ColSpan = if (!isSpecial) 3 else (m1_3Cols.size + (if (m1_3Cols.size > 1) 1 else 0) + 2)
     val midtermColSpan = if (!isSpecial) 1 else (midtermOralCols.size + (if (midtermOralCols.size > 1) 1 else 0) + 2)
     val m3ColSpan = if (!isSpecial) 3 else (m3Cols.size + (if (m3Cols.size > 1) 1 else 0) + 2)
     val m4ColSpan = if (!isSpecial) 3 else (m4Cols.size + (if (m4Cols.size > 1) 1 else 0) + 2)
+    val m2_3ColSpan = if (!isSpecial) 3 else (m2_3Cols.size + (if (m2_3Cols.size > 1) 1 else 0) + 2)
     val finalColSpan = if (!isSpecial) 1 else (finalOralCols.size + (if (finalOralCols.size > 1) 1 else 0) + 2)
 
     val rowsHtml = java.lang.StringBuilder()
@@ -3294,6 +3565,25 @@ fun generateGradesHtml(
                 }
                 rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m2Written)}</td>")
                 rowsHtml.append("<td class='cell-data' style='font-weight: bold; background: #f5f3ff;'>${fmtGrade(marks.m2MonthAvg)}</td>")
+            }
+
+            // Optional Term 1 Month 3
+            if (m1_3HasData) {
+                if (!isSpecial) {
+                    rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m1Month3Daily.firstOrNull())}</td>")
+                    rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m1Month3Written)}</td>")
+                    rowsHtml.append("<td class='cell-data' style='font-weight: bold; background: #ecfeff;'>${fmtGrade(marks.m1Month3Avg)}</td>")
+                } else {
+                    m1_3Cols.forEach { col ->
+                        rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m1Month3Daily.getOrNull(col.first))}</td>")
+                    }
+                    if (m1_3Cols.size > 1) {
+                        val vals = m1_3Cols.mapNotNull { marks.m1Month3Daily.getOrNull(it.first) }.filter { it > 0f }
+                        rowsHtml.append("<td class='cell-data'>${fmtAvg(vals)}</td>")
+                    }
+                    rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m1Month3Written)}</td>")
+                    rowsHtml.append("<td class='cell-data' style='font-weight: bold; background: #ecfeff;'>${fmtGrade(marks.m1Month3Avg)}</td>")
+                }
             }
 
             // Term 1
@@ -3348,6 +3638,25 @@ fun generateGradesHtml(
                 rowsHtml.append("<td class='cell-data' style='font-weight: bold; background: #f5f3ff;'>${fmtGrade(marks.m4MonthAvg)}</td>")
             }
 
+            // Optional Term 2 Month 3
+            if (m2_3HasData) {
+                if (!isSpecial) {
+                    rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m2Month3Daily.firstOrNull())}</td>")
+                    rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m2Month3Written)}</td>")
+                    rowsHtml.append("<td class='cell-data' style='font-weight: bold; background: #f3e8ff;'>${fmtGrade(marks.m2Month3Avg)}</td>")
+                } else {
+                    m2_3Cols.forEach { col ->
+                        rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m2Month3Daily.getOrNull(col.first))}</td>")
+                    }
+                    if (m2_3Cols.size > 1) {
+                        val vals = m2_3Cols.mapNotNull { marks.m2Month3Daily.getOrNull(it.first) }.filter { it > 0f }
+                        rowsHtml.append("<td class='cell-data'>${fmtAvg(vals)}</td>")
+                    }
+                    rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m2Month3Written)}</td>")
+                    rowsHtml.append("<td class='cell-data' style='font-weight: bold; background: #f3e8ff;'>${fmtGrade(marks.m2Month3Avg)}</td>")
+                }
+            }
+
             // Term 2
             rowsHtml.append("<td class='cell-data' style='font-weight: bold; background: #fef3c7;'>${fmtGrade(marks.term2Avg)}</td>")
 
@@ -3377,10 +3686,12 @@ fun generateGradesHtml(
         } else if (tabIndex == 1) {
             rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m1MonthAvg)}</td>")
             rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m2MonthAvg)}</td>")
+            if (m1_3HasData) rowsHtml.append("<td class='cell-data' style='background: #ecfeff;'>${fmtGrade(marks.m1Month3Avg)}</td>")
             rowsHtml.append("<td class='cell-data' style='font-weight: bold;'>${fmtGrade(marks.term1Avg)}</td>")
             rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.midtermFinalGrade)}</td>")
             rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m3MonthAvg)}</td>")
             rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.m4MonthAvg)}</td>")
+            if (m2_3HasData) rowsHtml.append("<td class='cell-data' style='background: #f3e8ff;'>${fmtGrade(marks.m2Month3Avg)}</td>")
             rowsHtml.append("<td class='cell-data' style='font-weight: bold;'>${fmtGrade(marks.term2Avg)}</td>")
             rowsHtml.append("<td class='cell-data' style='font-weight: bold; color: #1e3a8a;'>${fmtGrade(marks.annualAverage)}</td>")
             rowsHtml.append("<td class='cell-data'>${fmtGrade(marks.finalExamTotal)}</td>")
@@ -3418,6 +3729,16 @@ fun generateGradesHtml(
         if (m2Cols.size > 1) dailySubHeaders.append("<th class='cell-header'>م.شفهي</th>")
         dailySubHeaders.append("<th class='cell-header'>تحريري</th><th class='cell-header'>معدل ش2</th>")
     }
+    // Optional Term 1 Month 3 SubHeaders (HTML)
+    if (m1_3HasData) {
+        if (!isSpecial) {
+            dailySubHeaders.append("<th class='cell-header'>يومي</th><th class='cell-header'>تحريري</th><th class='cell-header'>معدل ش3</th>")
+        } else {
+            m1_3Cols.forEach { dailySubHeaders.append("<th class='cell-header'>${it.second}</th>") }
+            if (m1_3Cols.size > 1) dailySubHeaders.append("<th class='cell-header'>م.شفهي</th>")
+            dailySubHeaders.append("<th class='cell-header'>تحريري</th><th class='cell-header'>معدل ش3</th>")
+        }
+    }
     // Midterm
     if (!isSpecial) {
         dailySubHeaders.append("<th class='cell-header'>درجة نصف</th>")
@@ -3442,6 +3763,16 @@ fun generateGradesHtml(
         if (m4Cols.size > 1) dailySubHeaders.append("<th class='cell-header'>م.شفهي</th>")
         dailySubHeaders.append("<th class='cell-header'>تحريري</th><th class='cell-header'>معدل ش4</th>")
     }
+    // Optional Term 2 Month 3 SubHeaders (HTML)
+    if (m2_3HasData) {
+        if (!isSpecial) {
+            dailySubHeaders.append("<th class='cell-header'>يومي</th><th class='cell-header'>تحريري</th><th class='cell-header'>معدل ش3</th>")
+        } else {
+            m2_3Cols.forEach { dailySubHeaders.append("<th class='cell-header'>${it.second}</th>") }
+            if (m2_3Cols.size > 1) dailySubHeaders.append("<th class='cell-header'>م.شفهي</th>")
+            dailySubHeaders.append("<th class='cell-header'>تحريري</th><th class='cell-header'>معدل ش3</th>")
+        }
+    }
     // Final Exam
     if (!isSpecial) {
         dailySubHeaders.append("<th class='cell-header'>تحريري د1</th>")
@@ -3458,10 +3789,12 @@ fun generateGradesHtml(
                 <th rowspan='2' class='cell-header name-col'>اسم الطالب</th>
                 <th colspan='$m1ColSpan' class='cell-header' style='background: #1e3a8a !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>الشهر الأول</th>
                 <th colspan='$m2ColSpan' class='cell-header' style='background: #5b21b6 !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>الشهر الثاني</th>
+                ${if (m1_3HasData) "<th colspan='$m1_3ColSpan' class='cell-header' style='background: #0e7490 !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>الشهر الثالث (ف1)</th>" else ""}
                 <th rowspan='2' class='cell-header' style='background: #b45309 !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>فص1</th>
                 <th colspan='$midtermColSpan' class='cell-header' style='background: #0f766e !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>نصف السنة</th>
                 <th colspan='$m3ColSpan' class='cell-header' style='background: #1e3a8a !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>الشهر الثالث</th>
                 <th colspan='$m4ColSpan' class='cell-header' style='background: #5b21b6 !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>الشهر الرابع</th>
+                ${if (m2_3HasData) "<th colspan='$m2_3ColSpan' class='cell-header' style='background: #7c3aed !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>الشهر الثالث (ف2)</th>" else ""}
                 <th rowspan='2' class='cell-header' style='background: #b45309 !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>فص2</th>
                 <th rowspan='2' class='cell-header' style='background: #c2410c !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>السعي</th>
                 <th colspan='$finalColSpan' class='cell-header' style='background: #047857 !important; color: #ffffff !important; border: 1.2px solid #000000 !important;'>الامتحان النهائي</th>
@@ -3478,10 +3811,12 @@ fun generateGradesHtml(
                 <th class='cell-header name-col'>اسم الطالب</th>
                 <th class='cell-header'>معدل ش1</th>
                 <th class='cell-header'>معدل ش2</th>
+                ${if (m1_3HasData) "<th class='cell-header' style='background: #0e7490 !important; color: #ffffff !important;'>معدل ش3 (ف1)</th>" else ""}
                 <th class='cell-header'>درجة فص1</th>
                 <th class='cell-header'>درجة نصف</th>
                 <th class='cell-header'>معدل ش3</th>
                 <th class='cell-header'>معدل ش4</th>
+                ${if (m2_3HasData) "<th class='cell-header' style='background: #7c3aed !important; color: #ffffff !important;'>معدل ش3 (ف2)</th>" else ""}
                 <th class='cell-header'>درجة فص2</th>
                 <th class='cell-header'>السعي السنوي</th>
                 <th class='cell-header'>امتحان نهائي د1</th>
@@ -4151,7 +4486,9 @@ fun TeacherRegisterTable(
     onEditStudentName: (Student) -> Unit,
     isEditable: Boolean = false,
     isSpecial: Boolean = false,
-    gradeLocks: Map<String, Boolean> = emptyMap()
+    gradeLocks: Map<String, Boolean> = emptyMap(),
+    showTerm1Month3: Boolean = false,
+    showTerm2Month3: Boolean = false
 ) {
     val currentTheme = com.school.system.ui.theme.LocalAppTheme.current
     val hScroll = rememberScrollState()
@@ -4165,9 +4502,11 @@ fun TeacherRegisterTable(
 
     val isM1Locked = !isEditable || (gradeLocks["m1"] == true)
     val isM2Locked = !isEditable || (gradeLocks["m2"] == true)
+    val isM1_3Locked = !isEditable || (gradeLocks["m1_3"] == true)
     val isMidtermLocked = !isEditable || (gradeLocks["midterm"] == true)
     val isM3Locked = !isEditable || (gradeLocks["m3"] == true)
     val isM4Locked = !isEditable || (gradeLocks["m4"] == true)
+    val isM2_3Locked = !isEditable || (gradeLocks["m2_3"] == true)
     val isFinalLocked = !isEditable || (gradeLocks["final"] == true)
 
     val duplicateNames = remember(students) {
@@ -4194,19 +4533,25 @@ fun TeacherRegisterTable(
                 Column {
                     // Row 1: Groups
                     Row {
-                        PaperHeaderCell("الفصل الأول (كورس 1)", cellW * 4, rowH, fontSize, textColor = Color.White, backgroundColor = Color(0xFF1E3A8A))
-                        PaperHeaderCell("الفصل الثاني (كورس 2)", cellW * 4, rowH, fontSize, textColor = Color.White, backgroundColor = Color(0xFF5B21B6))
+                        PaperHeaderCell("الفصل الأول (كورس 1)", cellW * (if (showTerm1Month3) 5 else 4), rowH, fontSize, textColor = Color.White, backgroundColor = Color(0xFF1E3A8A))
+                        PaperHeaderCell("الفصل الثاني (كورس 2)", cellW * (if (showTerm2Month3) 5 else 4), rowH, fontSize, textColor = Color.White, backgroundColor = Color(0xFF5B21B6))
                         PaperHeaderCell("الامتحان النهائي والنتيجة", cellW * 3, rowH, fontSize, textColor = Color.White, backgroundColor = Color(0xFF047857))
                     }
                     // Row 2: Sub-headers
                     Row {
                         PaperHeaderCell(if (isM1Locked) "معدل ش1 🔒" else "معدل ش1", cellW, rowH, labelFontSize, backgroundColor = if (isM1Locked) Color(0xFFE2E8F0) else Color(0xFFDBEAFE), textColor = if (isM1Locked) Color(0xFF64748B) else Color(0xFF1E3A8A))
                         PaperHeaderCell(if (isM2Locked) "معدل ش2 🔒" else "معدل ش2", cellW, rowH, labelFontSize, backgroundColor = if (isM2Locked) Color(0xFFE2E8F0) else Color(0xFFDBEAFE), textColor = if (isM2Locked) Color(0xFF64748B) else Color(0xFF1E3A8A))
+                        if (showTerm1Month3) {
+                            PaperHeaderCell("معدل ش3", cellW, rowH, labelFontSize, backgroundColor = Color(0xFFCFFAFE), textColor = Color(0xFF0E7490))
+                        }
                         PaperHeaderCell("درجة فص1", cellW, rowH, labelFontSize, backgroundColor = Color(0xFFDBEAFE), textColor = Color(0xFF1E3A8A))
                         PaperHeaderCell(if (isMidtermLocked) "درجة نصف 🔒" else "درجة نصف", cellW, rowH, labelFontSize, backgroundColor = if (isMidtermLocked) Color(0xFFE2E8F0) else Color(0xFFDBEAFE), textColor = if (isMidtermLocked) Color(0xFF64748B) else Color(0xFF1E3A8A))
 
                         PaperHeaderCell(if (isM3Locked) "معدل ش3 🔒" else "معدل ش3", cellW, rowH, labelFontSize, backgroundColor = if (isM3Locked) Color(0xFFE2E8F0) else Color(0xFFEDE9FE), textColor = if (isM3Locked) Color(0xFF64748B) else Color(0xFF5B21B6))
                         PaperHeaderCell(if (isM4Locked) "معدل ش4 🔒" else "معدل ش4", cellW, rowH, labelFontSize, backgroundColor = if (isM4Locked) Color(0xFFE2E8F0) else Color(0xFFEDE9FE), textColor = if (isM4Locked) Color(0xFF64748B) else Color(0xFF5B21B6))
+                        if (showTerm2Month3) {
+                            PaperHeaderCell("معدل ش3", cellW, rowH, labelFontSize, backgroundColor = Color(0xFFF3E8FF), textColor = Color(0xFF7C3AED))
+                        }
                         PaperHeaderCell("درجة فص2", cellW, rowH, labelFontSize, backgroundColor = Color(0xFFEDE9FE), textColor = Color(0xFF5B21B6))
                         PaperHeaderCell("السعي السنوي", cellW, rowH, labelFontSize, backgroundColor = Color(0xFFEDE9FE), textColor = Color(0xFF5B21B6))
 
@@ -4257,10 +4602,16 @@ fun TeacherRegisterTable(
                     ) {
                         PaperTableCell(m.m1MonthAvg.toInt().toString(), cellW, rowH, fontSize, backgroundColor = rowBg)
                         PaperTableCell(m.m2MonthAvg.toInt().toString(), cellW, rowH, fontSize, backgroundColor = rowBg)
+                        if (showTerm1Month3) {
+                            PaperTableCell(m.m1Month3Avg.toInt().toString(), cellW, rowH, fontSize, backgroundColor = Color(0xFFECFEFF).copy(alpha = 0.65f))
+                        }
                         PaperTableCell(m.term1Avg.toInt().toString(), cellW, rowH, fontSize, backgroundColor = rowBg)
                         PaperTableCell(m.midtermFinalGrade.toInt().toString(), cellW, rowH, fontSize, backgroundColor = rowBg)
                         PaperTableCell(m.m3MonthAvg.toInt().toString(), cellW, rowH, fontSize, backgroundColor = rowBg)
                         PaperTableCell(m.m4MonthAvg.toInt().toString(), cellW, rowH, fontSize, backgroundColor = rowBg)
+                        if (showTerm2Month3) {
+                            PaperTableCell(m.m2Month3Avg.toInt().toString(), cellW, rowH, fontSize, backgroundColor = Color(0xFFF3E8FF).copy(alpha = 0.65f))
+                        }
                         PaperTableCell(m.term2Avg.toInt().toString(), cellW, rowH, fontSize, backgroundColor = rowBg)
                         PaperTableCell(m.annualAverage.toInt().toString(), cellW, rowH, fontSize, isBold = true, backgroundColor = rowBg)
                         PaperTableCell(m.finalExamTotal.toInt().toString(), cellW, rowH, fontSize, backgroundColor = rowBg)
@@ -4283,7 +4634,9 @@ fun DailyRegisterTable(
     onEditStudentName: (Student) -> Unit,
     isEditable: Boolean = true,
     isSpecial: Boolean = false,
-    gradeLocks: Map<String, Boolean> = emptyMap()
+    gradeLocks: Map<String, Boolean> = emptyMap(),
+    showTerm1Month3: Boolean = false,
+    showTerm2Month3: Boolean = false
 ) {
     val currentTheme = com.school.system.ui.theme.LocalAppTheme.current
     val hScroll = rememberScrollState()
@@ -4297,9 +4650,11 @@ fun DailyRegisterTable(
 
     val isM1Locked = !isEditable || (gradeLocks["m1"] == true)
     val isM2Locked = !isEditable || (gradeLocks["m2"] == true)
+    val isM1_3Locked = !isEditable || (gradeLocks["m1_3"] == true)
     val isMidtermLocked = !isEditable || (gradeLocks["midterm"] == true)
     val isM3Locked = !isEditable || (gradeLocks["m3"] == true)
     val isM4Locked = !isEditable || (gradeLocks["m4"] == true)
+    val isM2_3Locked = !isEditable || (gradeLocks["m2_3"] == true)
     val isFinalLocked = !isEditable || (gradeLocks["final"] == true)
 
     val initialM1Count = remember(settings, students, isSpecial) {
@@ -4337,6 +4692,24 @@ fun DailyRegisterTable(
         }
     }
     var m4Count by remember(initialM4Count) { mutableIntStateOf(initialM4Count) }
+
+    val initialM1_3Count = remember(settings, students, isSpecial) {
+        if (!isSpecial) 1 else {
+            val maxNamed = (0..4).indexOfLast { settings.columnNames.getOrElse(20 + it) { "" }.isNotBlank() }
+            val maxWithMark = (0..4).indexOfLast { i -> students.any { it.marks.m1Month3Daily.getOrElse(i) { 0f } > 0f } }
+            maxOf(1, maxOf(maxNamed, maxWithMark) + 1)
+        }
+    }
+    var m1_3Count by remember(initialM1_3Count) { mutableIntStateOf(initialM1_3Count) }
+
+    val initialM2_3Count = remember(settings, students, isSpecial) {
+        if (!isSpecial) 1 else {
+            val maxNamed = (0..4).indexOfLast { settings.columnNames.getOrElse(25 + it) { "" }.isNotBlank() }
+            val maxWithMark = (0..4).indexOfLast { i -> students.any { it.marks.m2Month3Daily.getOrElse(i) { 0f } > 0f } }
+            maxOf(1, maxOf(maxNamed, maxWithMark) + 1)
+        }
+    }
+    var m2_3Count by remember(initialM2_3Count) { mutableIntStateOf(initialM2_3Count) }
 
     val initialMidtermOralCount = remember(students, isSpecial) {
         if (!isSpecial) 1 else {
@@ -4428,6 +4801,33 @@ fun DailyRegisterTable(
                             )
                         }
 
+                        // 2.5. الشهر الثالث الاختياري - الفصل الأول (Cyan Group)
+                        if (showTerm1Month3) {
+                            if (isSpecial) {
+                                PaperHeaderCellWithAdd(
+                                    text = if (isM1_3Locked) "الشهر الثالث (ف1) 🔒" else "الشهر الثالث (ف1)",
+                                    width = cellW * (m1_3Count + 3),
+                                    height = rowH,
+                                    fontSize = fontSize,
+                                    textColor = Color.White,
+                                    backgroundColor = if (isM1_3Locked) Color(0xFF475569) else Color(0xFF0E7490),
+                                    onAdd = { if (!isM1_3Locked && m1_3Count < 5) m1_3Count++ },
+                                    onRemove = { if (!isM1_3Locked && m1_3Count > 1) m1_3Count-- },
+                                    canAdd = !isM1_3Locked && m1_3Count < 5,
+                                    canRemove = !isM1_3Locked && m1_3Count > 1
+                                )
+                            } else {
+                                PaperHeaderCell(
+                                    text = if (isM1_3Locked) "الشهر الثالث (ف1) 🔒" else "الشهر الثالث (ف1)",
+                                    width = cellW * 3,
+                                    height = rowH,
+                                    fontSize = fontSize,
+                                    textColor = Color.White,
+                                    backgroundColor = if (isM1_3Locked) Color(0xFF475569) else Color(0xFF0E7490)
+                                )
+                            }
+                        }
+
                         // 3. الفصل الأول (Amber Group)
                         PaperHeaderCell("فص1", cellW, rowH, fontSize, textColor = Color.White, backgroundColor = Color(0xFFB45309))
                         
@@ -4506,6 +4906,33 @@ fun DailyRegisterTable(
                             )
                         }
 
+                        // 6.5. الشهر الثالث الاختياري - الفصل الثاني (Violet Group)
+                        if (showTerm2Month3) {
+                            if (isSpecial) {
+                                PaperHeaderCellWithAdd(
+                                    text = if (isM2_3Locked) "الشهر الثالث (ف2) 🔒" else "الشهر الثالث (ف2)",
+                                    width = cellW * (m2_3Count + 3),
+                                    height = rowH,
+                                    fontSize = fontSize,
+                                    textColor = Color.White,
+                                    backgroundColor = if (isM2_3Locked) Color(0xFF475569) else Color(0xFF7C3AED),
+                                    onAdd = { if (!isM2_3Locked && m2_3Count < 5) m2_3Count++ },
+                                    onRemove = { if (!isM2_3Locked && m2_3Count > 1) m2_3Count-- },
+                                    canAdd = !isM2_3Locked && m2_3Count < 5,
+                                    canRemove = !isM2_3Locked && m2_3Count > 1
+                                )
+                            } else {
+                                PaperHeaderCell(
+                                    text = if (isM2_3Locked) "الشهر الثالث (ف2) 🔒" else "الشهر الثالث (ف2)",
+                                    width = cellW * 3,
+                                    height = rowH,
+                                    fontSize = fontSize,
+                                    textColor = Color.White,
+                                    backgroundColor = if (isM2_3Locked) Color(0xFF475569) else Color(0xFF7C3AED)
+                                )
+                            }
+                        }
+
                         // 7. الفصل الثاني والسعي (Amber & Orange Groups)
                         PaperHeaderCell("فص2", cellW, rowH, fontSize, textColor = Color.White, backgroundColor = Color(0xFFB45309))
                         PaperHeaderCell("السعي", cellW, rowH, fontSize, textColor = Color.White, backgroundColor = Color(0xFFC2410C))
@@ -4578,6 +5005,26 @@ fun DailyRegisterTable(
                             PaperHeaderCell("معدل ش2", cellW, rowH, labelFontSize, backgroundColor = if (isM2Locked) Color(0xFFCBD5E1) else Color(0xFFDDD6FE), textColor = if (isM2Locked) Color(0xFF475569) else Color(0xFF5B21B6))
                         }
                         
+                        // Optional Term 1 Month 3 Subheaders
+                        if (showTerm1Month3) {
+                            if (isSpecial) {
+                                repeat(m1_3Count) { i ->
+                                    val defaultName = if (m1_3Count == 1) "شفهي" else "شفهي ${i+1}"
+                                    val colName = settings.columnNames.getOrElse(20 + i) { "" }.ifBlank { defaultName }
+                                    EditableHeaderCell(colName, cellW, rowH, labelFontSize, backgroundColor = if (isM1_3Locked) Color(0xFFE2E8F0) else Color(0xFFCFFAFE), textColor = if (isM1_3Locked) Color(0xFF64748B) else null) {
+                                        if (!isM1_3Locked) onEditHeader(20 + i)
+                                    }
+                                }
+                                PaperHeaderCell("م.شفهي", cellW, rowH, labelFontSize, backgroundColor = if (isM1_3Locked) Color(0xFFE2E8F0) else Color(0xFFCFFAFE), textColor = if (isM1_3Locked) Color(0xFF64748B) else Color(0xFF0E7490))
+                                PaperHeaderCell("تحريري", cellW, rowH, labelFontSize, backgroundColor = if (isM1_3Locked) Color(0xFFE2E8F0) else Color(0xFFCFFAFE), textColor = if (isM1_3Locked) Color(0xFF64748B) else Color(0xFF0E7490))
+                                PaperHeaderCell("معدل ش3", cellW, rowH, labelFontSize, backgroundColor = if (isM1_3Locked) Color(0xFFCBD5E1) else Color(0xFFA5F3FC), textColor = if (isM1_3Locked) Color(0xFF475569) else Color(0xFF0E7490))
+                            } else {
+                                PaperHeaderCell("يومي", cellW, rowH, labelFontSize, backgroundColor = if (isM1_3Locked) Color(0xFFE2E8F0) else Color(0xFFCFFAFE), textColor = if (isM1_3Locked) Color(0xFF64748B) else Color(0xFF0E7490))
+                                PaperHeaderCell("تحريري", cellW, rowH, labelFontSize, backgroundColor = if (isM1_3Locked) Color(0xFFE2E8F0) else Color(0xFFCFFAFE), textColor = if (isM1_3Locked) Color(0xFF64748B) else Color(0xFF0E7490))
+                                PaperHeaderCell("معدل ش3", cellW, rowH, labelFontSize, backgroundColor = if (isM1_3Locked) Color(0xFFCBD5E1) else Color(0xFFA5F3FC), textColor = if (isM1_3Locked) Color(0xFF475569) else Color(0xFF0E7490))
+                            }
+                        }
+
                         // Term 1 Subheader
                         PaperHeaderCell("معدل ف1", cellW, rowH, labelFontSize, backgroundColor = Color(0xFFFEF3C7), textColor = Color(0xFFB45309))
                         
@@ -4629,6 +5076,26 @@ fun DailyRegisterTable(
                             PaperHeaderCell("معدل ش4", cellW, rowH, labelFontSize, backgroundColor = if (isM4Locked) Color(0xFFCBD5E1) else Color(0xFFDDD6FE), textColor = if (isM4Locked) Color(0xFF475569) else Color(0xFF5B21B6))
                         }
                         
+                        // Optional Term 2 Month 3 Subheaders
+                        if (showTerm2Month3) {
+                            if (isSpecial) {
+                                repeat(m2_3Count) { i ->
+                                    val defaultName = if (m2_3Count == 1) "شفهي" else "شفهي ${i+1}"
+                                    val colName = settings.columnNames.getOrElse(25 + i) { "" }.ifBlank { defaultName }
+                                    EditableHeaderCell(colName, cellW, rowH, labelFontSize, backgroundColor = if (isM2_3Locked) Color(0xFFE2E8F0) else Color(0xFFF3E8FF), textColor = if (isM2_3Locked) Color(0xFF64748B) else null) {
+                                        if (!isM2_3Locked) onEditHeader(25 + i)
+                                    }
+                                }
+                                PaperHeaderCell("م.شفهي", cellW, rowH, labelFontSize, backgroundColor = if (isM2_3Locked) Color(0xFFE2E8F0) else Color(0xFFF3E8FF), textColor = if (isM2_3Locked) Color(0xFF64748B) else Color(0xFF7C3AED))
+                                PaperHeaderCell("تحريري", cellW, rowH, labelFontSize, backgroundColor = if (isM2_3Locked) Color(0xFFE2E8F0) else Color(0xFFF3E8FF), textColor = if (isM2_3Locked) Color(0xFF64748B) else Color(0xFF7C3AED))
+                                PaperHeaderCell("معدل ش3", cellW, rowH, labelFontSize, backgroundColor = if (isM2_3Locked) Color(0xFFCBD5E1) else Color(0xFFE9D5FF), textColor = if (isM2_3Locked) Color(0xFF475569) else Color(0xFF7C3AED))
+                            } else {
+                                PaperHeaderCell("يومي", cellW, rowH, labelFontSize, backgroundColor = if (isM2_3Locked) Color(0xFFE2E8F0) else Color(0xFFF3E8FF), textColor = if (isM2_3Locked) Color(0xFF64748B) else Color(0xFF7C3AED))
+                                PaperHeaderCell("تحريري", cellW, rowH, labelFontSize, backgroundColor = if (isM2_3Locked) Color(0xFFE2E8F0) else Color(0xFFF3E8FF), textColor = if (isM2_3Locked) Color(0xFF64748B) else Color(0xFF7C3AED))
+                                PaperHeaderCell("معدل ش3", cellW, rowH, labelFontSize, backgroundColor = if (isM2_3Locked) Color(0xFFCBD5E1) else Color(0xFFE9D5FF), textColor = if (isM2_3Locked) Color(0xFF475569) else Color(0xFF7C3AED))
+                            }
+                        }
+
                         // Term 2 & Annual Subheaders
                         PaperHeaderCell("معدل ف2", cellW, rowH, labelFontSize, backgroundColor = Color(0xFFFEF3C7), textColor = Color(0xFFB45309))
                         PaperHeaderCell("السعي السنوي", cellW, rowH, labelFontSize, backgroundColor = Color(0xFFFFEDD5), textColor = Color(0xFFC2410C))
@@ -4738,6 +5205,33 @@ fun DailyRegisterTable(
                             PaperTableCell(m.m2MonthAvg.toInt().toString(), cellW, rowH, fontSize, isBold = true, backgroundColor = Color(0xFFEDE9FE).copy(alpha = 0.5f))
                         }
                         
+                        // Optional Term 1 Month 3 Data Cells
+                        if (showTerm1Month3) {
+                            if (isSpecial) {
+                                repeat(m1_3Count) { i ->
+                                    val v = m.m1Month3Daily.getOrElse(i) { 0f }
+                                    PaperInputCell(v, cellW, rowH, fontSize, isEditable = !isM1_3Locked) { valNew ->
+                                        val nl = m.m1Month3Daily.toMutableList()
+                                        while (nl.size < 5) nl.add(0f)
+                                        nl[i] = valNew
+                                        onUpdateMarks(std, m.copy(m1Month3Daily = nl))
+                                    }
+                                }
+                                PaperTableCell(m.m1Month3Daily.take(m1_3Count).sum().toInt().toString(), cellW, rowH, fontSize, backgroundColor = rowBg)
+                                PaperInputCell(m.m1Month3Written, cellW, rowH, fontSize, isEditable = !isM1_3Locked) { onUpdateMarks(std, m.copy(m1Month3Written = it)) }
+                                PaperTableCell(m.m1Month3Avg.toInt().toString(), cellW, rowH, fontSize, isBold = true, backgroundColor = Color(0xFFCFFAFE).copy(alpha = 0.55f))
+                            } else {
+                                val v = m.m1Month3Daily.firstOrNull() ?: 0f
+                                PaperInputCell(v, cellW, rowH, fontSize, isEditable = !isM1_3Locked) { valNew ->
+                                    val nl = m.m1Month3Daily.toMutableList()
+                                    if (nl.isEmpty()) nl.add(valNew) else nl[0] = valNew
+                                    onUpdateMarks(std, m.copy(m1Month3Daily = nl))
+                                }
+                                PaperInputCell(m.m1Month3Written, cellW, rowH, fontSize, isEditable = !isM1_3Locked) { onUpdateMarks(std, m.copy(m1Month3Written = it)) }
+                                PaperTableCell(m.m1Month3Avg.toInt().toString(), cellW, rowH, fontSize, isBold = true, backgroundColor = Color(0xFFCFFAFE).copy(alpha = 0.55f))
+                            }
+                        }
+
                         // Term 1 Data Cell
                         PaperTableCell(m.term1Avg.toInt().toString(), cellW, rowH, fontSize, isBold = true, backgroundColor = Color(0xFFFEF3C7).copy(alpha = 0.5f))
                         
@@ -4809,6 +5303,33 @@ fun DailyRegisterTable(
                             PaperTableCell(m.m4MonthAvg.toInt().toString(), cellW, rowH, fontSize, isBold = true, backgroundColor = Color(0xFFEDE9FE).copy(alpha = 0.5f))
                         }
                         
+                        // Optional Term 2 Month 3 Data Cells
+                        if (showTerm2Month3) {
+                            if (isSpecial) {
+                                repeat(m2_3Count) { i ->
+                                    val v = m.m2Month3Daily.getOrElse(i) { 0f }
+                                    PaperInputCell(v, cellW, rowH, fontSize, isEditable = !isM2_3Locked) { valNew ->
+                                        val nl = m.m2Month3Daily.toMutableList()
+                                        while (nl.size < 5) nl.add(0f)
+                                        nl[i] = valNew
+                                        onUpdateMarks(std, m.copy(m2Month3Daily = nl))
+                                    }
+                                }
+                                PaperTableCell(m.m2Month3Daily.take(m2_3Count).sum().toInt().toString(), cellW, rowH, fontSize, backgroundColor = rowBg)
+                                PaperInputCell(m.m2Month3Written, cellW, rowH, fontSize, isEditable = !isM2_3Locked) { onUpdateMarks(std, m.copy(m2Month3Written = it)) }
+                                PaperTableCell(m.m2Month3Avg.toInt().toString(), cellW, rowH, fontSize, isBold = true, backgroundColor = Color(0xFFF3E8FF).copy(alpha = 0.55f))
+                            } else {
+                                val v = m.m2Month3Daily.firstOrNull() ?: 0f
+                                PaperInputCell(v, cellW, rowH, fontSize, isEditable = !isM2_3Locked) { valNew ->
+                                    val nl = m.m2Month3Daily.toMutableList()
+                                    if (nl.isEmpty()) nl.add(valNew) else nl[0] = valNew
+                                    onUpdateMarks(std, m.copy(m2Month3Daily = nl))
+                                }
+                                PaperInputCell(m.m2Month3Written, cellW, rowH, fontSize, isEditable = !isM2_3Locked) { onUpdateMarks(std, m.copy(m2Month3Written = it)) }
+                                PaperTableCell(m.m2Month3Avg.toInt().toString(), cellW, rowH, fontSize, isBold = true, backgroundColor = Color(0xFFF3E8FF).copy(alpha = 0.55f))
+                            }
+                        }
+
                         // Term 2 & Annual Average Data Cells
                         PaperTableCell(m.term2Avg.toInt().toString(), cellW, rowH, fontSize, isBold = true, backgroundColor = Color(0xFFFEF3C7).copy(alpha = 0.5f))
                         PaperTableCell(m.annualAverage.toInt().toString(), cellW, rowH, fontSize, isBold = true, backgroundColor = Color(0xFFFFEDD5).copy(alpha = 0.5f))

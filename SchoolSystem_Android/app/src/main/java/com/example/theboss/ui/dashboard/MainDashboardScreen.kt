@@ -1015,17 +1015,21 @@ private fun UnifiedStudentReportCard(
                     }
                 } else {
                     val hScroll = rememberScrollState()
-                    val cols = listOf(
-                        "ش1" to "m1",
-                        "ش2" to "m2",
-                        "ف1" to "term1",
-                        "نصف" to "midterm",
-                        "ش3" to "m3",
-                        "ش4" to "m4",
-                        "ف2" to "term2",
-                        "السعي" to "annual",
-                        "النهائي" to "final"
-                    )
+                    val showT1M3Col = rows.any { it.m1_3 != null || "m1_3" in it.publishedStages }
+                    val showT2M3Col = rows.any { it.m2_3 != null || "m2_3" in it.publishedStages }
+                    val cols = buildList {
+                        add("ش1" to "m1")
+                        add("ش2" to "m2")
+                        if (showT1M3Col) add("ش3 ف1" to "m1_3")
+                        add("ف1" to "term1")
+                        add("نصف" to "midterm")
+                        add("ش3" to "m3")
+                        add("ش4" to "m4")
+                        if (showT2M3Col) add("ش3 ف2" to "m2_3")
+                        add("ف2" to "term2")
+                        add("السعي" to "annual")
+                        add("النهائي" to "final")
+                    }
                     val subjW = 92.dp
                     val cellW = 46.dp
 
@@ -1065,10 +1069,12 @@ private fun UnifiedStudentReportCard(
                             val valuesByKey = mapOf(
                                 "m1" to row.m1,
                                 "m2" to row.m2,
+                                "m1_3" to row.m1_3,
                                 "term1" to row.term1,
                                 "midterm" to row.midterm,
                                 "m3" to row.m3,
                                 "m4" to row.m4,
+                                "m2_3" to row.m2_3,
                                 "term2" to row.term2,
                                 "annual" to row.annual,
                                 "final" to row.finalGrade

@@ -165,8 +165,14 @@ export interface StudentMark {
   finalWrittenD1?: number;
   finalWrittenD2?: number | null;
   finalExamTotal?: number;
-  // الشهر الثالث الاختياري ودرجات القرار
+  // الشهر الثالث الاختياري المكتمل (يومي + تحريري + معدل) ودرجات القرار
+  m1Month3Daily?: number[];
+  m1Month3Written?: number;
+  m1Month3Avg?: number;
   m1Month3?: number;       // شهر ثالث اختياري للفصل الأول
+  m2Month3Daily?: number[];
+  m2Month3Written?: number;
+  m2Month3Avg?: number;
   m2Month3?: number;       // شهر ثالث اختياري للفصل الثاني
   decisionGrace?: number;  // درجة القرار المضافة (1 إلى 5)
   isDecisionApplied?: boolean;

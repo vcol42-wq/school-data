@@ -2389,6 +2389,10 @@ class SyncRepository @Inject constructor(
                     m2Daily = student.marks.m2Daily,
                     m2Written = student.marks.m2Written,
                     m2MonthAvg = student.marks.m2MonthAvg,
+                    m1Month3Daily = student.marks.m1Month3Daily,
+                    m1Month3Written = student.marks.m1Month3Written,
+                    m1Month3Avg = student.marks.m1Month3Avg,
+                    m1Month3 = student.marks.m1Month3Avg,
                     term1Avg = student.marks.term1Avg,
                     midtermOral = student.marks.midtermOral,
                     midtermScore = student.marks.midtermScore,
@@ -2400,6 +2404,10 @@ class SyncRepository @Inject constructor(
                     m4Daily = student.marks.m4Daily,
                     m4Written = student.marks.m4Written,
                     m4MonthAvg = student.marks.m4MonthAvg,
+                    m2Month3Daily = student.marks.m2Month3Daily,
+                    m2Month3Written = student.marks.m2Month3Written,
+                    m2Month3Avg = student.marks.m2Month3Avg,
+                    m2Month3 = student.marks.m2Month3Avg,
                     term2Avg = student.marks.term2Avg,
                     annualAverage = student.marks.annualAverage,
                     finalOral = student.marks.finalOral,
@@ -2730,6 +2738,9 @@ class SyncRepository @Inject constructor(
                     m2Daily = m.m2Daily ?: List(5) { 0f },
                     m2Written = m.m2Written ?: 0f,
                     m2MonthAvg = m.m2MonthAvg ?: 0f,
+                    m1Month3Daily = m.m1Month3Daily ?: List(5) { 0f },
+                    m1Month3Written = m.m1Month3Written ?: 0f,
+                    m1Month3Avg = m.m1Month3Avg ?: m.m1Month3 ?: 0f,
                     term1Avg = m.term1Avg ?: 0f,
                     midtermOral = m.midtermOral ?: List(5) { 0f },
                     midtermScore = m.midtermScore ?: 0f,
@@ -2741,6 +2752,9 @@ class SyncRepository @Inject constructor(
                     m4Daily = m.m4Daily ?: List(5) { 0f },
                     m4Written = m.m4Written ?: 0f,
                     m4MonthAvg = m.m4MonthAvg ?: 0f,
+                    m2Month3Daily = m.m2Month3Daily ?: List(5) { 0f },
+                    m2Month3Written = m.m2Month3Written ?: 0f,
+                    m2Month3Avg = m.m2Month3Avg ?: m.m2Month3 ?: 0f,
                     term2Avg = m.term2Avg ?: 0f,
                     annualAverage = m.annualAverage ?: 0f,
                     finalOral = m.finalOral ?: List(5) { 0f },
@@ -4385,7 +4399,7 @@ class SyncRepository @Inject constructor(
             }
 
             val key = buildPublishStageKey(grade, section, subject)
-            val orderedStages = listOf("m1", "m2", "term1", "midterm", "m3", "m4", "term2", "annual", "final")
+            val orderedStages = listOf("m1", "m2", "m1_3", "term1", "midterm", "m3", "m4", "m2_3", "term2", "annual", "final")
                 .filter { it in enabledStages }
 
             if (orderedStages.isEmpty()) {

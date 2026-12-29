@@ -41,8 +41,62 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
     });
     return subjWithMarks || subjectsList[0] || 'الرياضيات';
   });
-  const [showThirdMonthTerm1, setShowThirdMonthTerm1] = useState<boolean>(false);
-  const [showThirdMonthTerm2, setShowThirdMonthTerm2] = useState<boolean>(false);
+  const [optionalT1Map, setOptionalT1Map] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem('diyala_optional_m3_t1') || '{}'); } catch { return {}; }
+  });
+  const [optionalT2Map, setOptionalT2Map] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem('diyala_optional_m3_t2') || '{}'); } catch { return {}; }
+  });
+
+  const hasSyncedThirdMonthT1 = React.useMemo(() => {
+    const norm = normalizeArabic(selectedSubject);
+    return students.some(std => (std.marksHistory || []).some(m =>
+      normalizeArabic(m.subject) === norm && Number(m.m1Month3Avg || m.m1Month3 || 0) > 0
+    ));
+  }, [students, selectedSubject]);
+
+  const hasSyncedThirdMonthT2 = React.useMemo(() => {
+    const norm = normalizeArabic(selectedSubject);
+    return students.some(std => (std.marksHistory || []).some(m =>
+      normalizeArabic(m.subject) === norm && Number(m.m2Month3Avg || m.m2Month3 || 0) > 0
+    ));
+  }, [students, selectedSubject]);
+
+  const showThirdMonthTerm1 = Boolean(optionalT1Map[selectedSubject] || hasSyncedThirdMonthT1);
+  const showThirdMonthTerm2 = Boolean(optionalT2Map[selectedSubject] || hasSyncedThirdMonthT2);
+
+  const toggleThirdMonth = (term: 1 | 2, enable: boolean) => {
+    if (!enable) {
+      const hasData = term === 1 ? hasSyncedThirdMonthT1 : hasSyncedThirdMonthT2;
+      const termTitle = term === 1 ? 'الفصل الأول' : 'الفصل الثاني';
+      if (hasData) {
+        const ok = window.confirm(`توجد درجات مسجلة في الشهر الثالث الاختياري (${termTitle}) لمادة ${selectedSubject}.\n\nهل تريد حذف الشهر الثالث وإعادة احتساب معدل ${termTitle} على أساس شهرين؟`);
+        if (!ok) return;
+        students.forEach(std => {
+          onUpdateStudentMark(std.id, selectedSubject, prev => {
+            if (term === 1) {
+              const newT1 = calculateTermAverage(Number(prev.m1MonthAvg || 0), Number(prev.m2MonthAvg || 0));
+              const newAnn = calculateYearlyEffort(newT1, Number(prev.midtermFinalGrade || 0), Number(prev.term2Avg || 0));
+              return { ...prev, m1Month3Daily: [0, 0, 0, 0, 0], m1Month3Written: 0, m1Month3Avg: 0, m1Month3: 0, term1Avg: newT1, annualAverage: newAnn };
+            } else {
+              const newT2 = calculateTermAverage(Number(prev.m3MonthAvg || 0), Number(prev.m4MonthAvg || 0));
+              const newAnn = calculateYearlyEffort(Number(prev.term1Avg || 0), Number(prev.midtermFinalGrade || 0), newT2);
+              return { ...prev, m2Month3Daily: [0, 0, 0, 0, 0], m2Month3Written: 0, m2Month3Avg: 0, m2Month3: 0, term2Avg: newT2, annualAverage: newAnn };
+            }
+          });
+        });
+      }
+    }
+    if (term === 1) {
+      const next = { ...optionalT1Map, [selectedSubject]: enable };
+      setOptionalT1Map(next);
+      try { localStorage.setItem('diyala_optional_m3_t1', JSON.stringify(next)); } catch {}
+    } else {
+      const next = { ...optionalT2Map, [selectedSubject]: enable };
+      setOptionalT2Map(next);
+      try { localStorage.setItem('diyala_optional_m3_t2', JSON.stringify(next)); } catch {}
+    }
+  };
 
   // استخراج أستاذ المادة تلقائياً من جدول الحصص الأسبوعي
   const teacherName = React.useMemo(() => {
@@ -119,25 +173,49 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
 
         {/* Third Month Toggles */}
         <div className="flex items-center gap-3 flex-wrap">
-          <label className="flex items-center gap-2 cursor-pointer bg-blue-50/70 hover:bg-blue-100 text-blue-900 px-3 py-1.5 rounded-xl border border-blue-200 transition-colors">
-            <input
-              type="checkbox"
-              checked={showThirdMonthTerm1}
-              onChange={e => setShowThirdMonthTerm1(e.target.checked)}
-              className="w-4 h-4 accent-indigo-600 rounded cursor-pointer"
-            />
-            <span className="font-black text-[11px]">+ شهر ثالث اختياري (الفصل الأول)</span>
-          </label>
+          {showThirdMonthTerm1 ? (
+            <div className="inline-flex items-center gap-2 bg-cyan-50 text-cyan-900 px-3 py-1.5 rounded-xl border border-cyan-300">
+              <span className="font-black text-[11px]">✓ شهر ثالث (الفصل الأول)</span>
+              <button
+                type="button"
+                onClick={() => toggleThirdMonth(1, false)}
+                className="px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg font-black text-[10px] cursor-pointer"
+                title="حذف الشهر الثالث الاختياري للفصل الأول"
+              >
+                حذف ✕
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => toggleThirdMonth(1, true)}
+              className="flex items-center gap-1.5 cursor-pointer bg-blue-50/70 hover:bg-blue-100 text-blue-900 px-3 py-1.5 rounded-xl border border-dashed border-blue-300 font-black text-[11px] transition-colors"
+            >
+              + إضافة شهر ثالث (الفصل الأول)
+            </button>
+          )}
 
-          <label className="flex items-center gap-2 cursor-pointer bg-purple-50/70 hover:bg-purple-100 text-purple-900 px-3 py-1.5 rounded-xl border border-purple-200 transition-colors">
-            <input
-              type="checkbox"
-              checked={showThirdMonthTerm2}
-              onChange={e => setShowThirdMonthTerm2(e.target.checked)}
-              className="w-4 h-4 accent-purple-600 rounded cursor-pointer"
-            />
-            <span className="font-black text-[11px]">+ شهر ثالث اختياري (الفصل الثاني)</span>
-          </label>
+          {showThirdMonthTerm2 ? (
+            <div className="inline-flex items-center gap-2 bg-purple-50 text-purple-900 px-3 py-1.5 rounded-xl border border-purple-300">
+              <span className="font-black text-[11px]">✓ شهر ثالث (الفصل الثاني)</span>
+              <button
+                type="button"
+                onClick={() => toggleThirdMonth(2, false)}
+                className="px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg font-black text-[10px] cursor-pointer"
+                title="حذف الشهر الثالث الاختياري للفصل الثاني"
+              >
+                حذف ✕
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => toggleThirdMonth(2, true)}
+              className="flex items-center gap-1.5 cursor-pointer bg-purple-50/70 hover:bg-purple-100 text-purple-900 px-3 py-1.5 rounded-xl border border-dashed border-purple-300 font-black text-[11px] transition-colors"
+            >
+              + إضافة شهر ثالث (الفصل الثاني)
+            </button>
+          )}
 
           <button
             type="button"
@@ -319,16 +397,16 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
 
                       {/* Optional Month 3 (Term 1) */}
                       {showThirdMonthTerm1 && (
-                        <td className="py-1 px-1 border-r border-slate-200 bg-indigo-50/50">
+                        <td className="py-1 px-1 border-r border-slate-200 bg-cyan-50/50">
                           <input
                             type="number"
                             readOnly
                             min="0"
                             max="100"
-                            value={mark.m1Month3 && mark.m1Month3 > 0 ? mark.m1Month3 : ''}
+                            value={Number(mark.m1Month3Avg || mark.m1Month3 || 0) > 0 ? Number(mark.m1Month3Avg || mark.m1Month3) : ''}
                             title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                             placeholder="—"
-                            className="w-13 text-center py-1 rounded-md font-mono text-xs border border-indigo-200 bg-indigo-50/40 text-slate-700 cursor-default outline-none"
+                            className="w-13 text-center py-1 rounded-md font-mono text-xs border border-cyan-200 bg-cyan-50/40 text-slate-700 cursor-default outline-none"
                           />
                         </td>
                       )}
@@ -388,7 +466,7 @@ export const TeacherGraduatedRegister: React.FC<TeacherGraduatedRegisterProps> =
                             readOnly
                             min="0"
                             max="100"
-                            value={mark.m2Month3 && mark.m2Month3 > 0 ? mark.m2Month3 : ''}
+                            value={Number(mark.m2Month3Avg || mark.m2Month3 || 0) > 0 ? Number(mark.m2Month3Avg || mark.m2Month3) : ''}
                             title="رصد وتعديل الدرجات محصور بتطبيق الأستاذ فقط"
                             placeholder="—"
                             className="w-13 text-center py-1 rounded-md font-mono text-xs border border-purple-200 bg-purple-50/40 text-slate-700 cursor-default outline-none"

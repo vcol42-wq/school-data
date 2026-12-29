@@ -485,6 +485,52 @@ class GradeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * حذف الشهر الثالث الاختياري للفصل الأول (term=1) أو الفصل الثاني (term=2)
+     * يصفّر جميع درجاته (اليومي + التحريري + المعدل) ويعيد احتساب المعدلات فوراً ويرفع التحديث للسحابة.
+     */
+    fun clearOptionalThirdMonth(term: Int, onComplete: (Int) -> Unit = {}) {
+        if (config.value?.role == "supervisor") {
+            onComplete(0)
+            return
+        }
+        val targetGrade = currentGrade
+        val targetSection = currentSection
+        val targetSubject = currentSubject
+        if (targetGrade.isBlank() || targetSection.isBlank() || targetSubject.isBlank()) {
+            onComplete(0)
+            return
+        }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val list = studentDao.getStudentsListForClass(targetGrade, targetSection, targetSubject)
+            var updatedCount = 0
+            list.forEach { std ->
+                val cleared = if (term == 1) {
+                    std.marks.copy(
+                        m1Month3Daily = List(5) { 0f },
+                        m1Month3Written = 0f,
+                        m1Month3Avg = 0f
+                    )
+                } else {
+                    std.marks.copy(
+                        m2Month3Daily = List(5) { 0f },
+                        m2Month3Written = 0f,
+                        m2Month3Avg = 0f
+                    )
+                }
+                val recalculated = calculateTotals(cleared, std.subject)
+                studentDao.updateStudent(std.copy(marks = recalculated))
+                updatedCount++
+            }
+            if (updatedCount > 0) {
+                triggerAutoUpload(targetGrade, targetSection, targetSubject)
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onComplete(updatedCount)
+            }
+        }
+    }
+
     fun calculateTotals(marks: StudentMarks, subject: String): StudentMarks {
         val u = marks.copy()
         
@@ -492,17 +538,21 @@ class GradeViewModel @Inject constructor(
 
         val hasM1 = u.m1Written > 0f || u.m1Daily.any { it > 0f }
         val hasM2 = u.m2Written > 0f || u.m2Daily.any { it > 0f }
+        val hasM1_3 = u.m1Month3Written > 0f || u.m1Month3Daily.any { it > 0f }
         val hasMidterm = u.midtermScore > 0f || u.midtermOral.any { it > 0f }
         val hasM3 = u.m3Written > 0f || u.m3Daily.any { it > 0f }
         val hasM4 = u.m4Written > 0f || u.m4Daily.any { it > 0f }
+        val hasM2_3 = u.m2Month3Written > 0f || u.m2Month3Daily.any { it > 0f }
         val hasFinalExam = (u.finalWrittenD1 > 0f) || (u.finalWrittenD2 != null && u.finalWrittenD2!! > 0f)
 
         if (isSpecial) {
-            // Month 1-4 Total = Sum(daily) + written (No division)
+            // Month Total = Sum(daily) + written (No division)
             u.m1MonthAvg = if (hasM1) (u.m1Daily.sum() + u.m1Written) else 0f
             u.m2MonthAvg = if (hasM2) (u.m2Daily.sum() + u.m2Written) else 0f
+            u.m1Month3Avg = if (hasM1_3) (u.m1Month3Daily.sum() + u.m1Month3Written) else 0f
             u.m3MonthAvg = if (hasM3) (u.m3Daily.sum() + u.m3Written) else 0f
             u.m4MonthAvg = if (hasM4) (u.m4Daily.sum() + u.m4Written) else 0f
+            u.m2Month3Avg = if (hasM2_3) (u.m2Month3Daily.sum() + u.m2Month3Written) else 0f
             
             // Midterm for Special: Sum(Oral) + Score
             u.midtermTotal = if (hasMidterm) (u.midtermOral.sum() + u.midtermScore) else 0f
@@ -514,8 +564,10 @@ class GradeViewModel @Inject constructor(
             // Other subjects: (Sum(daily) + written) / 2
             u.m1MonthAvg = if (hasM1) round((u.m1Daily.sum() + u.m1Written) / 2f) else 0f
             u.m2MonthAvg = if (hasM2) round((u.m2Daily.sum() + u.m2Written) / 2f) else 0f
+            u.m1Month3Avg = if (hasM1_3) round((u.m1Month3Daily.sum() + u.m1Month3Written) / 2f) else 0f
             u.m3MonthAvg = if (hasM3) round((u.m3Daily.sum() + u.m3Written) / 2f) else 0f
             u.m4MonthAvg = if (hasM4) round((u.m4Daily.sum() + u.m4Written) / 2f) else 0f
+            u.m2Month3Avg = if (hasM2_3) round((u.m2Month3Daily.sum() + u.m2Month3Written) / 2f) else 0f
             
             // Other subjects Midterm: Just Written Score
             u.midtermFinalGrade = if (hasMidterm) u.midtermScore else 0f
@@ -525,8 +577,15 @@ class GradeViewModel @Inject constructor(
             u.finalExamTotal = if (hasFinalExam) u.finalWrittenD1 else 0f
         }
         
-        // فص1 = (M1 + M2) / 2 (يحسب فقط عند إدخال الشهر الثاني)
-        u.term1Avg = if (hasM2 && hasM1) {
+        // فص1 = متوسط الأشهر المدخلة (شهران افتراضياً، أو 3 أشهر عند تفعيل الشهر الثالث الاختياري)
+        u.term1Avg = if (hasM1_3) {
+            val active = listOfNotNull(
+                if (hasM1) u.m1MonthAvg else null,
+                if (hasM2) u.m2MonthAvg else null,
+                u.m1Month3Avg
+            )
+            if (active.isNotEmpty()) round(active.sum() / active.size.toFloat()) else 0f
+        } else if (hasM2 && hasM1) {
             round((u.m1MonthAvg + u.m2MonthAvg) / 2f)
         } else if (hasM2) {
             u.m2MonthAvg
@@ -534,8 +593,15 @@ class GradeViewModel @Inject constructor(
             0f
         }
 
-        // فص2 = (M3 + M4) / 2 (يحسب فقط عند إدخال الشهر الرابع)
-        u.term2Avg = if (hasM4 && hasM3) {
+        // فص2 = متوسط الأشهر المدخلة (شهران افتراضياً، أو 3 أشهر عند تفعيل الشهر الثالث الاختياري)
+        u.term2Avg = if (hasM2_3) {
+            val active = listOfNotNull(
+                if (hasM3) u.m3MonthAvg else null,
+                if (hasM4) u.m4MonthAvg else null,
+                u.m2Month3Avg
+            )
+            if (active.isNotEmpty()) round(active.sum() / active.size.toFloat()) else 0f
+        } else if (hasM4 && hasM3) {
             round((u.m3MonthAvg + u.m4MonthAvg) / 2f)
         } else if (hasM4) {
             u.m4MonthAvg

@@ -29,7 +29,7 @@ interface DailyGradeRegisterProps {
   schoolName?: string;
 }
 
-export type SubStage = 'm1' | 'm2' | 'midterm' | 'm3' | 'm4' | 'final';
+export type SubStage = 'm1' | 'm2' | 'm1_3' | 'midterm' | 'm3' | 'm4' | 'm2_3' | 'final';
 
 export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
   students,
@@ -48,6 +48,88 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
     return subjWithMarks || subjectsList[0] || 'اللغة العربية';
   });
   const [subStage, setSubStage] = useState<SubStage>('m1');
+
+  // الشهر الثالث الاختياري لكل فصل (إضافة / حذف + إظهار تلقائي عند وجود درجات مزامنة)
+  const [optionalT1Subjects, setOptionalT1Subjects] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem('diyala_optional_m3_t1') || '{}'); } catch { return {}; }
+  });
+  const [optionalT2Subjects, setOptionalT2Subjects] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem('diyala_optional_m3_t2') || '{}'); } catch { return {}; }
+  });
+
+  const hasSyncedT1M3 = React.useMemo(() => {
+    const norm = normalizeArabic(selectedSubject);
+    return students.some(std => (std.marksHistory || []).some(m =>
+      normalizeArabic(m.subject) === norm &&
+      (Number(m.m1Month3Avg || m.m1Month3 || 0) > 0 || Number(m.m1Month3Written || 0) > 0 || (Array.isArray(m.m1Month3Daily) && m.m1Month3Daily.some(d => d > 0)))
+    ));
+  }, [students, selectedSubject]);
+
+  const hasSyncedT2M3 = React.useMemo(() => {
+    const norm = normalizeArabic(selectedSubject);
+    return students.some(std => (std.marksHistory || []).some(m =>
+      normalizeArabic(m.subject) === norm &&
+      (Number(m.m2Month3Avg || m.m2Month3 || 0) > 0 || Number(m.m2Month3Written || 0) > 0 || (Array.isArray(m.m2Month3Daily) && m.m2Month3Daily.some(d => d > 0)))
+    ));
+  }, [students, selectedSubject]);
+
+  const showT1Month3 = Boolean(optionalT1Subjects[selectedSubject] || hasSyncedT1M3);
+  const showT2Month3 = Boolean(optionalT2Subjects[selectedSubject] || hasSyncedT2M3);
+
+  const handleAddOptionalMonth3 = (term: 1 | 2) => {
+    if (term === 1) {
+      const next = { ...optionalT1Subjects, [selectedSubject]: true };
+      setOptionalT1Subjects(next);
+      try { localStorage.setItem('diyala_optional_m3_t1', JSON.stringify(next)); } catch {}
+      setSubStage('m1_3');
+    } else {
+      const next = { ...optionalT2Subjects, [selectedSubject]: true };
+      setOptionalT2Subjects(next);
+      try { localStorage.setItem('diyala_optional_m3_t2', JSON.stringify(next)); } catch {}
+      setSubStage('m2_3');
+    }
+  };
+
+  const handleRemoveOptionalMonth3 = (term: 1 | 2) => {
+    const hasData = term === 1 ? hasSyncedT1M3 : hasSyncedT2M3;
+    const termTitle = term === 1 ? 'الفصل الأول' : 'الفصل الثاني';
+    if (hasData) {
+      const ok = window.confirm(`توجد درجات مسجلة في الشهر الثالث الاختياري (${termTitle}) لمادة ${selectedSubject}.\n\nهل تريد إزالة الشهر الثالث وإعادة احتساب معدل ${termTitle} على أساس شهرين؟`);
+      if (!ok) return;
+      students.forEach(std => {
+        onUpdateStudentMark(std.id, selectedSubject, prev => {
+          if (term === 1) {
+            const m1 = Number(prev.m1MonthAvg || 0);
+            const m2 = Number(prev.m2MonthAvg || 0);
+            const newT1 = m1 > 0 && m2 > 0 ? Math.round((m1 + m2) / 2) : (m2 > 0 ? m2 : m1);
+            const mid = Number(prev.midtermFinalGrade || 0);
+            const t2 = Number(prev.term2Avg || 0);
+            const newAnn = newT1 > 0 && mid > 0 && t2 > 0 ? Math.round((newT1 + mid + t2) / 3) : 0;
+            return { ...prev, m1Month3Daily: [0, 0, 0, 0, 0], m1Month3Written: 0, m1Month3Avg: 0, m1Month3: 0, term1Avg: newT1, annualAverage: newAnn };
+          } else {
+            const m3 = Number(prev.m3MonthAvg || 0);
+            const m4 = Number(prev.m4MonthAvg || 0);
+            const newT2 = m3 > 0 && m4 > 0 ? Math.round((m3 + m4) / 2) : (m4 > 0 ? m4 : m3);
+            const t1 = Number(prev.term1Avg || 0);
+            const mid = Number(prev.midtermFinalGrade || 0);
+            const newAnn = t1 > 0 && mid > 0 && newT2 > 0 ? Math.round((t1 + mid + newT2) / 3) : 0;
+            return { ...prev, m2Month3Daily: [0, 0, 0, 0, 0], m2Month3Written: 0, m2Month3Avg: 0, m2Month3: 0, term2Avg: newT2, annualAverage: newAnn };
+          }
+        });
+      });
+    }
+    if (term === 1) {
+      const next = { ...optionalT1Subjects, [selectedSubject]: false };
+      setOptionalT1Subjects(next);
+      try { localStorage.setItem('diyala_optional_m3_t1', JSON.stringify(next)); } catch {}
+      if (subStage === 'm1_3') setSubStage('m2');
+    } else {
+      const next = { ...optionalT2Subjects, [selectedSubject]: false };
+      setOptionalT2Subjects(next);
+      try { localStorage.setItem('diyala_optional_m3_t2', JSON.stringify(next)); } catch {}
+      if (subStage === 'm2_3') setSubStage('m4');
+    }
+  };
 
   // استخراج أستاذ المادة تلقائياً من جدول الحصص الأسبوعي
   const teacherName = React.useMemo(() => {
@@ -103,6 +185,10 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
       m2Daily: [0, 0, 0, 0, 0],
       m2Written: 0,
       m2MonthAvg: 0,
+      m1Month3Daily: [0, 0, 0, 0, 0],
+      m1Month3Written: 0,
+      m1Month3Avg: 0,
+      m1Month3: 0,
       midtermOral: [0],
       midtermScore: 0,
       midtermFinalGrade: 0,
@@ -112,6 +198,10 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
       m4Daily: [0, 0, 0, 0, 0],
       m4Written: 0,
       m4MonthAvg: 0,
+      m2Month3Daily: [0, 0, 0, 0, 0],
+      m2Month3Written: 0,
+      m2Month3Avg: 0,
+      m2Month3: 0,
       finalOral: [0],
       finalWrittenD1: 0,
       finalWrittenD2: null,
@@ -230,6 +320,39 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
             ف1: الشهر الثاني
           </button>
 
+          {showT1Month3 ? (
+            <div className={`inline-flex items-center rounded-xl border overflow-hidden ${
+              subStage === 'm1_3' ? 'bg-cyan-700 text-white border-cyan-800 shadow-xs' : 'bg-cyan-50 text-cyan-900 border-cyan-300'
+            }`}>
+              <button
+                type="button"
+                onClick={() => setSubStage('m1_3')}
+                className="px-2.5 py-1.5 font-black text-xs cursor-pointer"
+              >
+                ف1: الشهر الثالث
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRemoveOptionalMonth3(1)}
+                title="حذف الشهر الثالث الاختياري (ف1)"
+                className={`px-2 py-1.5 text-[11px] font-black cursor-pointer border-r ${
+                  subStage === 'm1_3' ? 'border-cyan-600 hover:bg-rose-600 text-white' : 'border-cyan-200 hover:bg-rose-100 text-rose-600'
+                }`}
+              >
+                ✕
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleAddOptionalMonth3(1)}
+              className="px-2.5 py-1.5 rounded-xl font-black text-[11px] transition-all cursor-pointer border border-dashed border-cyan-400 bg-cyan-50/70 hover:bg-cyan-100 text-cyan-800"
+              title="إضافة شهر ثالث اختياري للفصل الأول (يومي + تحريري + معدل)"
+            >
+              + ش3 ف1
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setSubStage('midterm')}
@@ -265,6 +388,39 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
           >
             ف2: الشهر الرابع
           </button>
+
+          {showT2Month3 ? (
+            <div className={`inline-flex items-center rounded-xl border overflow-hidden ${
+              subStage === 'm2_3' ? 'bg-violet-700 text-white border-violet-800 shadow-xs' : 'bg-violet-50 text-violet-900 border-violet-300'
+            }`}>
+              <button
+                type="button"
+                onClick={() => setSubStage('m2_3')}
+                className="px-2.5 py-1.5 font-black text-xs cursor-pointer"
+              >
+                ف2: الشهر الثالث
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRemoveOptionalMonth3(2)}
+                title="حذف الشهر الثالث الاختياري (ف2)"
+                className={`px-2 py-1.5 text-[11px] font-black cursor-pointer border-r ${
+                  subStage === 'm2_3' ? 'border-violet-600 hover:bg-rose-600 text-white' : 'border-violet-200 hover:bg-rose-100 text-rose-600'
+                }`}
+              >
+                ✕
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleAddOptionalMonth3(2)}
+              className="px-2.5 py-1.5 rounded-xl font-black text-[11px] transition-all cursor-pointer border border-dashed border-violet-400 bg-violet-50/70 hover:bg-violet-100 text-violet-800"
+              title="إضافة شهر ثالث اختياري للفصل الثاني (يومي + تحريري + معدل)"
+            >
+              + ش3 ف2
+            </button>
+          )}
 
           <button
             type="button"
@@ -348,7 +504,7 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                 <th className="py-2.5 px-2 border-r border-amber-500 text-right">اسم الطالب الرباعي</th>
                 
                 {/* أعمدة حسب المحطة المحددة */}
-                {['m1', 'm2', 'm3', 'm4'].includes(subStage) && (
+                {['m1', 'm2', 'm1_3', 'm3', 'm4', 'm2_3'].includes(subStage) && (
                   <>
                     <th className="py-2 px-1 border-r border-amber-500 w-14">يومي 1</th>
                     <th className="py-2 px-1 border-r border-amber-500 w-14">يومي 2</th>
@@ -413,6 +569,10 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                     dailyArray = mark.m2Daily || [0, 0, 0, 0, 0];
                     writtenVal = mark.m2Written || 0;
                     monthVal = mark.m2MonthAvg || 0;
+                  } else if (subStage === 'm1_3') {
+                    dailyArray = mark.m1Month3Daily || [0, 0, 0, 0, 0];
+                    writtenVal = mark.m1Month3Written || 0;
+                    monthVal = Number(mark.m1Month3Avg || mark.m1Month3 || 0);
                   } else if (subStage === 'midterm') {
                     writtenVal = mark.midtermScore || 0;
                     oralVal = mark.midtermOral?.[0] || 0;
@@ -425,6 +585,10 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                     dailyArray = mark.m4Daily || [0, 0, 0, 0, 0];
                     writtenVal = mark.m4Written || 0;
                     monthVal = mark.m4MonthAvg || 0;
+                  } else if (subStage === 'm2_3') {
+                    dailyArray = mark.m2Month3Daily || [0, 0, 0, 0, 0];
+                    writtenVal = mark.m2Month3Written || 0;
+                    monthVal = Number(mark.m2Month3Avg || mark.m2Month3 || 0);
                   } else if (subStage === 'final') {
                     oralVal = mark.finalOral?.[0] || 0;
                     writtenVal = mark.finalWrittenD1 || 0;
@@ -458,7 +622,7 @@ export const DailyGradeRegister: React.FC<DailyGradeRegisterProps> = ({
                       </td>
 
                       {/* Daily 1..5 for Monthly stages */}
-                      {['m1', 'm2', 'm3', 'm4'].includes(subStage) && (
+                      {['m1', 'm2', 'm1_3', 'm3', 'm4', 'm2_3'].includes(subStage) && (
                         <>
                           {[0, 1, 2, 3, 4].map(dIdx => (
                             <td key={dIdx} className="py-1 px-1 border-r border-slate-200">
