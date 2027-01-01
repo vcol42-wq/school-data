@@ -44,6 +44,20 @@ fun JoinRequestScreen(
 
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    // Auto-fill code forwarded from Unified Smart-Code Entrance or Settings
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("the_boss_prefs", android.content.Context.MODE_PRIVATE)
+        val pending = prefs.getString("pending_smart_student_code", null)?.trim()
+        if (!pending.isNullOrBlank()) {
+            prefs.edit().remove("pending_smart_student_code").apply()
+            if (pending.contains("{") && pending.contains("}")) {
+                navController?.currentBackStackEntry?.savedStateHandle?.set("scanned_code", pending)
+            } else {
+                schoolCode = pending
+            }
+        }
+    }
+
     LaunchedEffect(scannedCode?.value) {
         scannedCode?.value?.let { code ->
             try {

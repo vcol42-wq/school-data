@@ -20,7 +20,8 @@ import {
   Smartphone,
   Copy,
   QrCode,
-  Power
+  Power,
+  BarChart3
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { APP_EDITION_LABEL } from '../constants/version';
@@ -37,6 +38,8 @@ import { parseOrgStampFromKey } from '../utils/licenseService';
 import {
   CloudStaffingSnapshot,
   AutoSettlementPlan,
+  DirectorateExecutiveStatistics,
+  aggregateDirectorateStatistics,
   buildSimulationStaffingPool,
   fetchCloudDirectorateStaffing,
   generateCloudAutoSettlementPlan,
@@ -88,8 +91,8 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastFetchedAt, setLastFetchedAt] = useState<string>('');
 
-  // 5 Clean Tabs (including Urgent Need Matrix + Automated Ministerial Settlement Engine!)
-  const [activeTab, setActiveTab] = useState<'schools' | 'subjects' | 'teachers' | 'urgent_matrix' | 'auto_settlement'>('schools');
+  // 6 Clean Tabs (including Urgent Need Matrix + Automated Ministerial Settlement + Comprehensive Statistics!)
+  const [activeTab, setActiveTab] = useState<'schools' | 'subjects' | 'teachers' | 'urgent_matrix' | 'auto_settlement' | 'analytics'>('schools');
 
   // Automated Settlement State (Approved/Deferred status per proposal)
   const [settlementDecisions, setSettlementDecisions] = useState<Record<string, 'approved' | 'deferred'>>({});
@@ -525,6 +528,11 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     }
     return generateCloudAutoSettlementPlan(schools);
   }, [schools, autoSettlementActive]);
+
+  const executiveStats = useMemo<DirectorateExecutiveStatistics>(
+    () => aggregateDirectorateStatistics(schools),
+    [schools]
+  );
 
   const kpis = useMemo(() => {
     // Strictly exclude Principal from total teachers count
@@ -1017,6 +1025,19 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
             <TrendingUp className="w-4 h-4" />
             <span>5. ⚡ سدّ الشواغر والتسوية الآلية ({settlementPlan.proposals.length})</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('analytics')}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 cursor-pointer transition-all ${
+              activeTab === 'analytics'
+                ? 'bg-indigo-700 text-white shadow-sm'
+                : 'bg-indigo-50 text-indigo-900 border border-indigo-300 hover:bg-indigo-100'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4" />
+            <span>6. 📊 الإحصاءات الشاملة والنتائج والغياب</span>
+          </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100">
@@ -1095,6 +1116,270 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
               <FlaskConical className="w-4 h-4" />
               <span>تفعيل محاكاة تجريبية بالمدرسين والاختصاصات</span>
             </button>
+          </div>
+        ) : activeTab === 'analytics' ? (
+          /* TAB 6: Comprehensive National/Directorate Statistics (Students, Staff, Specializations, Out-of-Spec Teaching, Pass/Fail, Absences) */
+          <div className="p-5 sm:p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+              <div>
+                <h3 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+                  <BarChart3 className="w-5 h-5 text-indigo-600" />
+                  <span>التقرير الإحصائي الهرمي الشامل ({poolLabel})</span>
+                </h3>
+                <p className="text-xs font-bold text-slate-500 mt-0.5">
+                  أرقام قيادية مُجمّعة ومختصرة دون سحب بيانات الطلاب التفصيلية — تشمل {executiveStats.schoolsCount} مدرسة ضمن النطاق المحدد
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => printElement('simple-directorate-print-area', `التقرير الإحصائي — ${poolLabel}`)}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer no-print"
+              >
+                <Printer className="w-4 h-4" />
+                <span>طباعة التقرير الإحصائي (A4)</span>
+              </button>
+            </div>
+
+            {/* 1. Executive Top Counters */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5">
+                <p className="text-[11px] font-black text-blue-800">إجمالي الطلبة</p>
+                <p className="text-2xl font-black text-blue-950 mt-1 font-mono">{executiveStats.totalStudents.toLocaleString('en-US')}</p>
+                <p className="text-[10.5px] font-bold text-blue-700 mt-0.5">في {executiveStats.totalSections} شعبة (كثافة {executiveStats.avgStudentsPerSection})</p>
+              </div>
+              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5">
+                <p className="text-[11px] font-black text-indigo-800">الكادر التدريسي الفعلي</p>
+                <p className="text-2xl font-black text-indigo-950 mt-1 font-mono">{executiveStats.teachingStaffCount.toLocaleString('en-US')}</p>
+                <p className="text-[10.5px] font-bold text-indigo-700 mt-0.5">متوسط النصاب: {executiveStats.avgTeacherQuota} حصة</p>
+              </div>
+              <div className="rounded-2xl border border-amber-300 bg-amber-50/80 p-3.5">
+                <p className="text-[11px] font-black text-amber-900">يدرّسون غير اختصاصهم</p>
+                <p className="text-2xl font-black text-amber-800 mt-1 font-mono">{executiveStats.outOfSpecTeachersCount}</p>
+                <p className="text-[10.5px] font-bold text-amber-800 mt-0.5">يغطّون {executiveStats.outOfSpecLessonsTotal} حصة أسبوعياً</p>
+              </div>
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+                <p className="text-[11px] font-black text-emerald-800">نسبة النجاح العامة</p>
+                <p className="text-2xl font-black text-emerald-800 mt-1 font-mono">
+                  {executiveStats.evaluatedStudentsCount > 0 ? `${executiveStats.passRatePct}%` : '—'}
+                </p>
+                <p className="text-[10.5px] font-bold text-emerald-700 mt-0.5">
+                  ناجح: {executiveStats.passedStudentsCount} من {executiveStats.evaluatedStudentsCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-3.5">
+                <p className="text-[11px] font-black text-rose-800">الرسوب والإكمال</p>
+                <p className="text-2xl font-black text-rose-800 mt-1 font-mono">
+                  {executiveStats.failedStudentsCount + executiveStats.makeupStudentsCount}
+                </p>
+                <p className="text-[10.5px] font-bold text-rose-700 mt-0.5">
+                  راسب: {executiveStats.failedStudentsCount} • مكمل: {executiveStats.makeupStudentsCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-purple-200 bg-purple-50/70 p-3.5">
+                <p className="text-[11px] font-black text-purple-800">إجمالي الغيابات</p>
+                <p className="text-2xl font-black text-purple-900 mt-1 font-mono">{executiveStats.totalAbsencesRecorded.toLocaleString('en-US')}</p>
+                <p className="text-[10.5px] font-bold text-purple-700 mt-0.5">
+                  كثيرو الغياب (≥7 أيام): {executiveStats.highAbsenceStudentsCount}
+                </p>
+              </div>
+            </div>
+
+            {/* 2. Staff Functional Breakdown + Schedule Coverage & Infrastructure */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-slate-200 p-4 space-y-3 bg-slate-50/50">
+                <h4 className="text-sm font-black text-slate-900">👥 تفصيل الملاك الوظيفي العام ({executiveStats.totalStaffAll} منتسب)</h4>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">مستمرون بالتدريس</span>
+                    <span className="font-black text-emerald-700 text-base font-mono">{executiveStats.teachingStaffCount}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">المديرون</span>
+                    <span className="font-black text-indigo-700 text-base font-mono">{executiveStats.principalCount}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">المعاونون</span>
+                    <span className="font-black text-blue-700 text-base font-mono">{executiveStats.vicePrincipalCount}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">المرشدون التربويون</span>
+                    <span className="font-black text-purple-700 text-base font-mono">{executiveStats.counselorCount}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">الإداريون والخدمة</span>
+                    <span className="font-black text-slate-800 text-base font-mono">{executiveStats.adminStaffCount}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">المجازون</span>
+                    <span className="font-black text-rose-700 text-base font-mono">{executiveStats.onLeaveCount}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">منسبون خارجياً</span>
+                    <span className="font-black text-orange-700 text-base font-mono">{executiveStats.transferredOutCount}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">تفرغ / مهام أخرى</span>
+                    <span className="font-black text-cyan-700 text-base font-mono">{executiveStats.specialDutyCount}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 p-4 space-y-3 bg-slate-50/50">
+                <h4 className="text-sm font-black text-slate-900">🏫 مؤشرات الأبنية وتغطية الجدول والانضباط</h4>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">نسبة تغطية الجدول</span>
+                    <span className="font-black text-emerald-700 text-base font-mono">{executiveStats.scheduleCoveragePct}%</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">حصص بلا أستاذ</span>
+                    <span className="font-black text-rose-700 text-base font-mono">{executiveStats.totalUnassignedLessons} حصة</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">صفوف خالية صالحة</span>
+                    <span className="font-black text-sky-700 text-base font-mono">{executiveStats.totalVacantClassrooms} / {executiveStats.totalClassrooms}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">متوسط الكثافة الصفية</span>
+                    <span className="font-black text-slate-900 text-base font-mono">{executiveStats.avgStudentsPerSection} طالب/شعبة</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">طلاب لديهم غياب</span>
+                    <span className="font-black text-amber-800 text-base font-mono">{executiveStats.studentsWithAbsencesCount}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                    <span className="text-slate-500 font-bold block text-[10.5px]">معدل الغياب للطالب</span>
+                    <span className="font-black text-purple-800 text-base font-mono">{executiveStats.avgAbsencesPerStudent} يوم</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Out-of-Specialization Teaching Register */}
+            <div className="rounded-2xl border-2 border-amber-200 overflow-hidden">
+              <div className="px-4 py-3 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
+                <h4 className="text-sm font-black text-amber-950">
+                  ⚠️ كشف المدرسين الذين يدرّسون غير اختصاصهم الأصلي ({executiveStats.outOfSpecTeachersCount} مدرساً — {executiveStats.outOfSpecLessonsTotal} حصة)
+                </h4>
+              </div>
+              {executiveStats.outOfSpecTeachers.length === 0 ? (
+                <div className="p-5 text-center text-xs font-bold text-emerald-700 bg-emerald-50/30">
+                  ✓ لا توجد حالات تدريس خارج الاختصاص مسجلة حالياً ضمن هذا النطاق.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-right border-collapse text-xs">
+                    <thead className="bg-amber-50/60 border-b border-amber-200 font-black text-amber-950">
+                      <tr>
+                        <th className="p-3">#</th>
+                        <th className="p-3">المدرسة</th>
+                        <th className="p-3">اسم المدرس</th>
+                        <th className="p-3">الاختصاص الأصلي</th>
+                        <th className="p-3">المواد التي يدرّسها من غير اختصاصه</th>
+                        <th className="p-3 text-center">حصص غير الاختصاص</th>
+                        <th className="p-3 text-center">إجمالي نصابه</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-amber-100 font-bold text-slate-800">
+                      {executiveStats.outOfSpecTeachers.map((t, i) => (
+                        <tr key={`${t.schoolId}_${t.name}_${i}`} className="hover:bg-amber-50/40">
+                          <td className="p-3 font-mono text-slate-400">{i + 1}</td>
+                          <td className="p-3 font-black text-slate-700">{t.schoolName}</td>
+                          <td className="p-3 font-black text-slate-900">{t.name}</td>
+                          <td className="p-3 text-blue-800 font-black">{t.original_specialization}</td>
+                          <td className="p-3 text-amber-900 font-black">{t.taught_subjects.join(' ، ')}</td>
+                          <td className="p-3 text-center font-mono font-black text-rose-700">{t.out_of_spec_lessons} حصة</td>
+                          <td className="p-3 text-center font-mono text-slate-600">{t.total_assigned_lessons} حصة</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* 4. Subject Pass/Fail Rates + Grade Distribution Side-by-Side */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-slate-200 overflow-hidden">
+                <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
+                  <h4 className="text-sm font-black text-slate-900">📈 نسب النجاح والرسوب حسب المادة الدراسية</h4>
+                </div>
+                {executiveStats.subjectResults.length === 0 ? (
+                  <div className="p-5 text-center text-xs font-bold text-slate-500">
+                    ستظهر نسب النجاح والرسوب تلقائياً فور مزامنة المدارس بعد رصد الدرجات (بدون سحب أسماء الطلاب).
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-right border-collapse text-xs">
+                      <thead className="bg-slate-100 border-b border-slate-200 font-black text-slate-700">
+                        <tr>
+                          <th className="p-2.5">المادة</th>
+                          <th className="p-2.5 text-center">الممتحنون</th>
+                          <th className="p-2.5 text-center">الناجحون</th>
+                          <th className="p-2.5 text-center">الراسبون</th>
+                          <th className="p-2.5 text-center">نسبة النجاح</th>
+                          <th className="p-2.5 text-center">المعدل</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-bold">
+                        {executiveStats.subjectResults.map((sr) => (
+                          <tr key={sr.subject}>
+                            <td className="p-2.5 font-black text-slate-900">{sr.subject}</td>
+                            <td className="p-2.5 text-center font-mono">{sr.evaluated_count}</td>
+                            <td className="p-2.5 text-center font-mono text-emerald-700">{sr.passed_count}</td>
+                            <td className="p-2.5 text-center font-mono text-rose-700">{sr.failed_count}</td>
+                            <td className="p-2.5 text-center">
+                              <span className={`px-2 py-0.5 rounded-full font-mono font-black ${
+                                sr.pass_rate_pct >= 75 ? 'bg-emerald-100 text-emerald-800' : sr.pass_rate_pct >= 50 ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-800'
+                              }`}>
+                                {sr.pass_rate_pct}%
+                              </span>
+                            </td>
+                            <td className="p-2.5 text-center font-mono text-indigo-700">{sr.average_score}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 overflow-hidden">
+                <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
+                  <h4 className="text-sm font-black text-slate-900">🎓 توزيع أعداد الطلبة والشعب حسب الصفوف</h4>
+                </div>
+                {executiveStats.gradeDistribution.length === 0 ? (
+                  <div className="p-5 text-center text-xs font-bold text-slate-500">
+                    إجمالي الطلبة المسجلين حالياً: {executiveStats.totalStudents} طالباً في {executiveStats.totalSections} شعبة.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-right border-collapse text-xs">
+                      <thead className="bg-slate-100 border-b border-slate-200 font-black text-slate-700">
+                        <tr>
+                          <th className="p-2.5">الصف الدراسي</th>
+                          <th className="p-2.5 text-center">عدد الشعب</th>
+                          <th className="p-2.5 text-center">عدد الطلبة</th>
+                          <th className="p-2.5 text-center">معدل الكثافة</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-bold">
+                        {executiveStats.gradeDistribution.map((g) => (
+                          <tr key={g.grade}>
+                            <td className="p-2.5 font-black text-slate-900">{g.grade}</td>
+                            <td className="p-2.5 text-center font-mono">{g.sectionsCount}</td>
+                            <td className="p-2.5 text-center font-mono text-blue-800 font-black">{g.studentsCount}</td>
+                            <td className="p-2.5 text-center font-mono text-slate-600">
+                              {g.sectionsCount > 0 ? Math.round((g.studentsCount / g.sectionsCount) * 10) / 10 : 0}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         ) : activeTab === 'schools' ? (
           /* TAB 1: Schools List — Click Any School Row to View its Teachers & Schedule Quotas */

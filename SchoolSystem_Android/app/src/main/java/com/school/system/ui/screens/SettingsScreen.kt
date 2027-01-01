@@ -529,6 +529,7 @@ fun SettingsScreen(
     navController: androidx.navigation.NavController? = null
 ) {
     val config by viewModel.config.collectAsState()
+    val context = LocalContext.current
 
     val scannedCode = navController?.currentBackStackEntry
         ?.savedStateHandle
@@ -537,12 +538,34 @@ fun SettingsScreen(
 
     LaunchedEffect(scannedCode?.value) {
         scannedCode?.value?.let { code ->
-            viewModel.verify(code)
+            val det = detectAndroidSmartCode(code)
+            when (det.portalType) {
+                "directorate" -> {
+                    val extracted = com.school.system.directorate.DirectorateCloudRepository.extractCodeFromQrOrText(code)
+                    val res = com.school.system.directorate.DirectorateCloudRepository.fetchStaffingFromCloud(context, extracted)
+                    if (res.authorized) {
+                        com.school.system.utils.RoleManager.setSelectedRole(context, com.school.system.utils.AppRole.DIRECTORATE)
+                        com.school.system.utils.RoleManager.lockRole(context, com.school.system.utils.AppRole.DIRECTORATE)
+                        navController.navigate("directorate_dashboard") { popUpTo(0) { inclusive = true } }
+                    } else {
+                        Toast.makeText(context, res.error ?: "كود الملاك غير صالح", Toast.LENGTH_LONG).show()
+                    }
+                }
+                "student" -> {
+                    com.school.system.utils.RoleManager.setSelectedRole(context, com.school.system.utils.AppRole.STUDENT)
+                    context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("onboarding_shown", true)
+                        .putString("pending_smart_student_code", code)
+                        .apply()
+                    navController.navigate("student_join_request") { popUpTo(0) { inclusive = true } }
+                }
+                else -> viewModel.verify(code)
+            }
             navController.currentBackStackEntry?.savedStateHandle?.remove<String>("scanned_code")
         }
     }
 
-    val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("diyala_school_prefs", Context.MODE_PRIVATE) }
     val currentTheme = com.school.system.ui.theme.LocalAppTheme.current
     val settingsFieldColors = OutlinedTextFieldDefaults.colors(
@@ -583,6 +606,10 @@ fun SettingsScreen(
         mutableStateOf(prefs.getString("cloud_backup_email", "") ?: "")
     }
     var directCodeInput by remember { mutableStateOf("") }
+    var smartSwitchCodeInput by remember { mutableStateOf("") }
+    var smartSwitchBusy by remember { mutableStateOf(false) }
+    var smartSwitchStatus by remember { mutableStateOf<String?>(null) }
+    val smartSwitchPreview = remember(smartSwitchCodeInput) { detectAndroidSmartCode(smartSwitchCodeInput) }
     val clipboardManager = LocalClipboardManager.current
     val connectionStatus by viewModel.connectionStatus.collectAsState()
 
@@ -656,11 +683,11 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // بطاقة التبديل والعودة لشاشة البوابات الثلاث (طالب • أستاذ • مدير)
+            // بطاقة التفعيل والتبديل الذكي بالرمز (يميز تلقائياً: طالب • أستاذ • مدير • ملاك • مديرية • وزارة)
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = if (currentTheme.isDark) currentTheme.surfaceColor else Color(0xFFFEF3C7),
-                border = BorderStroke(1.5.dp, Color(0xFFF59E0B)),
+                color = if (currentTheme.isDark) currentTheme.surfaceColor else Color(0xFFEEF2FF),
+                border = BorderStroke(1.5.dp, Color(0xFF4F46E5)),
                 shadowElevation = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -674,64 +701,173 @@ fun SettingsScreen(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFFD97706).copy(alpha = 0.15f),
+                            color = Color(0xFF4F46E5).copy(alpha = 0.15f),
                             modifier = Modifier.size(38.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    Icons.Default.SwapHoriz,
+                                    Icons.Default.Key,
                                     contentDescription = null,
-                                    tint = Color(0xFFD97706),
-                                    modifier = Modifier.size(22.dp)
+                                    tint = Color(0xFF4F46E5),
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "تغيير بوابة الدخول 🔄",
+                                text = "تفعيل أو تبديل البوابة برمز ذكي 🔑",
                                 fontWeight = FontWeight.Black,
-                                fontSize = 14.5.sp,
-                                color = if (currentTheme.isDark) currentTheme.textPrimaryColor else Color(0xFF92400E)
+                                fontSize = 14.sp,
+                                color = if (currentTheme.isDark) currentTheme.textPrimaryColor else Color(0xFF1E1B4B)
                             )
                             Text(
-                                text = "العودة للشاشة الرئيسية واختيار بوابة (طالب • أستاذ • مدير)",
-                                fontSize = 11.5.sp,
+                                text = "أدخل أي رمز (أستاذ • مدير • ملاك • مديرية • وزارة • طالب) وسيميّز التطبيق بوابتك تلقائياً",
+                                fontSize = 11.sp,
                                 lineHeight = 16.sp,
-                                color = if (currentTheme.isDark) currentTheme.textSecondaryColor else Color(0xFFB45309),
-                                modifier = Modifier.padding(bottom = 2.dp)
+                                color = if (currentTheme.isDark) currentTheme.textSecondaryColor else Color(0xFF4338CA)
                             )
                         }
                     }
 
-                    Button(
+                    OutlinedTextField(
+                        value = smartSwitchCodeInput,
+                        onValueChange = {
+                            smartSwitchCodeInput = it
+                            smartSwitchStatus = null
+                        },
+                        placeholder = { Text("أدخل الرمز هنا (TR / PR / SUP / DIR / MLK / ST...)", fontSize = 11.5.sp) },
+                        singleLine = true,
+                        colors = settingsFieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (smartSwitchCodeInput.isNotBlank()) {
+                        Text(
+                            text = "${smartSwitchPreview.badgeTitle} — ${smartSwitchPreview.detailText}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (currentTheme.isDark) Color(0xFF93C5FD) else Color(0xFF312E81)
+                        )
+                    }
+
+                    if (!smartSwitchStatus.isNullOrBlank()) {
+                        Text(
+                            text = smartSwitchStatus!!,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (smartSwitchStatus!!.startsWith("✓")) Color(0xFF059669) else Color(0xFFDC2626)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            enabled = !smartSwitchBusy && smartSwitchCodeInput.isNotBlank(),
+                            onClick = {
+                                val raw = smartSwitchCodeInput.trim()
+                                scope.launch {
+                                    smartSwitchBusy = true
+                                    smartSwitchStatus = null
+                                    val det = detectAndroidSmartCode(raw)
+                                    try {
+                                        when (det.portalType) {
+                                            "directorate" -> {
+                                                val extracted = com.school.system.directorate.DirectorateCloudRepository.extractCodeFromQrOrText(raw)
+                                                val res = com.school.system.directorate.DirectorateCloudRepository.fetchStaffingFromCloud(context, extracted)
+                                                if (res.authorized) {
+                                                    com.school.system.utils.RoleManager.setSelectedRole(context, com.school.system.utils.AppRole.DIRECTORATE)
+                                                    com.school.system.utils.RoleManager.lockRole(context, com.school.system.utils.AppRole.DIRECTORATE)
+                                                    smartSwitchCodeInput = ""
+                                                    navController?.navigate("directorate_dashboard") {
+                                                        popUpTo(0) { inclusive = true }
+                                                    }
+                                                } else {
+                                                    smartSwitchStatus = res.error ?: "رمز بوابة الملاك غير صالح."
+                                                }
+                                            }
+                                            "student" -> {
+                                                com.school.system.utils.RoleManager.setSelectedRole(context, com.school.system.utils.AppRole.STUDENT)
+                                                context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                                                    .edit()
+                                                    .putBoolean("onboarding_shown", true)
+                                                    .putString("pending_smart_student_code", raw)
+                                                    .apply()
+                                                smartSwitchCodeInput = ""
+                                                navController?.navigate("student_join_request") {
+                                                    popUpTo(0) { inclusive = true }
+                                                }
+                                            }
+                                            "principal" -> {
+                                                val ok = viewModel.syncManager.connectAndPairQr(raw, forceRole = "supervisor")
+                                                if (ok) {
+                                                    com.school.system.utils.RoleManager.setSelectedRole(context, com.school.system.utils.AppRole.PRINCIPAL)
+                                                    com.school.system.utils.RoleManager.lockRole(context, com.school.system.utils.AppRole.PRINCIPAL)
+                                                    smartSwitchCodeInput = ""
+                                                    smartSwitchStatus = "✓ تم الترقية والتحول إلى بوابة المدير والمشرف بنجاح!"
+                                                } else {
+                                                    smartSwitchStatus = "تعذر التحقق من رمز المدير/المشرف."
+                                                }
+                                            }
+                                            else -> {
+                                                viewModel.setTeacherRole()
+                                                val ok = viewModel.syncManager.connectAndPairQr(raw)
+                                                if (ok) {
+                                                    com.school.system.utils.RoleManager.setSelectedRole(context, com.school.system.utils.AppRole.TEACHER)
+                                                    com.school.system.utils.RoleManager.lockRole(context, com.school.system.utils.AppRole.TEACHER)
+                                                    smartSwitchCodeInput = ""
+                                                    smartSwitchStatus = "✓ تم الربط ببوابة الأستاذ وتنزيل شعب المدرسة بنجاح!"
+                                                } else {
+                                                    smartSwitchStatus = "الرمز غير مطابق. تأكد من الرمز الصادر من الإدارة أو المزوّد."
+                                                }
+                                            }
+                                        }
+                                    } finally {
+                                        smartSwitchBusy = false
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (smartSwitchBusy) "جاري التحقق..." else "تطبيق الرمز تلقائياً",
+                                fontWeight = FontWeight.Black,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { onNavigateToQrScanner() },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0xFF4F46E5))
+                        ) {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("QR", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                        }
+                    }
+
+                    TextButton(
                         onClick = {
                             com.school.system.utils.RoleManager.resetToRoleSelection(context)
                             navController?.navigate("role_selection") {
                                 popUpTo(0) { inclusive = true }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.align(Alignment.End)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(Icons.Default.Apps, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "العودة لشاشة البوابات الثلاثة (طالب • أستاذ • مدير) 🚪",
-                                fontWeight = FontWeight.Black,
-                                fontSize = 12.5.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(bottom = 3.dp)
-                            )
-                        }
+                        Text(
+                            text = "الخروج إلى شاشة الدخول الرئيسية ↩️",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (currentTheme.isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+                        )
                     }
                 }
             }

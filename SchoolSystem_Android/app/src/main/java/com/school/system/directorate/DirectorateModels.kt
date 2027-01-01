@@ -71,6 +71,109 @@ data class DirectorateSubjectItem(
     val urgentNeedLabel: String = "لا توجد حاجة ماسة"
 )
 
+data class DirectorateOutOfSpecTeacher(
+    val schoolName: String = "",
+    val staffCode: String = "",
+    val name: String,
+    val originalSpecialization: String,
+    val taughtSubjects: List<String>,
+    val outOfSpecLessons: Int,
+    val totalAssignedLessons: Int
+)
+
+data class DirectorateSubjectResultStat(
+    val subject: String,
+    val evaluatedCount: Int,
+    val passedCount: Int,
+    val failedCount: Int,
+    val passRatePct: Double,
+    val averageScore: Double
+)
+
+data class DirectorateGradeDistItem(
+    val grade: String,
+    val studentsCount: Int,
+    val sectionsCount: Int
+)
+
+data class DirectorateAcademicStats(
+    val totalStudents: Int = 0,
+    val sectionsCount: Int = 0,
+    val avgStudentsPerSection: Double = 0.0,
+    val vacantClassrooms: Int = 0,
+    val gradeDistribution: List<DirectorateGradeDistItem> = emptyList(),
+    val teachingStaffCount: Int = 0,
+    val principalCount: Int = 0,
+    val vicePrincipalCount: Int = 0,
+    val counselorCount: Int = 0,
+    val adminStaffCount: Int = 0,
+    val onLeaveCount: Int = 0,
+    val transferredOutCount: Int = 0,
+    val specialDutyCount: Int = 0,
+    val avgTeacherQuota: Double = 0.0,
+    val outOfSpecTeachersCount: Int = 0,
+    val outOfSpecLessonsTotal: Int = 0,
+    val outOfSpecTeachers: List<DirectorateOutOfSpecTeacher> = emptyList(),
+    val totalRequiredLessons: Int = 0,
+    val totalAssignedLessons: Int = 0,
+    val totalUnassignedLessons: Int = 0,
+    val scheduleCoveragePct: Double = 100.0,
+    val evaluatedStudentsCount: Int = 0,
+    val passedStudentsCount: Int = 0,
+    val makeupStudentsCount: Int = 0,
+    val failedStudentsCount: Int = 0,
+    val passRatePct: Double = 0.0,
+    val failRatePct: Double = 0.0,
+    val subjectResults: List<DirectorateSubjectResultStat> = emptyList(),
+    val totalAbsencesRecorded: Int = 0,
+    val studentsWithAbsencesCount: Int = 0,
+    val highAbsenceStudentsCount: Int = 0,
+    val avgAbsencesPerStudent: Double = 0.0
+)
+
+data class DirectorateSpecSummaryItem(
+    val subject: String,
+    val teachersCount: Int,
+    val surplusCount: Int,
+    val vacancyCount: Int,
+    val urgentCount: Int
+)
+
+data class DirectorateAggregatedStatistics(
+    val schoolsCount: Int,
+    val totalStudents: Int,
+    val totalSections: Int,
+    val avgStudentsPerSection: Double,
+    val totalVacantClassrooms: Int,
+    val totalClassrooms: Int,
+    val totalStaffAll: Int,
+    val teachingStaffCount: Int,
+    val principalCount: Int,
+    val vicePrincipalCount: Int,
+    val counselorCount: Int,
+    val adminStaffCount: Int,
+    val onLeaveCount: Int,
+    val transferredOutCount: Int,
+    val specialDutyCount: Int,
+    val avgTeacherQuota: Double,
+    val outOfSpecTeachers: List<DirectorateOutOfSpecTeacher>,
+    val outOfSpecLessonsTotal: Int,
+    val scheduleCoveragePct: Double,
+    val totalUnassignedLessons: Int,
+    val evaluatedStudentsCount: Int,
+    val passedStudentsCount: Int,
+    val makeupStudentsCount: Int,
+    val failedStudentsCount: Int,
+    val passRatePct: Double,
+    val subjectResults: List<DirectorateSubjectResultStat>,
+    val totalAbsencesRecorded: Int,
+    val studentsWithAbsencesCount: Int,
+    val highAbsenceStudentsCount: Int,
+    val avgAbsencesPerStudent: Double,
+    val gradeDistribution: List<DirectorateGradeDistItem>,
+    val specializationCounts: List<DirectorateSpecSummaryItem>
+)
+
 data class DirectorateSchoolItem(
     val schoolId: String,
     val schoolName: String,
@@ -95,7 +198,8 @@ data class DirectorateSchoolItem(
     val urgentUnassignedLessons: Int,
     val updatedAt: String,
     val staff: List<DirectorateStaffItem>,
-    val subjects: List<DirectorateSubjectItem>
+    val subjects: List<DirectorateSubjectItem>,
+    val academicStats: DirectorateAcademicStats? = null
 ) {
     val hasUrgentNeed: Boolean
         get() = urgentSubjectsCount > 0 || urgentUnassignedLessons > 0

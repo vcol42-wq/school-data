@@ -982,6 +982,10 @@ export default function App() {
                 onResetData={handleResetData}
                 onTriggerScreensaver={() => setShowScreensaver(true)}
                 onTriggerSplash={() => setShowSplash(true)}
+                onSmartCodeAuthenticated={(session) => {
+                  setIsActivated(isDesktopActivated());
+                  handleRoleAuthenticated(session);
+                }}
               />
             )}
 

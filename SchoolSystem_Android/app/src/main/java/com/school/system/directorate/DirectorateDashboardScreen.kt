@@ -53,7 +53,8 @@ private enum class DirectorateTab(val title: String) {
     SCHOOLS("🏫 المدارس"),
     URGENT_BALANCE("🚨 الحاجة الماسة"),
     STAFF_QUOTAS("👨‍🏫 الأنصبة"),
-    AUTO_SETTLEMENT("⚡ التسوية الآلية")
+    AUTO_SETTLEMENT("⚡ التسوية الآلية"),
+    STATISTICS("📊 الإحصاءات")
 }
 
 private enum class SubjectFilter(val label: String) {
@@ -160,6 +161,9 @@ fun DirectorateDashboardScreen(
 
     val settlementPlan = remember(schools) {
         DirectorateCloudRepository.generateAutoSettlementPlan(schools)
+    }
+    val aggregatedStats = remember(schools) {
+        DirectorateCloudRepository.aggregateStatistics(schools)
     }
 
     // Smooth pulsing crimson animation for Urgent-Need cards & schools
@@ -361,6 +365,7 @@ fun DirectorateDashboardScreen(
                                 DirectorateTab.URGENT_BALANCE -> if (totalUrgentSchools > 0) " ($totalUrgentSchools 🚨)" else ""
                                 DirectorateTab.STAFF_QUOTAS -> " ($totalTeachers)"
                                 DirectorateTab.AUTO_SETTLEMENT -> " (${settlementPlan.proposals.size})"
+                                DirectorateTab.STATISTICS -> if (aggregatedStats.outOfSpecTeachers.isNotEmpty()) " (${aggregatedStats.outOfSpecTeachers.size})" else ""
                             }
                             Surface(
                                 onClick = { activeTab = tab },
@@ -419,6 +424,7 @@ fun DirectorateDashboardScreen(
                             DirectorateTab.URGENT_BALANCE -> "ابحث باسم المادة أو المدرسة..."
                             DirectorateTab.STAFF_QUOTAS -> "ابحث باسم المدرس أو الرمز STF- أو المادة..."
                             DirectorateTab.AUTO_SETTLEMENT -> "ابحث في مقترحات التسوية (مدرسة / مادة / أستاذ)..."
+                            DirectorateTab.STATISTICS -> "ابحث في الإحصاءات أو المدرسين خارج اختصاصهم..."
                         },
                         color = Color(0xFF64748B),
                         fontSize = 12.sp
@@ -738,6 +744,254 @@ fun DirectorateDashboardScreen(
                                                 fontSize = 11.sp,
                                                 lineHeight = 16.sp
                                             )
+                                        }
+                                    }
+                                }
+                            }
+
+                            item { Spacer(modifier = Modifier.height(18.dp)) }
+                        }
+                    }
+
+                    DirectorateTab.STATISTICS -> {
+                        val filteredOutOfSpec = remember(aggregatedStats, q) {
+                            if (q.isBlank()) aggregatedStats.outOfSpecTeachers
+                            else aggregatedStats.outOfSpecTeachers.filter {
+                                it.name.lowercase().contains(q) ||
+                                    it.schoolName.lowercase().contains(q) ||
+                                    it.originalSpecialization.lowercase().contains(q) ||
+                                    it.taughtSubjects.any { s -> s.lowercase().contains(q) }
+                            }
+                        }
+
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Top Executive Shareable Summary Card
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = Color(0xFF0F2138),
+                                    border = BorderStroke(1.2.dp, Color(0xFF38BDF8))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "📊 الملخص الإحصائي القيادي الشامل",
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Black,
+                                                    fontSize = 14.5.sp
+                                                )
+                                                Text(
+                                                    text = "$poolLabel • ${aggregatedStats.schoolsCount} مدرسة",
+                                                    color = Color(0xFF7DD3FC),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            Surface(
+                                                onClick = {
+                                                    val reportText = buildString {
+                                                        appendLine("📊 التقرير الإحصائي — $poolLabel")
+                                                        appendLine("🏫 المدارس: ${aggregatedStats.schoolsCount} | الشعب: ${aggregatedStats.totalSections} | صفوف خالية: ${aggregatedStats.totalVacantClassrooms}")
+                                                        appendLine("🎓 إجمالي الطلبة: ${aggregatedStats.totalStudents} (الكثافة: ${aggregatedStats.avgStudentsPerSection} طالب/شعبة)")
+                                                        appendLine("👨‍🏫 الكادر التدريسي: ${aggregatedStats.teachingStaffCount} (متوسط النصاب: ${aggregatedStats.avgTeacherQuota} حصة)")
+                                                        appendLine("⚠️ يدرّسون خارج اختصاصهم: ${aggregatedStats.outOfSpecTeachers.size} مدرساً (${aggregatedStats.outOfSpecLessonsTotal} حصة)")
+                                                        appendLine("📈 النتائج: ناجح ${aggregatedStats.passedStudentsCount} (${aggregatedStats.passRatePct}%) | مكمل ${aggregatedStats.makeupStudentsCount} | راسب ${aggregatedStats.failedStudentsCount}")
+                                                        appendLine("📅 الغيابات: ${aggregatedStats.totalAbsencesRecorded} غياب | كثيرو الغياب (≥7 أيام): ${aggregatedStats.highAbsenceStudentsCount}")
+                                                    }
+                                                    clipboard.setText(AnnotatedString(reportText))
+                                                    Toast.makeText(context, "تم نسخ التقرير الإحصائي بنجاح 📋", Toast.LENGTH_SHORT).show()
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color(0xFF0284C7)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("نسخ التقرير", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            KpiChip("إجمالي الطلبة", "${aggregatedStats.totalStudents}", Color(0xFF38BDF8), Color(0xFF0B192B))
+                                            KpiChip("الكادر التدريسي", "${aggregatedStats.teachingStaffCount}", Color(0xFF818CF8), Color(0xFF151936))
+                                            KpiChip("غير اختصاصهم", "${aggregatedStats.outOfSpecTeachers.size}", Color(0xFFFBBF24), Color(0xFF281E0A))
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            KpiChip(
+                                                "نسبة النجاح",
+                                                if (aggregatedStats.evaluatedStudentsCount > 0) "${aggregatedStats.passRatePct}%" else "—",
+                                                Color(0xFF34D399),
+                                                Color(0xFF0A241E)
+                                            )
+                                            KpiChip("رسوب/إكمال", "${aggregatedStats.failedStudentsCount + aggregatedStats.makeupStudentsCount}", Color(0xFFF87171), Color(0xFF2A1118))
+                                            KpiChip("الغيابات", "${aggregatedStats.totalAbsencesRecorded}", Color(0xFFC084FC), Color(0xFF1F1233))
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            MiniStatPill("كثافة: ${aggregatedStats.avgStudentsPerSection}", Color(0xFF38BDF8))
+                                            MiniStatPill("تغطية الجدول: ${aggregatedStats.scheduleCoveragePct}%", Color(0xFF34D399))
+                                            MiniStatPill("كثيرو الغياب: ${aggregatedStats.highAbsenceStudentsCount}", Color(0xFFF472B6))
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Staff Breakdown + Per-Specialization Counts
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = Color(0xFF101E2E),
+                                    border = BorderStroke(1.dp, Color(0xFF1E3248))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "👥 توزيع الملاك العام (${aggregatedStats.totalStaffAll} منتسب) والاختصاصات",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 13.5.sp
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            MiniStatPill("تدريسي: ${aggregatedStats.teachingStaffCount}", Color(0xFF34D399))
+                                            MiniStatPill("مديرون: ${aggregatedStats.principalCount}", Color(0xFF818CF8))
+                                            MiniStatPill("معاونون: ${aggregatedStats.vicePrincipalCount}", Color(0xFF38BDF8))
+                                            MiniStatPill("مرشدون: ${aggregatedStats.counselorCount}", Color(0xFFC084FC))
+                                            MiniStatPill("إداريون: ${aggregatedStats.adminStaffCount}", Color(0xFF94A3B8))
+                                            MiniStatPill("مجازون: ${aggregatedStats.onLeaveCount}", Color(0xFFF87171))
+                                            MiniStatPill("منسبون: ${aggregatedStats.transferredOutCount}", Color(0xFFFB923C))
+                                        }
+
+                                        if (aggregatedStats.specializationCounts.isNotEmpty()) {
+                                            HorizontalDivider(color = Color(0xFF1E3248))
+                                            aggregatedStats.specializationCounts.take(15).forEach { sp ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(sp.subject, color = Color(0xFFE2E8F0), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        MiniStatPill("${sp.teachersCount} مدرس", Color(0xFF38BDF8))
+                                                        if (sp.surplusCount > 0) MiniStatPill("فائض ${sp.surplusCount}", Color(0xFF34D399))
+                                                        if (sp.vacancyCount > 0) MiniStatPill("شاغر ${sp.vacancyCount}", Color(0xFFFBBF24))
+                                                        if (sp.urgentCount > 0) MiniStatPill("🚨 ${sp.urgentCount}", Color(0xFFF87171))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Out-of-Specialization Teaching List
+                            item {
+                                Text(
+                                    text = "⚠️ مدرسون يدرّسون غير اختصاصهم الأصلي (${filteredOutOfSpec.size})",
+                                    color = Color(0xFFFDE68A),
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 13.5.sp,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+
+                            if (filteredOutOfSpec.isEmpty()) {
+                                item {
+                                    EmptyTabNotice("✓ لا توجد حالات تدريس خارج الاختصاص مسجلة حالياً ضمن هذا النطاق.")
+                                }
+                            } else {
+                                items(filteredOutOfSpec) { item ->
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color(0xFF231A0B),
+                                        border = BorderStroke(1.dp, Color(0xFFB45309))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(item.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                                                MiniStatPill("${item.outOfSpecLessons} حصة", Color(0xFFFBBF24))
+                                            }
+                                            Text(item.schoolName, color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = "اختصاصه الأصلي: ${item.originalSpecialization}  ←  يدرّس: ${item.taughtSubjects.joinToString(" ، ")}",
+                                                color = Color(0xFFFDE68A),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Subject Pass/Fail Breakdown
+                            if (aggregatedStats.subjectResults.isNotEmpty()) {
+                                item {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = Color(0xFF101E2E),
+                                        border = BorderStroke(1.dp, Color(0xFF1E3248))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "📈 نسب النجاح والرسوب حسب المادة",
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 13.5.sp
+                                            )
+                                            aggregatedStats.subjectResults.forEach { sr ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(sr.subject, color = Color(0xFFE2E8F0), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        MiniStatPill("نجاح ${sr.passRatePct}%", if (sr.passRatePct >= 50) Color(0xFF34D399) else Color(0xFFF87171))
+                                                        MiniStatPill("راسب ${sr.failedCount}", Color(0xFFFCA5A5))
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }

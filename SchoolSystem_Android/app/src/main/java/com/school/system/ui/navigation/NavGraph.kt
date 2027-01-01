@@ -171,7 +171,27 @@ fun SchoolSystemNavHost(
                     navController.navigate(dest) {
                         popUpTo("role_selection") { inclusive = true }
                     }
-                }
+                },
+                onDirectDashboard = {
+                    navController.navigate("dashboard") {
+                        popUpTo("role_selection") { inclusive = true }
+                    }
+                },
+                onDirectDirectorateDashboard = {
+                    navController.navigate("directorate_dashboard") {
+                        popUpTo("role_selection") { inclusive = true }
+                    }
+                },
+                onDirectStudentJoin = {
+                    navController.navigate("student_join_request") {
+                        popUpTo("role_selection") { inclusive = true }
+                    }
+                },
+                onScanQr = {
+                    navController.navigate("qr_scanner")
+                },
+                navController = navController,
+                settingsViewModel = settingsViewModel
             )
         }
 

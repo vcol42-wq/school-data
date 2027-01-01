@@ -656,7 +656,290 @@ object DirectorateCloudRepository {
             urgentUnassignedLessons = urgentSubjects.sumOf { it.unassignedLessons },
             updatedAt = snap.optString("updated_at", row.optString("updated_at", "")),
             staff = staffList,
-            subjects = subjectList
+            subjects = subjectList,
+            academicStats = parseAcademicStats(snap.optJSONObject("academic_stats"), schoolName)
+        )
+    }
+
+    private fun parseAcademicStats(obj: JSONObject?, schoolName: String): DirectorateAcademicStats? {
+        if (obj == null) return null
+        val gradeDist = mutableListOf<DirectorateGradeDistItem>()
+        obj.optJSONArray("grade_distribution")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val g = arr.optJSONObject(i) ?: continue
+                val name = g.optString("grade", "").trim()
+                if (name.isNotBlank()) {
+                    gradeDist.add(
+                        DirectorateGradeDistItem(
+                            grade = name,
+                            studentsCount = g.optInt("students_count", 0),
+                            sectionsCount = g.optInt("sections_count", 0)
+                        )
+                    )
+                }
+            }
+        }
+
+        val outOfSpec = mutableListOf<DirectorateOutOfSpecTeacher>()
+        obj.optJSONArray("out_of_spec_teachers")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val tName = o.optString("name", "").trim()
+                if (tName.isBlank()) continue
+                val taught = mutableListOf<String>()
+                o.optJSONArray("taught_subjects")?.let { sArr ->
+                    for (j in 0 until sArr.length()) {
+                        val s = sArr.optString(j, "").trim()
+                        if (s.isNotBlank()) taught.add(s)
+                    }
+                }
+                outOfSpec.add(
+                    DirectorateOutOfSpecTeacher(
+                        schoolName = schoolName,
+                        staffCode = o.optString("staff_code", ""),
+                        name = tName,
+                        originalSpecialization = o.optString("original_specialization", ""),
+                        taughtSubjects = taught,
+                        outOfSpecLessons = o.optInt("out_of_spec_lessons", 0),
+                        totalAssignedLessons = o.optInt("total_assigned_lessons", 0)
+                    )
+                )
+            }
+        }
+
+        val subResults = mutableListOf<DirectorateSubjectResultStat>()
+        obj.optJSONArray("subject_results")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val sr = arr.optJSONObject(i) ?: continue
+                val sub = sr.optString("subject", "").trim()
+                if (sub.isNotBlank()) {
+                    subResults.add(
+                        DirectorateSubjectResultStat(
+                            subject = sub,
+                            evaluatedCount = sr.optInt("evaluated_count", 0),
+                            passedCount = sr.optInt("passed_count", 0),
+                            failedCount = sr.optInt("failed_count", 0),
+                            passRatePct = sr.optDouble("pass_rate_pct", 0.0),
+                            averageScore = sr.optDouble("average_score", 0.0)
+                        )
+                    )
+                }
+            }
+        }
+
+        return DirectorateAcademicStats(
+            totalStudents = obj.optInt("total_students", 0),
+            sectionsCount = obj.optInt("sections_count", 0),
+            avgStudentsPerSection = obj.optDouble("avg_students_per_section", 0.0),
+            vacantClassrooms = obj.optInt("vacant_classrooms", 0),
+            gradeDistribution = gradeDist,
+            teachingStaffCount = obj.optInt("teaching_staff_count", 0),
+            principalCount = obj.optInt("principal_count", 0),
+            vicePrincipalCount = obj.optInt("vice_principal_count", 0),
+            counselorCount = obj.optInt("counselor_count", 0),
+            adminStaffCount = obj.optInt("admin_staff_count", 0),
+            onLeaveCount = obj.optInt("on_leave_count", 0),
+            transferredOutCount = obj.optInt("transferred_out_count", 0),
+            specialDutyCount = obj.optInt("special_duty_count", 0),
+            avgTeacherQuota = obj.optDouble("avg_teacher_quota", 0.0),
+            outOfSpecTeachersCount = obj.optInt("out_of_spec_teachers_count", outOfSpec.size),
+            outOfSpecLessonsTotal = obj.optInt("out_of_spec_lessons_total", outOfSpec.sumOf { it.outOfSpecLessons }),
+            outOfSpecTeachers = outOfSpec,
+            totalRequiredLessons = obj.optInt("total_required_lessons", 0),
+            totalAssignedLessons = obj.optInt("total_assigned_lessons", 0),
+            totalUnassignedLessons = obj.optInt("total_unassigned_lessons", 0),
+            scheduleCoveragePct = obj.optDouble("schedule_coverage_pct", 100.0),
+            evaluatedStudentsCount = obj.optInt("evaluated_students_count", 0),
+            passedStudentsCount = obj.optInt("passed_students_count", 0),
+            makeupStudentsCount = obj.optInt("makeup_students_count", 0),
+            failedStudentsCount = obj.optInt("failed_students_count", 0),
+            passRatePct = obj.optDouble("pass_rate_pct", 0.0),
+            failRatePct = obj.optDouble("fail_rate_pct", 0.0),
+            subjectResults = subResults,
+            totalAbsencesRecorded = obj.optInt("total_absences_recorded", 0),
+            studentsWithAbsencesCount = obj.optInt("students_with_absences_count", 0),
+            highAbsenceStudentsCount = obj.optInt("high_absence_students_count", 0),
+            avgAbsencesPerStudent = obj.optDouble("avg_absences_per_student", 0.0)
+        )
+    }
+
+    fun aggregateStatistics(schools: List<DirectorateSchoolItem>): DirectorateAggregatedStatistics {
+        var totalStudents = 0
+        var totalSections = 0
+        var totalVacant = 0
+        var totalRooms = 0
+        var totalStaffAll = 0
+        var teachingCnt = 0
+        var principalCnt = 0
+        var viceCnt = 0
+        var counselorCnt = 0
+        var adminCnt = 0
+        var onLeaveCnt = 0
+        var transOutCnt = 0
+        var specialCnt = 0
+        var teacherAssignedSum = 0
+
+        var reqLessons = 0
+        var assignedLessons = 0
+        var unassignedLessons = 0
+
+        var evaluatedCnt = 0
+        var passedCnt = 0
+        var makeupCnt = 0
+        var failedCnt = 0
+        var totalAbs = 0
+        var withAbs = 0
+        var highAbs = 0
+
+        val outOfSpecList = mutableListOf<DirectorateOutOfSpecTeacher>()
+        val gradeMap = mutableMapOf<String, Pair<Int, Int>>()
+        val subResMap = mutableMapOf<String, DoubleArray>() // [eval, pass, fail, weightedScore]
+        val specMap = mutableMapOf<String, IntArray>() // [teachers, surplus, vacancy, urgent]
+
+        for (s in schools) {
+            val st = s.academicStats
+            totalStudents += st?.totalStudents ?: s.studentsCount
+            totalSections += st?.sectionsCount ?: s.sectionsCount
+            totalVacant += st?.vacantClassrooms ?: s.vacantClassrooms
+            totalRooms += s.totalClassrooms
+            totalStaffAll += s.staff.size
+
+            val schoolTeaching = s.staff.filter { it.countsInSubject }
+            teachingCnt += st?.teachingStaffCount ?: schoolTeaching.size
+            principalCnt += st?.principalCount ?: s.staff.count { it.dutyCategory == StaffDutyCategory.PRINCIPAL }
+            viceCnt += st?.vicePrincipalCount ?: s.staff.count { it.dutyCategory == StaffDutyCategory.VICE_PRINCIPAL }
+            counselorCnt += st?.counselorCount ?: s.staff.count { it.dutyCategory == StaffDutyCategory.COUNSELOR }
+            adminCnt += st?.adminStaffCount ?: s.staff.count { it.dutyCategory == StaffDutyCategory.ADMIN_STAFF }
+            onLeaveCnt += st?.onLeaveCount ?: s.staff.count { it.dutyCategory == StaffDutyCategory.ON_LEAVE }
+            transOutCnt += st?.transferredOutCount ?: s.staff.count { it.dutyCategory == StaffDutyCategory.TRANSFERRED_OUT }
+            specialCnt += st?.specialDutyCount ?: s.staff.count { it.dutyCategory == StaffDutyCategory.SPECIAL_DUTY }
+            teacherAssignedSum += schoolTeaching.sumOf { it.assignedLessons }
+
+            if (st != null && st.outOfSpecTeachers.isNotEmpty()) {
+                outOfSpecList.addAll(st.outOfSpecTeachers.map { it.copy(schoolName = s.schoolName) })
+            } else {
+                for (m in schoolTeaching) {
+                    if (m.assignedLessons <= 0) continue
+                    val specStd = standardizeSubjectName(m.specialization)
+                    val actStd = standardizeSubjectName(m.actualSubject)
+                    if (specStd.isNotBlank() && actStd.isNotBlank() &&
+                        !isNonTeachingSubject(specStd) && !isNonTeachingSubject(actStd) &&
+                        normalizeText(specStd) != "عام" && normalizeText(specStd) != normalizeText(actStd)
+                    ) {
+                        outOfSpecList.add(
+                            DirectorateOutOfSpecTeacher(
+                                schoolName = s.schoolName,
+                                staffCode = m.staffCode,
+                                name = m.name,
+                                originalSpecialization = specStd,
+                                taughtSubjects = listOf(actStd),
+                                outOfSpecLessons = m.assignedLessons,
+                                totalAssignedLessons = m.assignedLessons
+                            )
+                        )
+                    }
+                }
+            }
+
+            val sReq = st?.totalRequiredLessons ?: s.subjects.sumOf { it.requiredLessons }
+            val sUnass = st?.totalUnassignedLessons ?: s.subjects.sumOf { it.unassignedLessons }
+            reqLessons += sReq
+            unassignedLessons += sUnass
+            assignedLessons += st?.totalAssignedLessons ?: max(0, sReq - sUnass)
+
+            for (m in schoolTeaching) {
+                val sub = standardizeSubjectName(m.actualSubject.ifBlank { m.specialization })
+                if (sub.isBlank() || isNonTeachingSubject(sub)) continue
+                val arr = specMap.getOrPut(sub) { IntArray(4) }
+                arr[0] += 1
+            }
+            for (b in s.subjects) {
+                val sub = standardizeSubjectName(b.subject)
+                if (sub.isBlank() || isNonTeachingSubject(sub)) continue
+                val arr = specMap.getOrPut(sub) { IntArray(4) }
+                if (b.status == "surplus") arr[1] += 1
+                if (b.status == "vacancy") arr[2] += 1
+                if (b.urgentNeed || b.unassignedLessons > 0) arr[3] += 1
+            }
+
+            if (st != null) {
+                evaluatedCnt += st.evaluatedStudentsCount
+                passedCnt += st.passedStudentsCount
+                makeupCnt += st.makeupStudentsCount
+                failedCnt += st.failedStudentsCount
+                totalAbs += st.totalAbsencesRecorded
+                withAbs += st.studentsWithAbsencesCount
+                highAbs += st.highAbsenceStudentsCount
+
+                for (g in st.gradeDistribution) {
+                    val cur = gradeMap[g.grade] ?: (0 to 0)
+                    gradeMap[g.grade] = (cur.first + g.studentsCount) to (cur.second + g.sectionsCount)
+                }
+                for (sr in st.subjectResults) {
+                    val arr = subResMap.getOrPut(sr.subject) { DoubleArray(4) }
+                    arr[0] += sr.evaluatedCount.toDouble()
+                    arr[1] += sr.passedCount.toDouble()
+                    arr[2] += sr.failedCount.toDouble()
+                    arr[3] += sr.averageScore * sr.evaluatedCount
+                }
+            }
+        }
+
+        val subResults = subResMap.map { (sub, arr) ->
+            val ev = arr[0].toInt()
+            val pa = arr[1].toInt()
+            val fa = arr[2].toInt()
+            DirectorateSubjectResultStat(
+                subject = sub,
+                evaluatedCount = ev,
+                passedCount = pa,
+                failedCount = fa,
+                passRatePct = if (ev > 0) kotlin.math.round((pa * 1000.0) / ev) / 10.0 else 0.0,
+                averageScore = if (ev > 0) kotlin.math.round((arr[3] * 10.0) / ev) / 10.0 else 0.0
+            )
+        }.sortedBy { it.passRatePct }
+
+        val specCounts = specMap.map { (sub, arr) ->
+            DirectorateSpecSummaryItem(sub, arr[0], arr[1], arr[2], arr[3])
+        }.sortedByDescending { it.teachersCount }
+
+        val gradeDist = gradeMap.map { (g, pair) ->
+            DirectorateGradeDistItem(g, pair.first, pair.second)
+        }.sortedBy { it.grade }
+
+        return DirectorateAggregatedStatistics(
+            schoolsCount = schools.size,
+            totalStudents = totalStudents,
+            totalSections = totalSections,
+            avgStudentsPerSection = if (totalSections > 0) kotlin.math.round((totalStudents * 10.0) / totalSections) / 10.0 else 0.0,
+            totalVacantClassrooms = totalVacant,
+            totalClassrooms = totalRooms,
+            totalStaffAll = totalStaffAll,
+            teachingStaffCount = teachingCnt,
+            principalCount = principalCnt,
+            vicePrincipalCount = viceCnt,
+            counselorCount = counselorCnt,
+            adminStaffCount = adminCnt,
+            onLeaveCount = onLeaveCnt,
+            transferredOutCount = transOutCnt,
+            specialDutyCount = specialCnt,
+            avgTeacherQuota = if (teachingCnt > 0) kotlin.math.round((teacherAssignedSum * 10.0) / teachingCnt) / 10.0 else 0.0,
+            outOfSpecTeachers = outOfSpecList.sortedByDescending { it.outOfSpecLessons },
+            outOfSpecLessonsTotal = outOfSpecList.sumOf { it.outOfSpecLessons },
+            scheduleCoveragePct = if (reqLessons > 0) kotlin.math.round((assignedLessons * 1000.0) / reqLessons) / 10.0 else 100.0,
+            totalUnassignedLessons = unassignedLessons,
+            evaluatedStudentsCount = evaluatedCnt,
+            passedStudentsCount = passedCnt,
+            makeupStudentsCount = makeupCnt,
+            failedStudentsCount = failedCnt,
+            passRatePct = if (evaluatedCnt > 0) kotlin.math.round((passedCnt * 1000.0) / evaluatedCnt) / 10.0 else 0.0,
+            subjectResults = subResults,
+            totalAbsencesRecorded = totalAbs,
+            studentsWithAbsencesCount = withAbs,
+            highAbsenceStudentsCount = highAbs,
+            avgAbsencesPerStudent = if (totalStudents > 0) kotlin.math.round((totalAbs * 10.0) / totalStudents) / 10.0 else 0.0,
+            gradeDistribution = gradeDist,
+            specializationCounts = specCounts
         )
     }
 

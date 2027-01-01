@@ -30,6 +30,11 @@ import { refreshSupabaseClient, getSupabase } from '../utils/supabaseClient';
 import { purgeSchoolDataFromCloud, searchSchoolsInSupabase, restoreSchoolData, CloudSchoolSummary } from '../utils/syncService';
 import { isDesktopActivated, activateDesktopLicense } from '../utils/licenseService';
 import {
+  DesktopRoleSession,
+  authenticateBySmartCode,
+  detectSmartCodePreview
+} from '../utils/desktopRoleSession';
+import {
   generateUniqueSchoolCodes,
   isDummyOrPlaceholderCode,
   countRealAdminStaffFromList
@@ -48,6 +53,7 @@ interface SettingsViewProps {
   onResetData: () => void;
   onTriggerScreensaver: () => void;
   onTriggerSplash: () => void;
+  onSmartCodeAuthenticated?: (session: DesktopRoleSession) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -59,11 +65,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   setStaffList,
   onResetData,
   onTriggerScreensaver,
-  onTriggerSplash
+  onTriggerSplash,
+  onSmartCodeAuthenticated
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [enteredPasscode, setEnteredPasscode] = useState('');
   const [authError, setAuthError] = useState('');
+
+  // Smart Unified Code Activation / Portal Switcher inside Settings
+  const [smartCodeInput, setSmartCodeInput] = useState('');
+  const [smartCodeLoading, setSmartCodeLoading] = useState(false);
+  const [smartCodeFeedback, setSmartCodeFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const smartCodePreview = detectSmartCodePreview(smartCodeInput);
+
+  const handleApplySmartCodeInSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!smartCodeInput.trim()) return;
+    setSmartCodeLoading(true);
+    setSmartCodeFeedback(null);
+    try {
+      const res = await authenticateBySmartCode(smartCodeInput, config, true);
+      if (!res.ok || !res.session) {
+        setSmartCodeFeedback({ type: 'err', text: res.error || 'الرمز المدخل غير صالح.' });
+        return;
+      }
+      setSmartCodeFeedback({
+        type: 'ok',
+        text: `✓ تم التعرّف على الرمز وتفعيل: ${res.session.displayName}`
+      });
+      setSmartCodeInput('');
+      if (onSmartCodeAuthenticated) {
+        onSmartCodeAuthenticated(res.session);
+      }
+    } finally {
+      setSmartCodeLoading(false);
+    }
+  };
 
   const [formConfig, setFormConfig] = useState<AppConfig>({ ...config });
 
@@ -547,6 +584,66 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           قفل الإعدادات 🔒
         </button>
       </div>
+
+      {/* Smart Code Gateway Inside Settings (Upgrade Offline School OR Switch Portal Automatically by Code) */}
+      <form
+        onSubmit={handleApplySmartCodeInSettings}
+        className="p-5 rounded-2xl bg-gradient-to-l from-indigo-50/80 via-white to-sky-50/70 border-2 border-indigo-200 shadow-sm space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+              <Key className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-slate-900">تفعيل أو تبديل البوابة برمز ذكي (مدرسة • ملاك • مديرية • وزارة • مشرف)</h3>
+              <p className="text-[11px] font-bold text-slate-600">
+                يميز التطبيق نوع الرمز تلقائياً — يمكنك هنا تفعيل الربط السحابي للمدرسة المستقلة أو الانتقال لبوابة الملاك/المديرية مباشرة.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            dir="ltr"
+            value={smartCodeInput}
+            onChange={(e) => {
+              setSmartCodeInput(e.target.value);
+              setSmartCodeFeedback(null);
+            }}
+            placeholder="BOSS-L1-...  أو  MLK-PRI-...  أو  MLK-SEC-...  أو  SUP-..."
+            className="flex-1 min-w-[240px] px-4 py-2.5 rounded-xl border-2 border-indigo-200 focus:border-indigo-600 bg-white text-slate-900 font-mono font-black text-xs sm:text-sm text-center outline-none"
+          />
+          <button
+            type="submit"
+            disabled={smartCodeLoading || !smartCodeInput.trim()}
+            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs"
+          >
+            {smartCodeLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            <span>تطبيق الرمز تلقائياً</span>
+          </button>
+        </div>
+
+        {smartCodeInput.trim() && (
+          <div className="text-[11.5px] font-black text-indigo-900 bg-white/90 border border-indigo-200 rounded-xl px-3 py-2">
+            {smartCodePreview.badge} — <span className="font-bold text-slate-600">{smartCodePreview.detail}</span>
+          </div>
+        )}
+
+        {smartCodeFeedback && (
+          <div
+            className={`text-xs font-black rounded-xl px-3 py-2 border ${
+              smartCodeFeedback.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            {smartCodeFeedback.text}
+          </div>
+        )}
+      </form>
 
       {/* Cloud School Status & Direct Cloud Restore Bar */}
       <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">

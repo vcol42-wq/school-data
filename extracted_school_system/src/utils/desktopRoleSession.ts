@@ -9,8 +9,215 @@ import {
   isDesktopActivated,
   isValidSchoolAdminKey,
   parseDirectoratePoolFromKey,
-  saveVerifiedSchoolLicenseLocally
+  saveVerifiedSchoolLicenseLocally,
+  parseOrgStampFromKey
 } from './licenseService';
+
+export type SmartCodeKind =
+  | 'empty'
+  | 'school_admin'
+  | 'directorate_primary'
+  | 'directorate_secondary'
+  | 'supervisor'
+  | 'teacher_or_passcode';
+
+export interface SmartCodePreview {
+  kind: SmartCodeKind;
+  badge: string;
+  detail: string;
+  accent: 'slate' | 'blue' | 'amber' | 'indigo' | 'emerald';
+}
+
+export function detectSmartCodePreview(rawCode: string): SmartCodePreview {
+  const clean = (rawCode || '').trim().toUpperCase();
+  if (!clean) {
+    return {
+      kind: 'empty',
+      badge: 'أدخل رمزك الرسمي للتعرّف التلقائي على بوابتك',
+      detail: 'يميز النظام تلقائياً: ترخيص المدرسة (BOSS) • بوابة الملاك والمديرية والوزارة (MLK) • المشرف (SUP) • كود الأستاذ',
+      accent: 'slate'
+    };
+  }
+
+  const stamp = parseOrgStampFromKey(clean);
+  const scopeNote = stamp ? ` — ${stamp.scopeLabelAr}` : '';
+
+  if (clean.startsWith('MLK-PRI') || clean.startsWith('DIR-PRI')) {
+    return {
+      kind: 'directorate_primary',
+      badge: `📘 بوابة الملاك / المديرية / الوزارة — الابتدائي المعزول`,
+      detail: stamp ? `النطاق الهرمي المختوم: ${stamp.scopeLabelAr}` : 'سيتم فتح بوابة ملاك التعليم الابتدائي المعزول (قراءة وتحليل وإحصاءات)',
+      accent: 'amber'
+    };
+  }
+  if (clean.startsWith('MLK-SEC') || clean.startsWith('DIR-SEC')) {
+    return {
+      kind: 'directorate_secondary',
+      badge: `🎓 بوابة الملاك / المديرية / الوزارة — الثانوي الموحد`,
+      detail: stamp ? `النطاق الهرمي المختوم: ${stamp.scopeLabelAr}` : 'سيتم فتح بوابة ملاك التعليم الثانوي الموحد (متوسط • إعدادي • ثانوي • مسائي)',
+      accent: 'indigo'
+    };
+  }
+  if (clean.startsWith('BOSS-')) {
+    return {
+      kind: 'school_admin',
+      badge: `🏛️ بوابة إدارة المدرسة السحابية${scopeNote}`,
+      detail: 'ترخيص إدارة المدرسة المعتمد — يفعّل المزامنة السحابية وتوليد أكواد الكادر والطلاب',
+      accent: 'blue'
+    };
+  }
+  if (clean.startsWith('SUP-')) {
+    return {
+      kind: 'supervisor',
+      badge: '👁️ بوابة مشرف المدرسة (قراءة فقط)',
+      detail: 'استعراض وطباعة سجلات المدرسة المرتبطة دون صلاحية تعديل',
+      accent: 'emerald'
+    };
+  }
+
+  return {
+    kind: 'teacher_or_passcode',
+    badge: '🔑 رمز دخول مدرسي (إدارة / مشرف / أستاذ)',
+    detail: 'سيتحقق النظام تلقائياً من نوع الرمز ويفتح بوابتك المناسبة مباشرة',
+    accent: 'blue'
+  };
+}
+
+/**
+ * Unified Smart-Code Router: automatically detects the portal type from the code itself
+ * (School Admin / Sub-Directorate / General Directorate / Ministry / Supervisor / Teacher)
+ * without forcing the user to pick from multiple cluttered gateway cards.
+ */
+export async function authenticateBySmartCode(
+  inputCode: string,
+  config: AppConfig,
+  rememberOnDevice: boolean
+): Promise<{ ok: boolean; session?: DesktopRoleSession; error?: string }> {
+  const cleanRaw = (inputCode || '').trim();
+  const cleanUpper = cleanRaw.toUpperCase();
+
+  if (!cleanRaw) {
+    return {
+      ok: false,
+      error: 'يرجى إدخال الرمز أولاً، أو اضغط «الدخول بدون رمز (الوضع المستقل)» للعمل محلياً.'
+    };
+  }
+
+  // 1. Directorate / Sub-Directorate / General Directorate / National Ministry Keys
+  if (
+    cleanUpper.startsWith('MLK-PRI') ||
+    cleanUpper.startsWith('MLK-SEC') ||
+    cleanUpper.startsWith('DIR-PRI') ||
+    cleanUpper.startsWith('DIR-SEC')
+  ) {
+    const res = await verifyDirectorateStaffingKey(cleanUpper);
+    if (!res.ok || !res.pool || !res.cleanKey) {
+      return { ok: false, error: res.error || 'مفتاح بوابة الملاك / المديرية غير صالح.' };
+    }
+    return {
+      ok: true,
+      session: {
+        role: 'directorate',
+        displayName: res.displayName,
+        directoratePool: res.pool,
+        directoratePoolKey: res.cleanKey,
+        remembered: rememberOnDevice,
+        authenticatedAt: Date.now()
+      }
+    };
+  }
+
+  // 2. Official School Admin License Key (BOSS-L1-...)
+  if (cleanUpper.startsWith('BOSS-')) {
+    const res = await verifyAdminPasscode(cleanUpper, config);
+    if (!res.ok) {
+      return { ok: false, error: res.error || 'ترخيص المدرسة غير صالح.' };
+    }
+    return {
+      ok: true,
+      session: {
+        role: 'admin',
+        displayName: res.displayName,
+        isOfflineStandalone: false,
+        schoolIdBound: config.schoolId,
+        remembered: rememberOnDevice,
+        authenticatedAt: Date.now()
+      }
+    };
+  }
+
+  // 3. School Supervisor Code (SUP-...)
+  if (cleanUpper.startsWith('SUP-')) {
+    const res = await verifySupervisorCode(cleanUpper, config);
+    if (!res.ok) {
+      return { ok: false, error: res.error || 'كود مشرف المدرسة غير صحيح.' };
+    }
+    return {
+      ok: true,
+      session: {
+        role: 'supervisor',
+        displayName: res.displayName,
+        supervisorMode: 'school',
+        schoolIdBound: res.schoolIdBound || config.schoolId,
+        remembered: rememberOnDevice,
+        authenticatedAt: Date.now()
+      }
+    };
+  }
+
+  // 4. Ambiguous / Short Codes: check Admin Passcode -> Supervisor -> Teacher automatically!
+  const adminTry = await verifyAdminPasscode(cleanRaw, config);
+  if (adminTry.ok) {
+    return {
+      ok: true,
+      session: {
+        role: 'admin',
+        displayName: adminTry.displayName,
+        isOfflineStandalone: false,
+        schoolIdBound: config.schoolId,
+        remembered: rememberOnDevice,
+        authenticatedAt: Date.now()
+      }
+    };
+  }
+
+  const supTry = await verifySupervisorCode(cleanRaw, config);
+  if (supTry.ok) {
+    return {
+      ok: true,
+      session: {
+        role: 'supervisor',
+        displayName: supTry.displayName,
+        supervisorMode: 'school',
+        schoolIdBound: supTry.schoolIdBound || config.schoolId,
+        remembered: rememberOnDevice,
+        authenticatedAt: Date.now()
+      }
+    };
+  }
+
+  const teacherTry = await verifyTeacherCode(cleanRaw, config);
+  if (teacherTry.ok && teacherTry.assignments) {
+    return {
+      ok: true,
+      session: {
+        role: 'teacher',
+        displayName: teacherTry.teacherName || 'أستاذ المادة',
+        schoolIdBound: config.schoolId,
+        teacherId: teacherTry.teacherId,
+        teacherCode: cleanUpper,
+        teacherAssignments: teacherTry.assignments,
+        remembered: rememberOnDevice,
+        authenticatedAt: Date.now()
+      }
+    };
+  }
+
+  return {
+    ok: false,
+    error: 'الرمز المدخل غير معروف أو غير صحيح. تأكد من إدخال رمز معتمد (BOSS / MLK / SUP / كود أستاذ)، أو ادخل بدون رمز للوضع المستقل.'
+  };
+}
 
 export type DesktopRole = 'admin' | 'directorate' | 'supervisor' | 'teacher';
 

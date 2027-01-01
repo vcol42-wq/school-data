@@ -91,6 +91,99 @@ export interface CloudSubjectBalanceSummary {
   urgent_need_label?: string;
 }
 
+export interface CloudOutOfSpecTeacher {
+  staff_code?: string;
+  name: string;
+  original_specialization: string;
+  taught_subjects: string[];
+  out_of_spec_lessons: number;
+  total_assigned_lessons: number;
+}
+
+export interface CloudSubjectResultStat {
+  subject: string;
+  evaluated_count: number;
+  passed_count: number;
+  failed_count: number;
+  pass_rate_pct: number;
+  average_score: number;
+}
+
+export interface CloudSchoolAcademicStats {
+  total_students: number;
+  sections_count: number;
+  avg_students_per_section: number;
+  vacant_classrooms: number;
+  grade_distribution: { grade: string; students_count: number; sections_count: number }[];
+  teaching_staff_count: number;
+  principal_count: number;
+  vice_principal_count: number;
+  counselor_count: number;
+  admin_staff_count: number;
+  on_leave_count: number;
+  transferred_out_count: number;
+  special_duty_count: number;
+  avg_teacher_quota: number;
+  out_of_spec_teachers_count: number;
+  out_of_spec_lessons_total: number;
+  out_of_spec_teachers: CloudOutOfSpecTeacher[];
+  total_required_lessons: number;
+  total_assigned_lessons: number;
+  total_unassigned_lessons: number;
+  schedule_coverage_pct: number;
+  evaluated_students_count: number;
+  passed_students_count: number;
+  makeup_students_count: number;
+  failed_students_count: number;
+  pass_rate_pct: number;
+  fail_rate_pct: number;
+  subject_results: CloudSubjectResultStat[];
+  total_absences_recorded: number;
+  students_with_absences_count: number;
+  high_absence_students_count: number;
+  avg_absences_per_student: number;
+}
+
+export interface DirectorateExecutiveStatistics {
+  schoolsCount: number;
+  totalStudents: number;
+  totalSections: number;
+  avgStudentsPerSection: number;
+  totalVacantClassrooms: number;
+  totalClassrooms: number;
+  totalStaffAll: number;
+  teachingStaffCount: number;
+  principalCount: number;
+  vicePrincipalCount: number;
+  counselorCount: number;
+  adminStaffCount: number;
+  onLeaveCount: number;
+  transferredOutCount: number;
+  specialDutyCount: number;
+  avgTeacherQuota: number;
+  outOfSpecTeachersCount: number;
+  outOfSpecLessonsTotal: number;
+  outOfSpecTeachers: (CloudOutOfSpecTeacher & { schoolId: string; schoolName: string })[];
+  totalRequiredLessons: number;
+  totalAssignedLessons: number;
+  totalUnassignedLessons: number;
+  scheduleCoveragePct: number;
+  evaluatedStudentsCount: number;
+  passedStudentsCount: number;
+  makeupStudentsCount: number;
+  failedStudentsCount: number;
+  passRatePct: number;
+  makeupRatePct: number;
+  failRatePct: number;
+  subjectResults: CloudSubjectResultStat[];
+  totalAbsencesRecorded: number;
+  studentsWithAbsencesCount: number;
+  highAbsenceStudentsCount: number;
+  avgAbsencesPerStudent: number;
+  gradeDistribution: { grade: string; studentsCount: number; sectionsCount: number }[];
+  specializationCounts: { subject: string; teachersCount: number; surplusCount: number; vacancyCount: number; urgentCount: number }[];
+}
+
 export interface CloudStaffingSnapshot {
   version: number;
   updated_at: string;
@@ -116,6 +209,7 @@ export interface CloudStaffingSnapshot {
   vacancy_subjects_count: number;
   staff: CloudStaffMemberSummary[];
   subject_summary: CloudSubjectBalanceSummary[];
+  academic_stats?: CloudSchoolAcademicStats;
 }
 
 export interface DirectorateMobileCodeResponse {
@@ -692,8 +786,187 @@ export function buildCloudStaffingSnapshot(
       });
     });
 
+  // Compute ultra-lean Academic, Absence & Out-of-Specialization Statistics (ZERO student names or individual grades!)
+  const outOfSpecMap = new Map<string, CloudOutOfSpecTeacher>();
+  scheduleSubjectTeacherLessons.forEach((teacherMap, taughtSub) => {
+    teacherMap.forEach((lessonCnt, teacherNorm) => {
+      const matchedStaff = staffSummaries.find((st) => {
+        const sn = normalizeText(st.name);
+        return sn === teacherNorm || sn.startsWith(teacherNorm + ' ') || teacherNorm.startsWith(sn + ' ');
+      });
+      if (!matchedStaff) return;
+      const specStd = standardizeSubjectName(matchedStaff.specialization || '');
+      if (!specStd || isNonTeachingSubject(specStd) || normalizeText(specStd) === 'عام') return;
+      if (normalizeText(specStd) !== normalizeText(taughtSub)) {
+        const key = matchedStaff.staff_code || normalizeText(matchedStaff.name);
+        const cur = outOfSpecMap.get(key) || {
+          staff_code: matchedStaff.staff_code || '',
+          name: matchedStaff.name,
+          original_specialization: specStd,
+          taught_subjects: [],
+          out_of_spec_lessons: 0,
+          total_assigned_lessons: matchedStaff.assigned_lessons
+        };
+        if (!cur.taught_subjects.includes(taughtSub)) {
+          cur.taught_subjects.push(taughtSub);
+        }
+        cur.out_of_spec_lessons += lessonCnt;
+        outOfSpecMap.set(key, cur);
+      }
+    });
+  });
+  // Also catch staff whose explicit `actual_subject` differs from `specialization` when no schedule cell caught them
+  staffSummaries.forEach((st) => {
+    if (!st.counts_in_subject || st.assigned_lessons <= 0) return;
+    const specStd = standardizeSubjectName(st.specialization || '');
+    const actStd = standardizeSubjectName(st.actual_subject || '');
+    if (!specStd || !actStd || isNonTeachingSubject(specStd) || isNonTeachingSubject(actStd) || normalizeText(specStd) === 'عام') return;
+    if (normalizeText(specStd) !== normalizeText(actStd)) {
+      const key = st.staff_code || normalizeText(st.name);
+      if (!outOfSpecMap.has(key)) {
+        outOfSpecMap.set(key, {
+          staff_code: st.staff_code || '',
+          name: st.name,
+          original_specialization: specStd,
+          taught_subjects: [actStd],
+          out_of_spec_lessons: st.assigned_lessons,
+          total_assigned_lessons: st.assigned_lessons
+        });
+      }
+    }
+  });
+  const outOfSpecTeachers = Array.from(outOfSpecMap.values()).sort((a, b) => b.out_of_spec_lessons - a.out_of_spec_lessons);
+
+  // Grade distribution & Absences + Pass / Makeup / Fail aggregates
+  const gradeMap = new Map<string, { studentsCount: number; sections: Set<string> }>();
+  const subjectScoreAgg = new Map<string, { evaluated: number; passed: number; failed: number; scoreSum: number }>();
+  let evaluatedStudentsCount = 0;
+  let passedStudentsCount = 0;
+  let makeupStudentsCount = 0;
+  let failedStudentsCount = 0;
+  let totalAbsencesRecorded = 0;
+  let studentsWithAbsencesCount = 0;
+  let highAbsenceStudentsCount = 0;
+
+  activeStudents.forEach((std) => {
+    const gradeName = (std.currentGrade || 'غير محدد').trim();
+    const secName = (std.section || 'أ').trim();
+    const gRec = gradeMap.get(gradeName) || { studentsCount: 0, sections: new Set<string>() };
+    gRec.studentsCount += 1;
+    gRec.sections.add(secName);
+    gradeMap.set(gradeName, gRec);
+
+    const abs = Math.max(0, Number(std.absencesCount) || 0);
+    totalAbsencesRecorded += abs;
+    if (abs > 0) studentsWithAbsencesCount += 1;
+    if (abs >= 7) highAbsenceStudentsCount += 1;
+
+    const marks = Array.isArray(std.marksHistory) ? std.marksHistory : [];
+    const targetYear = std.registrationYear || (marks[marks.length - 1]?.year ?? '');
+    const yearMarks = targetYear ? marks.filter((m) => !m.year || m.year === targetYear) : marks;
+
+    let studentEvaluatedSubjects = 0;
+    let studentFailedSubjects = 0;
+
+    yearMarks.forEach((m) => {
+      const candidates = [
+        m.finalGrade,
+        m.secondRound,
+        m.final,
+        m.total,
+        m.yearlyEffort,
+        m.annualAverage,
+        m.midtermFinalGrade,
+        m.midtermTotal,
+        m.midterm,
+        m.term2Avg,
+        m.secondSemester,
+        m.term1Avg,
+        m.firstSemester
+      ];
+      const numericScore = candidates.find((v) => typeof v === 'number' && !Number.isNaN(v) && v > 0);
+      if (typeof numericScore !== 'number') return;
+
+      const subName = standardizeSubjectName(m.subject || 'عام');
+      studentEvaluatedSubjects += 1;
+      const isPass = numericScore >= 50;
+      if (!isPass) studentFailedSubjects += 1;
+
+      const agg = subjectScoreAgg.get(subName) || { evaluated: 0, passed: 0, failed: 0, scoreSum: 0 };
+      agg.evaluated += 1;
+      if (isPass) agg.passed += 1;
+      else agg.failed += 1;
+      agg.scoreSum += numericScore;
+      subjectScoreAgg.set(subName, agg);
+    });
+
+    if (studentEvaluatedSubjects > 0) {
+      evaluatedStudentsCount += 1;
+      if (studentFailedSubjects === 0) passedStudentsCount += 1;
+      else if (studentFailedSubjects <= 2) makeupStudentsCount += 1;
+      else failedStudentsCount += 1;
+    }
+  });
+
+  const subjectResults: CloudSubjectResultStat[] = Array.from(subjectScoreAgg.entries())
+    .map(([subject, v]) => ({
+      subject,
+      evaluated_count: v.evaluated,
+      passed_count: v.passed,
+      failed_count: v.failed,
+      pass_rate_pct: v.evaluated > 0 ? Math.round((v.passed / v.evaluated) * 1000) / 10 : 0,
+      average_score: v.evaluated > 0 ? Math.round((v.scoreSum / v.evaluated) * 10) / 10 : 0
+    }))
+    .sort((a, b) => a.pass_rate_pct - b.pass_rate_pct);
+
+  const teachingStaff = staffSummaries.filter((s) => s.counts_in_subject);
+  const totalReqLessons = subjectSummary.reduce((acc, s) => acc + s.required_lessons, 0);
+  const totalUnassignedLessons = subjectSummary.reduce((acc, s) => acc + (s.unassigned_lessons || 0), 0);
+  const totalAssignedLessons = Math.max(0, totalReqLessons - totalUnassignedLessons);
+
+  const academicStats: CloudSchoolAcademicStats = {
+    total_students: activeStudents.length,
+    sections_count: sectionsCount,
+    avg_students_per_section: sectionsCount > 0 ? Math.round((activeStudents.length / sectionsCount) * 10) / 10 : 0,
+    vacant_classrooms: Number(config.vacantClassrooms) || 0,
+    grade_distribution: Array.from(gradeMap.entries())
+      .map(([grade, v]) => ({ grade, students_count: v.studentsCount, sections_count: v.sections.size }))
+      .sort((a, b) => a.grade.localeCompare(b.grade, 'ar')),
+    teaching_staff_count: teachingStaff.length,
+    principal_count: staffSummaries.filter((s) => s.duty_category === 'principal').length,
+    vice_principal_count: staffSummaries.filter((s) => s.duty_category === 'vice_principal').length,
+    counselor_count: staffSummaries.filter((s) => s.duty_category === 'counselor').length,
+    admin_staff_count: staffSummaries.filter((s) => s.duty_category === 'admin_staff').length,
+    on_leave_count: staffSummaries.filter((s) => s.duty_category === 'on_leave').length,
+    transferred_out_count: staffSummaries.filter((s) => s.duty_category === 'transferred_out').length,
+    special_duty_count: staffSummaries.filter((s) => s.duty_category === 'special_duty').length,
+    avg_teacher_quota:
+      teachingStaff.length > 0
+        ? Math.round((teachingStaff.reduce((acc, t) => acc + t.assigned_lessons, 0) / teachingStaff.length) * 10) / 10
+        : 0,
+    out_of_spec_teachers_count: outOfSpecTeachers.length,
+    out_of_spec_lessons_total: outOfSpecTeachers.reduce((acc, t) => acc + t.out_of_spec_lessons, 0),
+    out_of_spec_teachers: outOfSpecTeachers,
+    total_required_lessons: totalReqLessons,
+    total_assigned_lessons: totalAssignedLessons,
+    total_unassigned_lessons: totalUnassignedLessons,
+    schedule_coverage_pct: totalReqLessons > 0 ? Math.round((totalAssignedLessons / totalReqLessons) * 1000) / 10 : 100,
+    evaluated_students_count: evaluatedStudentsCount,
+    passed_students_count: passedStudentsCount,
+    makeup_students_count: makeupStudentsCount,
+    failed_students_count: failedStudentsCount,
+    pass_rate_pct: evaluatedStudentsCount > 0 ? Math.round((passedStudentsCount / evaluatedStudentsCount) * 1000) / 10 : 0,
+    fail_rate_pct: evaluatedStudentsCount > 0 ? Math.round(((failedStudentsCount + makeupStudentsCount) / evaluatedStudentsCount) * 1000) / 10 : 0,
+    subject_results: subjectResults,
+    total_absences_recorded: totalAbsencesRecorded,
+    students_with_absences_count: studentsWithAbsencesCount,
+    high_absence_students_count: highAbsenceStudentsCount,
+    avg_absences_per_student:
+      activeStudents.length > 0 ? Math.round((totalAbsencesRecorded / activeStudents.length) * 10) / 10 : 0
+  };
+
   return {
-    version: 1,
+    version: 2,
     updated_at: new Date().toISOString(),
     school_id: schoolId,
     school_name: (config.schoolName || 'مدرسة غير مسماة').trim(),
@@ -713,7 +986,8 @@ export function buildCloudStaffingSnapshot(
     surplus_subjects_count: subjectSummary.filter((s) => s.status === 'surplus').length,
     vacancy_subjects_count: subjectSummary.filter((s) => s.status === 'vacancy').length,
     staff: staffSummaries,
-    subject_summary: subjectSummary
+    subject_summary: subjectSummary,
+    academic_stats: academicStats
   };
 }
 
@@ -1050,7 +1324,8 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
         surplus_subjects_count: subjectArr.filter((s) => s.status === 'surplus').length,
         vacancy_subjects_count: subjectArr.filter((s) => s.status === 'vacancy').length,
         staff: staffArr,
-        subject_summary: subjectArr
+        subject_summary: subjectArr,
+        academic_stats: snap.academic_stats && typeof snap.academic_stats === 'object' ? snap.academic_stats : undefined
       };
     });
 
@@ -1570,5 +1845,206 @@ export function generateCloudAutoSettlementPlan(schools: CloudStaffingSnapshot[]
     coveredUrgentCount: coveredUrgentKeys.size,
     totalHoursCovered,
     generatedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Rolls up ANY list of schools (Single School -> Sub-Directorate -> General Directorate -> National Ministry)
+ * into one unified, ultra-lean executive statistics report (ZERO student names or individual grades needed!).
+ */
+export function aggregateDirectorateStatistics(
+  schools: CloudStaffingSnapshot[]
+): DirectorateExecutiveStatistics {
+  let totalStudents = 0;
+  let totalSections = 0;
+  let totalVacantClassrooms = 0;
+  let totalClassrooms = 0;
+
+  let totalStaffAll = 0;
+  let teachingStaffCount = 0;
+  let principalCount = 0;
+  let vicePrincipalCount = 0;
+  let counselorCount = 0;
+  let adminStaffCount = 0;
+  let onLeaveCount = 0;
+  let transferredOutCount = 0;
+  let specialDutyCount = 0;
+  let totalTeacherAssignedForAvg = 0;
+
+  let totalRequiredLessons = 0;
+  let totalAssignedLessons = 0;
+  let totalUnassignedLessons = 0;
+
+  let evaluatedStudentsCount = 0;
+  let passedStudentsCount = 0;
+  let makeupStudentsCount = 0;
+  let failedStudentsCount = 0;
+
+  let totalAbsencesRecorded = 0;
+  let studentsWithAbsencesCount = 0;
+  let highAbsenceStudentsCount = 0;
+
+  const outOfSpecTeachers: (CloudOutOfSpecTeacher & { schoolId: string; schoolName: string })[] = [];
+  const gradeMap = new Map<string, { studentsCount: number; sectionsCount: number }>();
+  const subjectResultMap = new Map<string, { evaluated: number; passed: number; failed: number; weightedScore: number }>();
+  const specMap = new Map<string, { teachersCount: number; surplusCount: number; vacancyCount: number; urgentCount: number }>();
+
+  schools.forEach((s) => {
+    const st = s.academic_stats;
+    totalStudents += st?.total_students ?? Number(s.students_count || 0);
+    totalSections += st?.sections_count ?? Number(s.sections_count || 0);
+    totalVacantClassrooms += st?.vacant_classrooms ?? Number(s.vacant_classrooms || 0);
+    totalClassrooms += Number(s.total_classrooms || s.sections_count || 0);
+
+    const staffList = Array.isArray(s.staff) ? s.staff : [];
+    totalStaffAll += staffList.length;
+
+    const schoolTeaching = staffList.filter((m) => m.counts_in_subject);
+    teachingStaffCount += st?.teaching_staff_count ?? schoolTeaching.length;
+    principalCount += st?.principal_count ?? staffList.filter((m) => m.duty_category === 'principal').length;
+    vicePrincipalCount += st?.vice_principal_count ?? staffList.filter((m) => m.duty_category === 'vice_principal').length;
+    counselorCount += st?.counselor_count ?? staffList.filter((m) => m.duty_category === 'counselor').length;
+    adminStaffCount += st?.admin_staff_count ?? staffList.filter((m) => m.duty_category === 'admin_staff').length;
+    onLeaveCount += st?.on_leave_count ?? staffList.filter((m) => m.duty_category === 'on_leave').length;
+    transferredOutCount += st?.transferred_out_count ?? staffList.filter((m) => m.duty_category === 'transferred_out').length;
+    specialDutyCount += st?.special_duty_count ?? staffList.filter((m) => m.duty_category === 'special_duty').length;
+    totalTeacherAssignedForAvg += schoolTeaching.reduce((acc, m) => acc + Number(m.assigned_lessons || 0), 0);
+
+    // Out-of-specialization teachers (use precomputed snapshot or derive from staff specialization vs actual_subject)
+    if (st && Array.isArray(st.out_of_spec_teachers) && st.out_of_spec_teachers.length > 0) {
+      st.out_of_spec_teachers.forEach((o) => {
+        outOfSpecTeachers.push({ ...o, schoolId: s.school_id, schoolName: s.school_name });
+      });
+    } else {
+      staffList.forEach((m) => {
+        if (!m.counts_in_subject || Number(m.assigned_lessons || 0) <= 0) return;
+        const specStd = standardizeSubjectName(m.specialization || '');
+        const actStd = standardizeSubjectName(m.actual_subject || '');
+        if (!specStd || !actStd || isNonTeachingSubject(specStd) || isNonTeachingSubject(actStd) || normalizeText(specStd) === 'عام') return;
+        if (normalizeText(specStd) !== normalizeText(actStd)) {
+          outOfSpecTeachers.push({
+            staff_code: m.staff_code || '',
+            name: m.name,
+            original_specialization: specStd,
+            taught_subjects: [actStd],
+            out_of_spec_lessons: Number(m.assigned_lessons || 0),
+            total_assigned_lessons: Number(m.assigned_lessons || 0),
+            schoolId: s.school_id,
+            schoolName: s.school_name
+          });
+        }
+      });
+    }
+
+    // Subject & specialization totals
+    const subs = Array.isArray(s.subject_summary) ? s.subject_summary : [];
+    const schoolReq = st?.total_required_lessons ?? subs.reduce((acc, b) => acc + Number(b.required_lessons || 0), 0);
+    const schoolUnass = st?.total_unassigned_lessons ?? subs.reduce((acc, b) => acc + Number(b.unassigned_lessons || 0), 0);
+    totalRequiredLessons += schoolReq;
+    totalUnassignedLessons += schoolUnass;
+    totalAssignedLessons += st?.total_assigned_lessons ?? Math.max(0, schoolReq - schoolUnass);
+
+    schoolTeaching.forEach((m) => {
+      const subName = standardizeSubjectName(m.actual_subject || m.specialization || 'عام');
+      if (!subName || isNonTeachingSubject(subName)) return;
+      const cur = specMap.get(subName) || { teachersCount: 0, surplusCount: 0, vacancyCount: 0, urgentCount: 0 };
+      cur.teachersCount += 1;
+      specMap.set(subName, cur);
+    });
+    subs.forEach((b) => {
+      const subName = standardizeSubjectName(b.subject || 'عام');
+      if (!subName || isNonTeachingSubject(subName)) return;
+      const cur = specMap.get(subName) || { teachersCount: 0, surplusCount: 0, vacancyCount: 0, urgentCount: 0 };
+      if (b.status === 'surplus') cur.surplusCount += 1;
+      if (b.status === 'vacancy') cur.vacancyCount += 1;
+      if (b.urgent_need || Number(b.unassigned_lessons || 0) > 0) cur.urgentCount += 1;
+      specMap.set(subName, cur);
+    });
+
+    if (st) {
+      evaluatedStudentsCount += Number(st.evaluated_students_count || 0);
+      passedStudentsCount += Number(st.passed_students_count || 0);
+      makeupStudentsCount += Number(st.makeup_students_count || 0);
+      failedStudentsCount += Number(st.failed_students_count || 0);
+
+      totalAbsencesRecorded += Number(st.total_absences_recorded || 0);
+      studentsWithAbsencesCount += Number(st.students_with_absences_count || 0);
+      highAbsenceStudentsCount += Number(st.high_absence_students_count || 0);
+
+      (st.grade_distribution || []).forEach((g) => {
+        const cur = gradeMap.get(g.grade) || { studentsCount: 0, sectionsCount: 0 };
+        cur.studentsCount += Number(g.students_count || 0);
+        cur.sectionsCount += Number(g.sections_count || 0);
+        gradeMap.set(g.grade, cur);
+      });
+
+      (st.subject_results || []).forEach((sr) => {
+        const cur = subjectResultMap.get(sr.subject) || { evaluated: 0, passed: 0, failed: 0, weightedScore: 0 };
+        cur.evaluated += Number(sr.evaluated_count || 0);
+        cur.passed += Number(sr.passed_count || 0);
+        cur.failed += Number(sr.failed_count || 0);
+        cur.weightedScore += Number(sr.average_score || 0) * Number(sr.evaluated_count || 0);
+        subjectResultMap.set(sr.subject, cur);
+      });
+    }
+  });
+
+  const subjectResults: CloudSubjectResultStat[] = Array.from(subjectResultMap.entries())
+    .map(([subject, v]) => ({
+      subject,
+      evaluated_count: v.evaluated,
+      passed_count: v.passed,
+      failed_count: v.failed,
+      pass_rate_pct: v.evaluated > 0 ? Math.round((v.passed / v.evaluated) * 1000) / 10 : 0,
+      average_score: v.evaluated > 0 ? Math.round((v.weightedScore / v.evaluated) * 10) / 10 : 0
+    }))
+    .sort((a, b) => a.pass_rate_pct - b.pass_rate_pct);
+
+  const specializationCounts = Array.from(specMap.entries())
+    .map(([subject, v]) => ({ subject, ...v }))
+    .sort((a, b) => b.teachersCount - a.teachersCount || a.subject.localeCompare(b.subject, 'ar'));
+
+  const gradeDistribution = Array.from(gradeMap.entries())
+    .map(([grade, v]) => ({ grade, studentsCount: v.studentsCount, sectionsCount: v.sectionsCount }))
+    .sort((a, b) => a.grade.localeCompare(b.grade, 'ar'));
+
+  return {
+    schoolsCount: schools.length,
+    totalStudents,
+    totalSections,
+    avgStudentsPerSection: totalSections > 0 ? Math.round((totalStudents / totalSections) * 10) / 10 : 0,
+    totalVacantClassrooms,
+    totalClassrooms,
+    totalStaffAll,
+    teachingStaffCount,
+    principalCount,
+    vicePrincipalCount,
+    counselorCount,
+    adminStaffCount,
+    onLeaveCount,
+    transferredOutCount,
+    specialDutyCount,
+    avgTeacherQuota: teachingStaffCount > 0 ? Math.round((totalTeacherAssignedForAvg / teachingStaffCount) * 10) / 10 : 0,
+    outOfSpecTeachersCount: outOfSpecTeachers.length,
+    outOfSpecLessonsTotal: outOfSpecTeachers.reduce((acc, t) => acc + Number(t.out_of_spec_lessons || 0), 0),
+    outOfSpecTeachers: outOfSpecTeachers.sort((a, b) => b.out_of_spec_lessons - a.out_of_spec_lessons),
+    totalRequiredLessons,
+    totalAssignedLessons,
+    totalUnassignedLessons,
+    scheduleCoveragePct: totalRequiredLessons > 0 ? Math.round((totalAssignedLessons / totalRequiredLessons) * 1000) / 10 : 100,
+    evaluatedStudentsCount,
+    passedStudentsCount,
+    makeupStudentsCount,
+    failedStudentsCount,
+    passRatePct: evaluatedStudentsCount > 0 ? Math.round((passedStudentsCount / evaluatedStudentsCount) * 1000) / 10 : 0,
+    makeupRatePct: evaluatedStudentsCount > 0 ? Math.round((makeupStudentsCount / evaluatedStudentsCount) * 1000) / 10 : 0,
+    failRatePct: evaluatedStudentsCount > 0 ? Math.round((failedStudentsCount / evaluatedStudentsCount) * 1000) / 10 : 0,
+    subjectResults,
+    totalAbsencesRecorded,
+    studentsWithAbsencesCount,
+    highAbsenceStudentsCount,
+    avgAbsencesPerStudent: totalStudents > 0 ? Math.round((totalAbsencesRecorded / totalStudents) * 10) / 10 : 0,
+    gradeDistribution,
+    specializationCounts
   };
 }
