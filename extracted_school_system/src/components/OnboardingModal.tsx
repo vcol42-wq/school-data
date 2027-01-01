@@ -34,6 +34,7 @@ import {
   getLocalLicense,
   parseOrgStampFromKey
 } from '../utils/licenseService';
+import { fetchDynamicSubDirectorates } from '../data/iraqOrgHierarchy';
 import { generateUniqueSchoolCodes, isDummyOrPlaceholderCode } from '../utils/pairingCodeGenerator';
 import { defaultAppConfig } from '../data/initialData';
 
@@ -269,6 +270,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       let generatedStudentCode = '';
 
       const activeLicenseKey = licenseKeyInput.trim().toUpperCase() || getLocalLicense()?.license_key || '';
+      const initialStamp = activeLicenseKey ? parseOrgStampFromKey(activeLicenseKey) : null;
+      if (initialStamp && initialStamp.governorateCode !== 'ALL' && initialStamp.districtCode !== 'ALL') {
+        await fetchDynamicSubDirectorates(initialStamp.governorateCode);
+      }
       const orgStamp = activeLicenseKey ? parseOrgStampFromKey(activeLicenseKey) : null;
       const stampedGovCode = orgStamp && orgStamp.governorateCode !== 'ALL' ? orgStamp.governorateCode : '';
       const stampedDistCode = orgStamp && orgStamp.districtCode !== 'ALL' ? orgStamp.districtCode : '';

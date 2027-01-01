@@ -1,290 +1,139 @@
 /**
- * Canonical National Educational Hierarchy Registry (العراق — وزارة التربية)
- * 4-Tier Hierarchy: Country (IQ) -> General Directorate / Governorate (e.g. DYL) -> Sub-Directorate / District (e.g. KHL) -> School
- *
- * Strictly synchronized with `supabase_national_hierarchy_v2.sql` and Master KeyGen (`OrgHierarchyRegistry.kt`)
- * so provider-stamped keys eliminate 100% of spelling/naming mismatches across sub-directorates and governorates.
+ * Canonical Iraqi National Educational Hierarchy Registry
+ * Strictly National Constants Only (Zero hardcoded regional bias):
+ *   Level 1: Country / Ministry (IQ)
+ *   Level 2: 18 Provinces (المحافظات الثابتة)
+ *   Level 3: 23 General Directorates (المديريات العامة الثابتة — 6 في بغداد + 1 لكل محافظة)
+ *   Level 4: Sub-Directorates / Districts (المديريات الفرعية — ديناميكية تُسحب حياً من Supabase `org_units`!)
  */
+
+import { getSupabase } from '../utils/supabaseClient';
 
 export type OrgScopeLevel = 'district' | 'governorate' | 'national';
 
 export interface OrgDistrict {
-  code: string;     // Short code stamped in keys, e.g. 'KHL', 'MQD', 'BLD', 'KHQ', 'BCQ'
-  fullCode: string; // e.g. 'DYL-KHL'
+  code: string;     // Dynamic canonical code stamped in keys, e.g. 'D01', 'D02'
+  fullCode: string; // e.g. 'DYL-D01'
   nameAr: string;
 }
 
-export interface OrgGovernorate {
-  code: string;     // 3-letter canonical code, e.g. 'DYL', 'BSR', 'KR1'
+export interface OrgGeneralDirectorate {
+  code: string;         // Canonical fixed code, e.g. 'DYL', 'KR1', 'BSR'
+  provinceCode: string; // e.g. 'PRV-DYL', 'PRV-BGD'
+  provinceNameAr: string;
   nameAr: string;
   shortNameAr: string;
-  districts: OrgDistrict[];
+  districts: OrgDistrict[]; // Loaded dynamically from Supabase `org_units`
+}
+
+export interface OrgProvince {
+  code: string;
+  nameAr: string;
+  generalDirectorates: OrgGeneralDirectorate[];
 }
 
 export interface ParsedOrgStamp {
   scopeLevel: OrgScopeLevel;
   countryCode: string;
-  governorateCode: string; // 'ALL' for national
-  districtCode: string;    // 'ALL' for governorate/national
+  governorateCode: string; // General Directorate code (e.g. 'DYL', 'KR1') or 'ALL'
+  districtCode: string;    // Dynamic Sub-Directorate short code (e.g. 'D01') or 'ALL'
   governorateNameAr: string;
   districtNameAr: string;
   scopeLabelAr: string;
   isProviderStamped: boolean;
 }
 
-export const IRAQ_ORG_HIERARCHY: OrgGovernorate[] = [
-  {
-    code: 'DYL',
-    nameAr: 'المديرية العامة لتربية ديالى',
-    shortNameAr: 'ديالى',
-    districts: [
-      { code: 'BCQ', fullCode: 'DYL-BCQ', nameAr: 'قسم تربية بعقوبة (المركز)' },
-      { code: 'KHL', fullCode: 'DYL-KHL', nameAr: 'قسم تربية الخالص' },
-      { code: 'MQD', fullCode: 'DYL-MQD', nameAr: 'قسم تربية المقدادية' },
-      { code: 'BLD', fullCode: 'DYL-BLD', nameAr: 'قسم تربية بلدروز' },
-      { code: 'KHQ', fullCode: 'DYL-KHQ', nameAr: 'قسم تربية خانقين' },
-      { code: 'KFR', fullCode: 'DYL-KFR', nameAr: 'قسم تربية كفري' },
-      { code: 'MND', fullCode: 'DYL-MND', nameAr: 'قسم تربية مندلي' },
-      { code: 'QRT', fullCode: 'DYL-QRT', nameAr: 'قسم تربية قرة تبة' },
-      { code: 'SDY', fullCode: 'DYL-SDY', nameAr: 'قسم تربية جلولاء والسعدية' },
-      { code: 'BHR', fullCode: 'DYL-BHR', nameAr: 'قسم تربية بهرز وكنعان' },
-      { code: 'MNZ', fullCode: 'DYL-MNZ', nameAr: 'قسم تربية المنصورية' },
-      { code: 'WJH', fullCode: 'DYL-WJH', nameAr: 'قسم تربية الوجيهية وأبي صيدا' },
-      { code: 'BNS', fullCode: 'DYL-BNS', nameAr: 'قسم تربية خان بني سعد' }
-    ]
-  },
-  {
-    code: 'KR1',
-    nameAr: 'المديرية العامة لتربية بغداد / الكرخ الأولى',
-    shortNameAr: 'الكرخ الأولى',
-    districts: [
-      { code: 'CTR', fullCode: 'KR1-CTR', nameAr: 'قسم المركز' },
-      { code: 'MNX', fullCode: 'KR1-MNX', nameAr: 'قسم المنصور' },
-      { code: 'ABG', fullCode: 'KR1-ABG', nameAr: 'قسم أبو غريب' }
-    ]
-  },
-  {
-    code: 'KR2',
-    nameAr: 'المديرية العامة لتربية بغداد / الكرخ الثانية',
-    shortNameAr: 'الكرخ الثانية',
-    districts: [
-      { code: 'CTR', fullCode: 'KR2-CTR', nameAr: 'قسم المركز والدورة' },
-      { code: 'BYA', fullCode: 'KR2-BYA', nameAr: 'قسم البياع' },
-      { code: 'MHM', fullCode: 'KR2-MHM', nameAr: 'قسم المحمودية' }
-    ]
-  },
-  {
-    code: 'KR3',
-    nameAr: 'المديرية العامة لتربية بغداد / الكرخ الثالثة',
-    shortNameAr: 'الكرخ الثالثة',
-    districts: [
-      { code: 'KDM', fullCode: 'KR3-KDM', nameAr: 'قسم الكاظمية' },
-      { code: 'SHL', fullCode: 'KR3-SHL', nameAr: 'قسم الشعلة' },
-      { code: 'TRM', fullCode: 'KR3-TRM', nameAr: 'قسم الطارمية' }
-    ]
-  },
-  {
-    code: 'RS1',
-    nameAr: 'المديرية العامة لتربية بغداد / الرصافة الأولى',
-    shortNameAr: 'الرصافة الأولى',
-    districts: [
-      { code: 'ADM', fullCode: 'RS1-ADM', nameAr: 'قسم الأعظمية' },
-      { code: 'SHB', fullCode: 'RS1-SHB', nameAr: 'قسم الشعب' },
-      { code: 'HSS', fullCode: 'RS1-HSS', nameAr: 'قسم الحسينية' }
-    ]
-  },
-  {
-    code: 'RS2',
-    nameAr: 'المديرية العامة لتربية بغداد / الرصافة الثانية',
-    shortNameAr: 'الرصافة الثانية',
-    districts: [
-      { code: 'BGD', fullCode: 'RS2-BGD', nameAr: 'قسم بغداد الجديدة' },
-      { code: 'MDN', fullCode: 'RS2-MDN', nameAr: 'قسم المدائن' },
-      { code: 'ZFR', fullCode: 'RS2-ZFR', nameAr: 'قسم الزعفرانية' }
-    ]
-  },
-  {
-    code: 'RS3',
-    nameAr: 'المديرية العامة لتربية بغداد / الرصافة الثالثة',
-    shortNameAr: 'الرصافة الثالثة',
-    districts: [
-      { code: 'SD1', fullCode: 'RS3-SD1', nameAr: 'قسم مدينة الصدر الأولى' },
-      { code: 'SD2', fullCode: 'RS3-SD2', nameAr: 'قسم مدينة الصدر الثانية' }
-    ]
-  },
-  {
-    code: 'BSR',
-    nameAr: 'المديرية العامة لتربية البصرة',
-    shortNameAr: 'البصرة',
-    districts: [
-      { code: 'CTR', fullCode: 'BSR-CTR', nameAr: 'قسم مركز البصرة' },
-      { code: 'ZBR', fullCode: 'BSR-ZBR', nameAr: 'قسم الزبير' },
-      { code: 'QRN', fullCode: 'BSR-QRN', nameAr: 'قسم القرنة' },
-      { code: 'SHT', fullCode: 'BSR-SHT', nameAr: 'قسم شط العرب' },
-      { code: 'ABK', fullCode: 'BSR-ABK', nameAr: 'قسم أبي الخصيب' },
-      { code: 'FAW', fullCode: 'BSR-FAW', nameAr: 'قسم الفاو' }
-    ]
-  },
-  {
-    code: 'NIN',
-    nameAr: 'المديرية العامة لتربية نينوى',
-    shortNameAr: 'نينوى',
-    districts: [
-      { code: 'CTR', fullCode: 'NIN-CTR', nameAr: 'قسم مركز الموصل' },
-      { code: 'TLA', fullCode: 'NIN-TLA', nameAr: 'قسم تلعفر' },
-      { code: 'HMD', fullCode: 'NIN-HMD', nameAr: 'قسم الحمدانية' },
-      { code: 'SNJ', fullCode: 'NIN-SNJ', nameAr: 'قسم سنجار' }
-    ]
-  },
-  {
-    code: 'SLH',
-    nameAr: 'المديرية العامة لتربية صلاح الدين',
-    shortNameAr: 'صلاح الدين',
-    districts: [
-      { code: 'TKR', fullCode: 'SLH-TKR', nameAr: 'قسم تكريت' },
-      { code: 'SMR', fullCode: 'SLH-SMR', nameAr: 'قسم سامراء' },
-      { code: 'BLD', fullCode: 'SLH-BLD', nameAr: 'قسم بلد' },
-      { code: 'DJL', fullCode: 'SLH-DJL', nameAr: 'قسم الدجيل' },
-      { code: 'BJI', fullCode: 'SLH-BJI', nameAr: 'قسم بيجي' },
-      { code: 'TUZ', fullCode: 'SLH-TUZ', nameAr: 'قسم طوزخورماتو' }
-    ]
-  },
-  {
-    code: 'ANB',
-    nameAr: 'المديرية العامة لتربية الأنبار',
-    shortNameAr: 'الأنبار',
-    districts: [
-      { code: 'RMD', fullCode: 'ANB-RMD', nameAr: 'قسم الرمادي' },
-      { code: 'FLJ', fullCode: 'ANB-FLJ', nameAr: 'قسم الفلوجة' },
-      { code: 'HIT', fullCode: 'ANB-HIT', nameAr: 'قسم هيت' },
-      { code: 'HDT', fullCode: 'ANB-HDT', nameAr: 'قسم حديثة' }
-    ]
-  },
-  {
-    code: 'KRK',
-    nameAr: 'المديرية العامة لتربية كركوك',
-    shortNameAr: 'كركوك',
-    districts: [
-      { code: 'CTR', fullCode: 'KRK-CTR', nameAr: 'قسم مركز كركوك' },
-      { code: 'HWJ', fullCode: 'KRK-HWJ', nameAr: 'قسم الحويجة' },
-      { code: 'DQQ', fullCode: 'KRK-DQQ', nameAr: 'قسم داقوق' }
-    ]
-  },
-  {
-    code: 'BBL',
-    nameAr: 'المديرية العامة لتربية بابل',
-    shortNameAr: 'بابل',
-    districts: [
-      { code: 'HLL', fullCode: 'BBL-HLL', nameAr: 'قسم مركز الحلة' },
-      { code: 'MSY', fullCode: 'BBL-MSY', nameAr: 'قسم المسيب' },
-      { code: 'MHW', fullCode: 'BBL-MHW', nameAr: 'قسم المحاويل' },
-      { code: 'HSH', fullCode: 'BBL-HSH', nameAr: 'قسم الهاشمية' }
-    ]
-  },
-  {
-    code: 'KRB',
-    nameAr: 'المديرية العامة لتربية كربلاء المقدسة',
-    shortNameAr: 'كربلاء المقدسة',
-    districts: [
-      { code: 'CTR', fullCode: 'KRB-CTR', nameAr: 'قسم مركز كربلاء' },
-      { code: 'HND', fullCode: 'KRB-HND', nameAr: 'قسم الهندية' },
-      { code: 'AWT', fullCode: 'KRB-AWT', nameAr: 'قسم عين التمر' }
-    ]
-  },
-  {
-    code: 'NJF',
-    nameAr: 'المديرية العامة لتربية النجف الأشرف',
-    shortNameAr: 'النجف الأشرف',
-    districts: [
-      { code: 'CTR', fullCode: 'NJF-CTR', nameAr: 'قسم مركز النجف' },
-      { code: 'KFA', fullCode: 'NJF-KFA', nameAr: 'قسم الكوفة' },
-      { code: 'MND', fullCode: 'NJF-MND', nameAr: 'قسم المناذرة' }
-    ]
-  },
-  {
-    code: 'WST',
-    nameAr: 'المديرية العامة لتربية واسط',
-    shortNameAr: 'واسط',
-    districts: [
-      { code: 'KUT', fullCode: 'WST-KUT', nameAr: 'قسم الكوت' },
-      { code: 'SWY', fullCode: 'WST-SWY', nameAr: 'قسم الصويرة' },
-      { code: 'HAY', fullCode: 'WST-HAY', nameAr: 'قسم الحي' },
-      { code: 'AZI', fullCode: 'WST-AZI', nameAr: 'قسم العزيزية' }
-    ]
-  },
-  {
-    code: 'QDS',
-    nameAr: 'المديرية العامة لتربية القادسية (الديوانية)',
-    shortNameAr: 'القادسية',
-    districts: [
-      { code: 'CTR', fullCode: 'QDS-CTR', nameAr: 'قسم مركز الديوانية' },
-      { code: 'SHM', fullCode: 'QDS-SHM', nameAr: 'قسم الشامية' },
-      { code: 'AFK', fullCode: 'QDS-AFK', nameAr: 'قسم عفك' }
-    ]
-  },
-  {
-    code: 'MTH',
-    nameAr: 'المديرية العامة لتربية المثنى',
-    shortNameAr: 'المثنى',
-    districts: [
-      { code: 'SMW', fullCode: 'MTH-SMW', nameAr: 'قسم السماوة' },
-      { code: 'RMH', fullCode: 'MTH-RMH', nameAr: 'قسم الرميثة' },
-      { code: 'KHD', fullCode: 'MTH-KHD', nameAr: 'قسم الخضر' }
-    ]
-  },
-  {
-    code: 'DQR',
-    nameAr: 'المديرية العامة لتربية ذي قار',
-    shortNameAr: 'ذي قار',
-    districts: [
-      { code: 'NSR', fullCode: 'DQR-NSR', nameAr: 'قسم الناصرية' },
-      { code: 'SHT', fullCode: 'DQR-SHT', nameAr: 'قسم الشطرة' },
-      { code: 'RFA', fullCode: 'DQR-RFA', nameAr: 'قسم الرفاعي' },
-      { code: 'SQS', fullCode: 'DQR-SQS', nameAr: 'قسم سوق الشيوخ' }
-    ]
-  },
-  {
-    code: 'MYS',
-    nameAr: 'المديرية العامة لتربية ميسان',
-    shortNameAr: 'ميسان',
-    districts: [
-      { code: 'AMR', fullCode: 'MYS-AMR', nameAr: 'قسم العمارة' },
-      { code: 'QSL', fullCode: 'MYS-QSL', nameAr: 'قسم قلعة صالح' },
-      { code: 'MJR', fullCode: 'MYS-MJR', nameAr: 'قسم المجر الكبير' }
-    ]
-  },
-  {
-    code: 'ERB',
-    nameAr: 'المديرية العامة لتربية أربيل',
-    shortNameAr: 'أربيل',
-    districts: [{ code: 'CTR', fullCode: 'ERB-CTR', nameAr: 'قسم مركز أربيل' }]
-  },
-  {
-    code: 'SLM',
-    nameAr: 'المديرية العامة لتربية السليمانية',
-    shortNameAr: 'السليمانية',
-    districts: [{ code: 'CTR', fullCode: 'SLM-CTR', nameAr: 'قسم مركز السليمانية' }]
-  },
-  {
-    code: 'DHK',
-    nameAr: 'المديرية العامة لتربية دهوك',
-    shortNameAr: 'دهوك',
-    districts: [{ code: 'CTR', fullCode: 'DHK-CTR', nameAr: 'قسم مركز دهوك' }]
-  }
+/**
+ * Fixed National Constants: 23 General Directorates mapped to Iraq's 18 Provinces.
+ * Sub-directorates are NEVER hardcoded here — they are added dynamically per General Directorate in Supabase `org_units`.
+ */
+export const IRAQ_ORG_HIERARCHY: OrgGeneralDirectorate[] = [
+  { code: 'KR1', provinceCode: 'PRV-BGD', provinceNameAr: 'محافظة بغداد', nameAr: 'المديرية العامة لتربية بغداد / الكرخ الأولى', shortNameAr: 'الكرخ الأولى', districts: [] },
+  { code: 'KR2', provinceCode: 'PRV-BGD', provinceNameAr: 'محافظة بغداد', nameAr: 'المديرية العامة لتربية بغداد / الكرخ الثانية', shortNameAr: 'الكرخ الثانية', districts: [] },
+  { code: 'KR3', provinceCode: 'PRV-BGD', provinceNameAr: 'محافظة بغداد', nameAr: 'المديرية العامة لتربية بغداد / الكرخ الثالثة', shortNameAr: 'الكرخ الثالثة', districts: [] },
+  { code: 'RS1', provinceCode: 'PRV-BGD', provinceNameAr: 'محافظة بغداد', nameAr: 'المديرية العامة لتربية بغداد / الرصافة الأولى', shortNameAr: 'الرصافة الأولى', districts: [] },
+  { code: 'RS2', provinceCode: 'PRV-BGD', provinceNameAr: 'محافظة بغداد', nameAr: 'المديرية العامة لتربية بغداد / الرصافة الثانية', shortNameAr: 'الرصافة الثانية', districts: [] },
+  { code: 'RS3', provinceCode: 'PRV-BGD', provinceNameAr: 'محافظة بغداد', nameAr: 'المديرية العامة لتربية بغداد / الرصافة الثالثة', shortNameAr: 'الرصافة الثالثة', districts: [] },
+  { code: 'DYL', provinceCode: 'PRV-DYL', provinceNameAr: 'محافظة ديالى', nameAr: 'المديرية العامة لتربية ديالى', shortNameAr: 'ديالى', districts: [] },
+  { code: 'BSR', provinceCode: 'PRV-BSR', provinceNameAr: 'محافظة البصرة', nameAr: 'المديرية العامة لتربية البصرة', shortNameAr: 'البصرة', districts: [] },
+  { code: 'NIN', provinceCode: 'PRV-NIN', provinceNameAr: 'محافظة نينوى', nameAr: 'المديرية العامة لتربية نينوى', shortNameAr: 'نينوى', districts: [] },
+  { code: 'SLH', provinceCode: 'PRV-SLH', provinceNameAr: 'محافظة صلاح الدين', nameAr: 'المديرية العامة لتربية صلاح الدين', shortNameAr: 'صلاح الدين', districts: [] },
+  { code: 'ANB', provinceCode: 'PRV-ANB', provinceNameAr: 'محافظة الأنبار', nameAr: 'المديرية العامة لتربية الأنبار', shortNameAr: 'الأنبار', districts: [] },
+  { code: 'KRK', provinceCode: 'PRV-KRK', provinceNameAr: 'محافظة كركوك', nameAr: 'المديرية العامة لتربية كركوك', shortNameAr: 'كركوك', districts: [] },
+  { code: 'BBL', provinceCode: 'PRV-BBL', provinceNameAr: 'محافظة بابل', nameAr: 'المديرية العامة لتربية بابل', shortNameAr: 'بابل', districts: [] },
+  { code: 'KRB', provinceCode: 'PRV-KRB', provinceNameAr: 'محافظة كربلاء المقدسة', nameAr: 'المديرية العامة لتربية كربلاء المقدسة', shortNameAr: 'كربلاء المقدسة', districts: [] },
+  { code: 'NJF', provinceCode: 'PRV-NJF', provinceNameAr: 'محافظة النجف الأشرف', nameAr: 'المديرية العامة لتربية النجف الأشرف', shortNameAr: 'النجف الأشرف', districts: [] },
+  { code: 'WST', provinceCode: 'PRV-WST', provinceNameAr: 'محافظة واسط', nameAr: 'المديرية العامة لتربية واسط', shortNameAr: 'واسط', districts: [] },
+  { code: 'QDS', provinceCode: 'PRV-QDS', provinceNameAr: 'محافظة القادسية', nameAr: 'المديرية العامة لتربية القادسية', shortNameAr: 'القادسية', districts: [] },
+  { code: 'MTH', provinceCode: 'PRV-MTH', provinceNameAr: 'محافظة المثنى', nameAr: 'المديرية العامة لتربية المثنى', shortNameAr: 'المثنى', districts: [] },
+  { code: 'DQR', provinceCode: 'PRV-DQR', provinceNameAr: 'محافظة ذي قار', nameAr: 'المديرية العامة لتربية ذي قار', shortNameAr: 'ذي قار', districts: [] },
+  { code: 'MYS', provinceCode: 'PRV-MYS', provinceNameAr: 'محافظة ميسان', nameAr: 'المديرية العامة لتربية ميسان', shortNameAr: 'ميسان', districts: [] },
+  { code: 'ERB', provinceCode: 'PRV-ERB', provinceNameAr: 'محافظة أربيل', nameAr: 'المديرية العامة لتربية أربيل', shortNameAr: 'أربيل', districts: [] },
+  { code: 'SLM', provinceCode: 'PRV-SLM', provinceNameAr: 'محافظة السليمانية', nameAr: 'المديرية العامة لتربية السليمانية', shortNameAr: 'السليمانية', districts: [] },
+  { code: 'DHK', provinceCode: 'PRV-DHK', provinceNameAr: 'محافظة دهوك', nameAr: 'المديرية العامة لتربية دهوك', shortNameAr: 'دهوك', districts: [] }
 ];
 
-export function findGovernorateByCode(code?: string | null): OrgGovernorate | undefined {
+// Live in-memory cache of dynamic sub-directorates fetched from Supabase `org_units`
+const dynamicSubDirectoratesByGd = new Map<string, OrgDistrict[]>();
+
+export async function fetchDynamicSubDirectorates(gdCode?: string): Promise<OrgDistrict[]> {
+  try {
+    const client = getSupabase();
+    let query = client
+      .from('org_units')
+      .select('code, parent_code, short_code, name_ar')
+      .in('level', ['sub_directorate', 'district'])
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true });
+
+    if (gdCode && gdCode !== 'ALL' && gdCode !== 'IQ') {
+      query = query.eq('parent_code', gdCode.trim().toUpperCase());
+    }
+
+    const { data, error } = await query;
+    if (error || !Array.isArray(data)) return [];
+
+    const grouped = new Map<string, OrgDistrict[]>();
+    for (const row of data) {
+      const parent = String(row.parent_code || '').trim().toUpperCase();
+      if (!parent) continue;
+      const item: OrgDistrict = {
+        code: String(row.short_code || '').trim().toUpperCase(),
+        fullCode: String(row.code || '').trim().toUpperCase(),
+        nameAr: String(row.name_ar || '').trim()
+      };
+      if (!grouped.has(parent)) grouped.set(parent, []);
+      grouped.get(parent)!.push(item);
+    }
+
+    grouped.forEach((list, parent) => {
+      dynamicSubDirectoratesByGd.set(parent, list);
+      const gd = IRAQ_ORG_HIERARCHY.find(g => g.code === parent);
+      if (gd) gd.districts = list;
+    });
+
+    if (gdCode && gdCode !== 'ALL' && gdCode !== 'IQ') {
+      return grouped.get(gdCode.trim().toUpperCase()) || [];
+    }
+    return Array.from(grouped.values()).flat();
+  } catch {
+    return [];
+  }
+}
+
+export function findGovernorateByCode(code?: string | null): OrgGeneralDirectorate | undefined {
   const clean = (code || '').trim().toUpperCase();
   if (!clean || clean === 'ALL' || clean === 'IQ') return undefined;
   return IRAQ_ORG_HIERARCHY.find(g => g.code === clean);
 }
 
 export function findDistrictByCode(govCode?: string | null, distCode?: string | null): OrgDistrict | undefined {
-  const gov = findGovernorateByCode(govCode);
-  if (!gov) return undefined;
-  const cleanDist = (distCode || '').trim().toUpperCase().replace(`${gov.code}-`, '');
+  const cleanGov = (govCode || '').trim().toUpperCase();
+  if (!cleanGov || cleanGov === 'ALL' || cleanGov === 'IQ') return undefined;
+  const cleanDist = (distCode || '').trim().toUpperCase().replace(`${cleanGov}-`, '');
   if (!cleanDist || cleanDist === 'ALL') return undefined;
-  return gov.districts.find(d => d.code === cleanDist || d.fullCode === cleanDist);
+  const list = dynamicSubDirectoratesByGd.get(cleanGov) || findGovernorateByCode(cleanGov)?.districts || [];
+  return list.find(d => d.code === cleanDist || d.fullCode === cleanDist);
 }
 
 export function resolveOrgStampFromCodes(
@@ -302,14 +151,14 @@ export function resolveOrgStampFromCodes(
       governorateCode: 'ALL',
       districtCode: 'ALL',
       governorateNameAr: 'وزارة التربية — جمهورية العراق',
-      districtNameAr: 'جميع المديريات والأقسام',
+      districtNameAr: 'جميع المديريات العامة والفرعية',
       scopeLabelAr: 'وزارة التربية — العراق بالكامل',
       isProviderStamped
     };
   }
 
   const govObj = findGovernorateByCode(govClean);
-  const govName = govObj?.nameAr || `مديرية (${govClean})`;
+  const govName = govObj?.nameAr || `مديرية عامة (${govClean})`;
 
   if (!distClean || distClean === 'ALL') {
     return {
@@ -318,14 +167,14 @@ export function resolveOrgStampFromCodes(
       governorateCode: govClean,
       districtCode: 'ALL',
       governorateNameAr: govName,
-      districtNameAr: 'كافة الأقسام التربوية',
-      scopeLabelAr: `${govName} (كافة الأقسام)`,
+      districtNameAr: 'كافة المديريات الفرعية',
+      scopeLabelAr: `${govName} (كافة المديريات الفرعية)`,
       isProviderStamped
     };
   }
 
   const distObj = findDistrictByCode(govClean, distClean);
-  const distName = distObj?.nameAr || `قسم تربية (${distClean})`;
+  const distName = distObj?.nameAr || `مديرية فرعية (${distClean})`;
 
   return {
     scopeLevel: 'district',

@@ -31,13 +31,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.theprincipal.keygen.data.CloudSchoolControlClient
 import com.theprincipal.keygen.data.LicenseStorage
 import com.theprincipal.keygen.logic.LicenseGeneratorEngine
 import com.theprincipal.keygen.model.IssuedLicense
 import com.theprincipal.keygen.model.OrgDistrictOption
-import com.theprincipal.keygen.model.OrgGovernorateOption
+import com.theprincipal.keygen.model.OrgGeneralDirectorateOption
 import com.theprincipal.keygen.model.OrgHierarchyRegistry
+import com.theprincipal.keygen.model.OrgProvinceOption
 import com.theprincipal.keygen.model.ProductType
+import kotlinx.coroutines.launch
 import java.net.URLEncoder
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,30 +49,91 @@ fun KeyGenApp() {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val storage = remember { LicenseStorage(context) }
+    val coroutineScope = rememberCoroutineScope()
 
     var selectedProduct by remember { mutableStateOf(ProductType.THE_PRINCIPAL_DESKTOP) }
     var isProductDropdownExpanded by remember { mutableStateOf(false) }
 
-    // Mandatory Provider-Stamped Organizational Hierarchy (المديرية العامة + القسم التربوي)
-    var selectedGovernorate by remember { mutableStateOf<OrgGovernorateOption>(OrgHierarchyRegistry.GOVERNORATES.first()) }
+    // Mandatory Provider-Stamped 3-Tier Organizational Hierarchy:
+    // 1) Fixed Province (18) -> 2) Fixed General Directorate (23) -> 3) Dynamic Sub-Directorate (Supabase `org_units`)
+    var selectedProvince by remember { mutableStateOf<OrgProvinceOption>(OrgHierarchyRegistry.PROVINCES.first()) }
+    var selectedGeneralDirectorate by remember {
+        mutableStateOf<OrgGeneralDirectorateOption>(OrgHierarchyRegistry.PROVINCES.first().generalDirectorates.first())
+    }
     var selectedDistrict by remember { mutableStateOf<OrgDistrictOption?>(null) }
-    var isGovDropdownExpanded by remember { mutableStateOf(false) }
+
+    var isProvinceDropdownExpanded by remember { mutableStateOf(false) }
+    var isGdDropdownExpanded by remember { mutableStateOf(false) }
     var isDistDropdownExpanded by remember { mutableStateOf(false) }
 
-    val availableGovernorates = remember(selectedProduct) {
-        OrgHierarchyRegistry.governoratesForProduct(selectedProduct)
+    // Live dynamic sub-directorates cache by General Directorate code (e.g. "DYL" -> [D01, D02...])
+    val dynamicSubsByGd = remember { mutableStateMapOf<String, List<OrgDistrictOption>>() }
+    var isLoadingSubs by remember { mutableStateOf(false) }
+    var subsLoadError by remember { mutableStateOf<String?>(null) }
+
+    // Dialog to create a new Sub-Directorate dynamically in Supabase
+    var showAddSubDialog by remember { mutableStateOf(false) }
+    var newSubNameInput by remember { mutableStateOf("") }
+    var isCreatingSub by remember { mutableStateOf(false) }
+    var addSubError by remember { mutableStateOf<String?>(null) }
+
+    val availableProvinces = remember(selectedProduct) {
+        OrgHierarchyRegistry.provincesForProduct(selectedProduct)
     }
-    val availableDistricts = remember(selectedProduct, selectedGovernorate) {
-        OrgHierarchyRegistry.districtsFor(selectedProduct, selectedGovernorate)
+    val availableGeneralDirectorates = remember(selectedProvince) {
+        selectedProvince.generalDirectorates
+    }
+    val currentDynamicSubs = dynamicSubsByGd[selectedGeneralDirectorate.code].orEmpty()
+    val availableDistricts = remember(selectedProduct, selectedGeneralDirectorate, currentDynamicSubs) {
+        OrgHierarchyRegistry.buildSubDirectorateOptions(
+            product = selectedProduct,
+            gd = selectedGeneralDirectorate,
+            dynamicSubs = currentDynamicSubs
+        )
+    }
+
+    fun loadSubDirectoratesFor(gdCode: String, forceRefresh: Boolean = false) {
+        if (gdCode == "IQ" || gdCode == "ALL") {
+            subsLoadError = null
+            return
+        }
+        if (!forceRefresh && dynamicSubsByGd.containsKey(gdCode)) {
+            subsLoadError = null
+            return
+        }
+        coroutineScope.launch {
+            isLoadingSubs = true
+            subsLoadError = null
+            val res = CloudSchoolControlClient.fetchSubDirectorates(gdCode)
+            isLoadingSubs = false
+            res.onSuccess { list ->
+                dynamicSubsByGd[gdCode] = list
+            }.onFailure { err ->
+                subsLoadError = err.message ?: "تعذر جلب المديريات الفرعية من السحابة"
+            }
+        }
     }
 
     LaunchedEffect(selectedProduct) {
-        if (selectedGovernorate !in availableGovernorates) {
-            selectedGovernorate = availableGovernorates.first()
+        if (selectedProvince !in availableProvinces) {
+            selectedProvince = availableProvinces.first()
+            selectedGeneralDirectorate = selectedProvince.generalDirectorates.first()
         }
-        val validDistricts = OrgHierarchyRegistry.districtsFor(selectedProduct, selectedGovernorate)
-        if (selectedDistrict != null && selectedDistrict !in validDistricts) {
+        if (selectedGeneralDirectorate !in selectedProvince.generalDirectorates) {
+            selectedGeneralDirectorate = selectedProvince.generalDirectorates.first()
+        }
+        if (selectedGeneralDirectorate.code == "IQ") {
+            selectedDistrict = OrgHierarchyRegistry.NATIONAL_ALL_OPTION
+        } else if (selectedDistrict != null && selectedDistrict !in availableDistricts) {
             selectedDistrict = null
+        }
+    }
+
+    LaunchedEffect(selectedGeneralDirectorate.code) {
+        if (selectedGeneralDirectorate.code == "IQ") {
+            selectedDistrict = OrgHierarchyRegistry.NATIONAL_ALL_OPTION
+        } else {
+            loadSubDirectoratesFor(selectedGeneralDirectorate.code, forceRefresh = false)
         }
     }
 
@@ -392,7 +456,7 @@ vcol42@gmail.com
                             }
                         }
 
-                        // Mandatory Provider Organizational Stamp (Governorate + Sub-Directorate)
+                        // Mandatory Provider Organizational Stamp (18 Fixed Provinces -> 23 Fixed General Directorates -> Dynamic Sub-Directorates)
                         if (selectedProduct == ProductType.THE_PRINCIPAL_DESKTOP ||
                             selectedProduct == ProductType.DIRECTORATE_PRIMARY_STAFFING ||
                             selectedProduct == ProductType.DIRECTORATE_SECONDARY_STAFFING
@@ -408,30 +472,30 @@ vcol42@gmail.com
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
-                                        text = "🏛️ الختم الإداري الإلزامي داخل الكود (يمنع الأخطاء وتداخل المديريات) *",
+                                        text = "🏛️ الهرمية الوطنية الإلزامية المختومة داخل الكود *",
                                         color = Color(0xFF38BDF8),
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Black
                                     )
 
-                                    // 1. Governorate / General Directorate Picker
+                                    // 1. Fixed Province Picker (18 Provinces + Ministry for Staffing)
                                     Column {
                                         Text(
-                                            text = "1. المديرية العامة / المحافظة *:",
+                                            text = "1. المحافظة (ثابتة وطنية) *:",
                                             color = Color(0xFFCBD5E1),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         ExposedDropdownMenuBox(
-                                            expanded = isGovDropdownExpanded,
-                                            onExpandedChange = { isGovDropdownExpanded = !isGovDropdownExpanded }
+                                            expanded = isProvinceDropdownExpanded,
+                                            onExpandedChange = { isProvinceDropdownExpanded = !isProvinceDropdownExpanded }
                                         ) {
                                             OutlinedTextField(
-                                                value = "${selectedGovernorate.nameAr} (${selectedGovernorate.code})",
+                                                value = selectedProvince.nameAr,
                                                 onValueChange = {},
                                                 readOnly = true,
-                                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isGovDropdownExpanded) },
+                                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isProvinceDropdownExpanded) },
                                                 modifier = Modifier.menuAnchor().fillMaxWidth(),
                                                 shape = RoundedCornerShape(10.dp),
                                                 colors = OutlinedTextFieldDefaults.colors(
@@ -444,22 +508,28 @@ vcol42@gmail.com
                                                 )
                                             )
                                             ExposedDropdownMenu(
-                                                expanded = isGovDropdownExpanded,
-                                                onDismissRequest = { isGovDropdownExpanded = false }
+                                                expanded = isProvinceDropdownExpanded,
+                                                onDismissRequest = { isProvinceDropdownExpanded = false }
                                             ) {
-                                                availableGovernorates.forEach { gov ->
+                                                availableProvinces.forEach { prov ->
                                                     DropdownMenuItem(
                                                         text = {
                                                             Text(
-                                                                text = "${gov.nameAr} [${gov.code}]",
+                                                                text = prov.nameAr,
                                                                 fontWeight = FontWeight.Bold,
                                                                 fontSize = 12.sp
                                                             )
                                                         },
                                                         onClick = {
-                                                            selectedGovernorate = gov
-                                                            selectedDistrict = if (gov.code == "IQ") gov.districts.first() else null
-                                                            isGovDropdownExpanded = false
+                                                            selectedProvince = prov
+                                                            val firstGd = prov.generalDirectorates.first()
+                                                            selectedGeneralDirectorate = firstGd
+                                                            selectedDistrict = if (firstGd.code == "IQ") {
+                                                                OrgHierarchyRegistry.NATIONAL_ALL_OPTION
+                                                            } else {
+                                                                null
+                                                            }
+                                                            isProvinceDropdownExpanded = false
                                                         }
                                                     )
                                                 }
@@ -467,69 +537,216 @@ vcol42@gmail.com
                                         }
                                     }
 
-                                    // 2. Sub-Directorate / District Picker
-                                    Column {
-                                        Text(
-                                            text = if (selectedProduct == ProductType.THE_PRINCIPAL_DESKTOP)
-                                                "2. القسم التربوي / المديرية الفرعية التابعة لها المدرسة *:"
-                                            else
-                                                "2. نطاق بوابة الملاك (قسم تربية منفرد أو كافة أقسام المحافظة) *:",
-                                            color = Color(0xFFCBD5E1),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        ExposedDropdownMenuBox(
-                                            expanded = isDistDropdownExpanded,
-                                            onExpandedChange = { isDistDropdownExpanded = !isDistDropdownExpanded }
-                                        ) {
-                                            OutlinedTextField(
-                                                value = selectedDistrict?.let { "${it.nameAr} (${it.code})" }
-                                                    ?: "اختر القسم التربوي (إلزامي)...",
-                                                onValueChange = {},
-                                                readOnly = true,
-                                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isDistDropdownExpanded) },
-                                                modifier = Modifier.menuAnchor().fillMaxWidth(),
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors = OutlinedTextFieldDefaults.colors(
-                                                    focusedBorderColor = if (selectedDistrict == null) Color(0xFFF59E0B) else Color(0xFF10B981),
-                                                    unfocusedBorderColor = if (selectedDistrict == null) Color(0xFFF59E0B) else Color(0xFF10B981),
-                                                    focusedTextColor = if (selectedDistrict == null) Color(0xFFFBBF24) else Color.White,
-                                                    unfocusedTextColor = if (selectedDistrict == null) Color(0xFFFBBF24) else Color.White,
-                                                    focusedContainerColor = Color(0xFF030712),
-                                                    unfocusedContainerColor = Color(0xFF030712)
-                                                )
+                                    // 2. Fixed General Directorate (Auto-selected for 17 provinces; dropdown for Baghdad's 6 GDs)
+                                    if (selectedGeneralDirectorate.code != "IQ") {
+                                        Column {
+                                            Text(
+                                                text = "2. المديرية العامة للتربية (ثابتة وطنية) *:",
+                                                color = Color(0xFFCBD5E1),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
                                             )
-                                            ExposedDropdownMenu(
-                                                expanded = isDistDropdownExpanded,
-                                                onDismissRequest = { isDistDropdownExpanded = false }
-                                            ) {
-                                                availableDistricts.forEach { dist ->
-                                                    DropdownMenuItem(
-                                                        text = {
-                                                            Text(
-                                                                text = "${dist.nameAr} [${dist.code}]",
-                                                                fontWeight = FontWeight.Bold,
-                                                                fontSize = 12.sp
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            selectedDistrict = dist
-                                                            isDistDropdownExpanded = false
-                                                            if (selectedProduct == ProductType.DIRECTORATE_PRIMARY_STAFFING ||
-                                                                selectedProduct == ProductType.DIRECTORATE_SECONDARY_STAFFING
-                                                            ) {
-                                                                val poolTxt = if (selectedProduct == ProductType.DIRECTORATE_PRIMARY_STAFFING) "ملاك ابتدائي" else "ملاك ثانوي"
-                                                                clientName = if (selectedGovernorate.code == "IQ") {
-                                                                    "$poolTxt — وزارة التربية (العراق)"
-                                                                } else if (dist.code == "ALL") {
-                                                                    "$poolTxt — ${selectedGovernorate.nameAr}"
-                                                                } else {
-                                                                    "$poolTxt — ${dist.nameAr} (${selectedGovernorate.shortNameAr})"
-                                                                }
-                                                            }
-                                                        }
+                                            Spacer(Modifier.height(4.dp))
+                                            if (availableGeneralDirectorates.size > 1) {
+                                                ExposedDropdownMenuBox(
+                                                    expanded = isGdDropdownExpanded,
+                                                    onExpandedChange = { isGdDropdownExpanded = !isGdDropdownExpanded }
+                                                ) {
+                                                    OutlinedTextField(
+                                                        value = "${selectedGeneralDirectorate.nameAr} (${selectedGeneralDirectorate.code})",
+                                                        onValueChange = {},
+                                                        readOnly = true,
+                                                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isGdDropdownExpanded) },
+                                                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        colors = OutlinedTextFieldDefaults.colors(
+                                                            focusedBorderColor = Color(0xFF38BDF8),
+                                                            unfocusedBorderColor = Color(0xFF334155),
+                                                            focusedTextColor = Color.White,
+                                                            unfocusedTextColor = Color.White,
+                                                            focusedContainerColor = Color(0xFF030712),
+                                                            unfocusedContainerColor = Color(0xFF030712)
+                                                        )
                                                     )
+                                                    ExposedDropdownMenu(
+                                                        expanded = isGdDropdownExpanded,
+                                                        onDismissRequest = { isGdDropdownExpanded = false }
+                                                    ) {
+                                                        availableGeneralDirectorates.forEach { gd ->
+                                                            DropdownMenuItem(
+                                                                text = {
+                                                                    Text(
+                                                                        text = "${gd.nameAr} [${gd.code}]",
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        fontSize = 12.sp
+                                                                    )
+                                                                },
+                                                                onClick = {
+                                                                    selectedGeneralDirectorate = gd
+                                                                    selectedDistrict = null
+                                                                    isGdDropdownExpanded = false
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = Color(0xFF030712),
+                                                    border = BorderStroke(1.dp, Color(0xFF1E3A8A)),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        text = "${selectedGeneralDirectorate.nameAr}  [${selectedGeneralDirectorate.code}]",
+                                                        color = Color(0xFF93C5FD),
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // 3. Dynamic Sub-Directorate / District Picker (Fetched live from Supabase + Add New Button!)
+                                    if (selectedGeneralDirectorate.code != "IQ") {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = if (selectedProduct == ProductType.THE_PRINCIPAL_DESKTOP)
+                                                        "3. المديرية الفرعية التابعة لها *:"
+                                                    else
+                                                        "3. نطاق الملاك (فرعية أو الكل) *:",
+                                                    color = Color(0xFFCBD5E1),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Surface(
+                                                        onClick = {
+                                                            loadSubDirectoratesFor(selectedGeneralDirectorate.code, forceRefresh = true)
+                                                        },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = Color(0xFF1E293B),
+                                                        border = BorderStroke(1.dp, Color(0xFF334155))
+                                                    ) {
+                                                        Text(
+                                                            text = if (isLoadingSubs) "⏳" else "🔄",
+                                                            fontSize = 11.sp,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                        )
+                                                    }
+                                                    Surface(
+                                                        onClick = {
+                                                            newSubNameInput = ""
+                                                            addSubError = null
+                                                            showAddSubDialog = true
+                                                        },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = Color(0xFF0284C7),
+                                                        border = BorderStroke(1.dp, Color(0xFF38BDF8))
+                                                    ) {
+                                                        Text(
+                                                            text = "+ إضافة مديرية فرعية",
+                                                            color = Color.White,
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = FontWeight.Black,
+                                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            if (subsLoadError != null) {
+                                                Text(
+                                                    text = "⚠️ $subsLoadError",
+                                                    color = Color(0xFFFCA5A5),
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            } else if (!isLoadingSubs && currentDynamicSubs.isEmpty()) {
+                                                Text(
+                                                    text = "💡 لم تُضَف مديريات فرعية بعد لـ (${selectedGeneralDirectorate.shortNameAr}) — اضغط (+ إضافة مديرية فرعية) أعلاه لإنشائها وحفظها في السحابة فوراً.",
+                                                    color = Color(0xFFFDE68A),
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+
+                                            ExposedDropdownMenuBox(
+                                                expanded = isDistDropdownExpanded,
+                                                onExpandedChange = { isDistDropdownExpanded = !isDistDropdownExpanded }
+                                            ) {
+                                                OutlinedTextField(
+                                                    value = selectedDistrict?.let { "${it.nameAr} (${it.code})" }
+                                                        ?: if (isLoadingSubs) "جاري تحميل المديريات الفرعية..." else "اختر المديرية الفرعية (إلزامي)...",
+                                                    onValueChange = {},
+                                                    readOnly = true,
+                                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isDistDropdownExpanded) },
+                                                    modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    colors = OutlinedTextFieldDefaults.colors(
+                                                        focusedBorderColor = if (selectedDistrict == null) Color(0xFFF59E0B) else Color(0xFF10B981),
+                                                        unfocusedBorderColor = if (selectedDistrict == null) Color(0xFFF59E0B) else Color(0xFF10B981),
+                                                        focusedTextColor = if (selectedDistrict == null) Color(0xFFFBBF24) else Color.White,
+                                                        unfocusedTextColor = if (selectedDistrict == null) Color(0xFFFBBF24) else Color.White,
+                                                        focusedContainerColor = Color(0xFF030712),
+                                                        unfocusedContainerColor = Color(0xFF030712)
+                                                    )
+                                                )
+                                                ExposedDropdownMenu(
+                                                    expanded = isDistDropdownExpanded,
+                                                    onDismissRequest = { isDistDropdownExpanded = false }
+                                                ) {
+                                                    if (availableDistricts.isEmpty()) {
+                                                        DropdownMenuItem(
+                                                            text = {
+                                                                Text(
+                                                                    text = "+ إضافة أول مديرية فرعية لـ ${selectedGeneralDirectorate.shortNameAr}",
+                                                                    color = Color(0xFF0284C7),
+                                                                    fontWeight = FontWeight.Black,
+                                                                    fontSize = 12.sp
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                isDistDropdownExpanded = false
+                                                                newSubNameInput = ""
+                                                                addSubError = null
+                                                                showAddSubDialog = true
+                                                            }
+                                                        )
+                                                    } else {
+                                                        availableDistricts.forEach { dist ->
+                                                            DropdownMenuItem(
+                                                                text = {
+                                                                    Text(
+                                                                        text = "${dist.nameAr} [${dist.code}]",
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        fontSize = 12.sp
+                                                                    )
+                                                                },
+                                                                onClick = {
+                                                                    selectedDistrict = dist
+                                                                    isDistDropdownExpanded = false
+                                                                    if (selectedProduct == ProductType.DIRECTORATE_PRIMARY_STAFFING ||
+                                                                        selectedProduct == ProductType.DIRECTORATE_SECONDARY_STAFFING
+                                                                    ) {
+                                                                        val poolTxt = if (selectedProduct == ProductType.DIRECTORATE_PRIMARY_STAFFING) "ملاك ابتدائي" else "ملاك ثانوي"
+                                                                        clientName = if (dist.code == "ALL") {
+                                                                            "$poolTxt — ${selectedGeneralDirectorate.nameAr}"
+                                                                        } else {
+                                                                            "$poolTxt — ${dist.nameAr} (${selectedGeneralDirectorate.shortNameAr})"
+                                                                        }
+                                                                    }
+                                                                }
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -648,7 +865,7 @@ vcol42@gmail.com
                                     Toast.makeText(context, "يرجى كتابة اسم المدرسة أو الجهة المستفيدة أولاً", Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
-                                val govCode = if (needsOrgStamp) selectedGovernorate.code else null
+                                val govCode = if (needsOrgStamp) selectedGeneralDirectorate.code else null
                                 val distCode = if (needsOrgStamp) selectedDistrict?.code else null
                                 val newKey = LicenseGeneratorEngine.generateCodeForProduct(
                                     product = selectedProduct,
@@ -664,7 +881,7 @@ vcol42@gmail.com
                                     paymentMethod = selectedPayment,
                                     notes = notes.trim(),
                                     governorateCode = govCode.orEmpty(),
-                                    governorateName = if (needsOrgStamp) selectedGovernorate.nameAr else "",
+                                    governorateName = if (needsOrgStamp) selectedGeneralDirectorate.nameAr else "",
                                     districtCode = distCode.orEmpty(),
                                     districtName = if (needsOrgStamp) selectedDistrict?.nameAr.orEmpty() else ""
                                 )
@@ -965,5 +1182,117 @@ vcol42@gmail.com
             }
             }
         }
+    }
+
+    // Dynamic Sub-Directorate Creation Dialog (Saves directly to Supabase `org_units` via `create_sub_directorate` RPC)
+    if (showAddSubDialog && selectedGeneralDirectorate.code != "IQ") {
+        AlertDialog(
+            onDismissRequest = { if (!isCreatingSub) showAddSubDialog = false },
+            containerColor = Color(0xFF0F172A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE2E8F0),
+            title = {
+                Text(
+                    text = "➕ إضافة مديرية فرعية جديدة",
+                    fontWeight = FontWeight.Black,
+                    fontSize = 15.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF1E293B),
+                        border = BorderStroke(1.dp, Color(0xFF334155))
+                    ) {
+                        Text(
+                            text = "تابعة إلى: ${selectedGeneralDirectorate.nameAr} [${selectedGeneralDirectorate.code}]",
+                            color = Color(0xFF7DD3FC),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = newSubNameInput,
+                        onValueChange = {
+                            newSubNameInput = it
+                            addSubError = null
+                        },
+                        label = { Text("اسم المديرية الفرعية / القسم التربوي", fontSize = 11.5.sp) },
+                        placeholder = { Text("مثال: مديرية تربية الخالص، قسم تربية الزبير...", color = Color(0xFF64748B), fontSize = 11.5.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF38BDF8),
+                            unfocusedBorderColor = Color(0xFF334155),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedContainerColor = Color(0xFF030712),
+                            unfocusedContainerColor = Color(0xFF030712)
+                        )
+                    )
+                    Text(
+                        text = "سيمنح النظام رمزاً قياسياً فريداً (D01, D02...) تلقائياً في السحابة ويمنع التكرار الإملائي.",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 10.5.sp
+                    )
+                    if (addSubError != null) {
+                        Text(
+                            text = "⚠️ $addSubError",
+                            color = Color(0xFFFCA5A5),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isCreatingSub && newSubNameInput.trim().length >= 2,
+                    onClick = {
+                        val gdCode = selectedGeneralDirectorate.code
+                        val subName = newSubNameInput.trim()
+                        coroutineScope.launch {
+                            isCreatingSub = true
+                            addSubError = null
+                            val res = CloudSchoolControlClient.createSubDirectorate(gdCode, subName)
+                            isCreatingSub = false
+                            res.onSuccess { created ->
+                                val updatedList = (dynamicSubsByGd[gdCode].orEmpty().filterNot { it.code == created.code } + created)
+                                dynamicSubsByGd[gdCode] = updatedList
+                                selectedDistrict = created
+                                showAddSubDialog = false
+                                subsLoadError = null
+                                Toast.makeText(
+                                    context,
+                                    "تم تسجيل (${created.nameAr}) بالرمز [${created.code}] بنجاح ✓",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }.onFailure { err ->
+                                addSubError = err.message ?: "تعذر حفظ المديرية الفرعية في السحابة"
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = if (isCreatingSub) "جاري الحفظ..." else "حفظ في السحابة ✓",
+                        fontWeight = FontWeight.Black,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isCreatingSub,
+                    onClick = { showAddSubDialog = false }
+                ) {
+                    Text("إلغاء", color = Color(0xFF94A3B8), fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }

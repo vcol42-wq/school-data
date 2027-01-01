@@ -1,188 +1,135 @@
 package com.theprincipal.keygen.model
 
 data class OrgDistrictOption(
-    val code: String,      // e.g. "KHL", "MQD", "BLD", "KHQ", "BCQ", or "ALL"
-    val nameAr: String
+    val code: String,      // Dynamic canonical short code: "D01", "D02"... or "ALL"
+    val nameAr: String,
+    val fullCode: String = ""
 )
 
-data class OrgGovernorateOption(
-    val code: String,      // e.g. "DYL", "BSR", "KR1", or "IQ" (National)
+data class OrgGeneralDirectorateOption(
+    val code: String,          // Fixed national code: "KR1".."RS3", "DYL", "BSR", ..., or "IQ"
+    val provinceCode: String,  // e.g. "PRV-BGD", "PRV-DYL", or "IQ"
+    val provinceNameAr: String,
     val nameAr: String,
-    val shortNameAr: String,
-    val districts: List<OrgDistrictOption>
+    val shortNameAr: String
+)
+
+data class OrgProvinceOption(
+    val code: String, // "PRV-BGD".."PRV-DHK" or "IQ"
+    val nameAr: String,
+    val generalDirectorates: List<OrgGeneralDirectorateOption>
 )
 
 /**
- * Canonical Iraqi Educational Hierarchy synchronized with Supabase `org_units` and Desktop `iraqOrgHierarchy.ts`.
- * Mandatory selection by the Key Provider prevents 100% of spelling mismatches between schools and directorates.
+ * Unbiased Iraqi National Educational Hierarchy Constants.
+ * Strictly Fixed National Constants ONLY:
+ *   - Country (IQ)
+ *   - 18 Provinces (المحافظات الثابتة)
+ *   - 23 General Directorates (المديريات العامة الثابتة: 6 في بغداد + 1 لكل محافظة)
+ *
+ * Sub-Directorates / Districts (المديريات الفرعية) are NEVER hardcoded here:
+ * they are managed dynamically in Supabase `org_units` via KeyGen (`+ إضافة مديرية فرعية`).
  */
 object OrgHierarchyRegistry {
 
-    val ALL_DISTRICTS_OPTION = OrgDistrictOption(
+    val ALL_SUB_DIRECTORATES_OPTION = OrgDistrictOption(
         code = "ALL",
-        nameAr = "كافة الأقسام (المديرية العامة للمحافظة بالكامل)"
+        nameAr = "كافة المديريات الفرعية (المديرية العامة بالكامل)",
+        fullCode = "ALL"
     )
 
-    val NATIONAL_OPTION = OrgGovernorateOption(
+    val NATIONAL_ALL_OPTION = OrgDistrictOption(
+        code = "ALL",
+        nameAr = "جميع المحافظات والمديريات العامة والفرعية",
+        fullCode = "IQ-ALL"
+    )
+
+    val NATIONAL_GD = OrgGeneralDirectorateOption(
         code = "IQ",
+        provinceCode = "IQ",
+        provinceNameAr = "وزارة التربية — جمهورية العراق",
         nameAr = "وزارة التربية — جمهورية العراق (البلد بالكامل)",
-        shortNameAr = "العراق بالكامل",
-        districts = listOf(
-            OrgDistrictOption("ALL", "جميع المحافظات والأقسام")
-        )
+        shortNameAr = "العراق بالكامل"
     )
 
-    val GOVERNORATES: List<OrgGovernorateOption> = listOf(
-        OrgGovernorateOption(
-            code = "DYL",
-            nameAr = "المديرية العامة لتربية ديالى",
-            shortNameAr = "ديالى",
-            districts = listOf(
-                OrgDistrictOption("BCQ", "قسم تربية بعقوبة (المركز)"),
-                OrgDistrictOption("KHL", "قسم تربية الخالص"),
-                OrgDistrictOption("MQD", "قسم تربية المقدادية"),
-                OrgDistrictOption("BLD", "قسم تربية بلدروز"),
-                OrgDistrictOption("KHQ", "قسم تربية خانقين"),
-                OrgDistrictOption("KFR", "قسم تربية كفري"),
-                OrgDistrictOption("MND", "قسم تربية مندلي"),
-                OrgDistrictOption("QRT", "قسم تربية قرة تبة"),
-                OrgDistrictOption("SDY", "قسم تربية جلولاء والسعدية"),
-                OrgDistrictOption("BHR", "قسم تربية بهرز وكنعان"),
-                OrgDistrictOption("MNZ", "قسم تربية المنصورية"),
-                OrgDistrictOption("WJH", "قسم تربية الوجيهية وأبي صيدا"),
-                OrgDistrictOption("BNS", "قسم تربية خان بني سعد")
+    val NATIONAL_PROVINCE = OrgProvinceOption(
+        code = "IQ",
+        nameAr = "🇮🇶 وزارة التربية — جمهورية العراق (البلد بالكامل)",
+        generalDirectorates = listOf(NATIONAL_GD)
+    )
+
+    val PROVINCES: List<OrgProvinceOption> = listOf(
+        OrgProvinceOption(
+            code = "PRV-BGD",
+            nameAr = "محافظة بغداد",
+            generalDirectorates = listOf(
+                OrgGeneralDirectorateOption("KR1", "PRV-BGD", "محافظة بغداد", "المديرية العامة لتربية بغداد / الكرخ الأولى", "الكرخ الأولى"),
+                OrgGeneralDirectorateOption("KR2", "PRV-BGD", "محافظة بغداد", "المديرية العامة لتربية بغداد / الكرخ الثانية", "الكرخ الثانية"),
+                OrgGeneralDirectorateOption("KR3", "PRV-BGD", "محافظة بغداد", "المديرية العامة لتربية بغداد / الكرخ الثالثة", "الكرخ الثالثة"),
+                OrgGeneralDirectorateOption("RS1", "PRV-BGD", "محافظة بغداد", "المديرية العامة لتربية بغداد / الرصافة الأولى", "الرصافة الأولى"),
+                OrgGeneralDirectorateOption("RS2", "PRV-BGD", "محافظة بغداد", "المديرية العامة لتربية بغداد / الرصافة الثانية", "الرصافة الثانية"),
+                OrgGeneralDirectorateOption("RS3", "PRV-BGD", "محافظة بغداد", "المديرية العامة لتربية بغداد / الرصافة الثالثة", "الرصافة الثالثة")
             )
         ),
-        OrgGovernorateOption("KR1", "تربية بغداد / الكرخ الأولى", "الكرخ الأولى", listOf(
-            OrgDistrictOption("CTR", "قسم المركز"),
-            OrgDistrictOption("MNX", "قسم المنصور"),
-            OrgDistrictOption("ABG", "قسم أبو غريب")
-        )),
-        OrgGovernorateOption("KR2", "تربية بغداد / الكرخ الثانية", "الكرخ الثانية", listOf(
-            OrgDistrictOption("CTR", "قسم المركز والدورة"),
-            OrgDistrictOption("BYA", "قسم البياع"),
-            OrgDistrictOption("MHM", "قسم المحمودية")
-        )),
-        OrgGovernorateOption("KR3", "تربية بغداد / الكرخ الثالثة", "الكرخ الثالثة", listOf(
-            OrgDistrictOption("KDM", "قسم الكاظمية"),
-            OrgDistrictOption("SHL", "قسم الشعلة"),
-            OrgDistrictOption("TRM", "قسم الطارمية")
-        )),
-        OrgGovernorateOption("RS1", "تربية بغداد / الرصافة الأولى", "الرصافة الأولى", listOf(
-            OrgDistrictOption("ADM", "قسم الأعظمية"),
-            OrgDistrictOption("SHB", "قسم الشعب"),
-            OrgDistrictOption("HSS", "قسم الحسينية")
-        )),
-        OrgGovernorateOption("RS2", "تربية بغداد / الرصافة الثانية", "الرصافة الثانية", listOf(
-            OrgDistrictOption("BGD", "قسم بغداد الجديدة"),
-            OrgDistrictOption("MDN", "قسم المدائن"),
-            OrgDistrictOption("ZFR", "قسم الزعفرانية")
-        )),
-        OrgGovernorateOption("RS3", "تربية بغداد / الرصافة الثالثة", "الرصافة الثالثة", listOf(
-            OrgDistrictOption("SD1", "قسم مدينة الصدر الأولى"),
-            OrgDistrictOption("SD2", "قسم مدينة الصدر الثانية")
-        )),
-        OrgGovernorateOption("BSR", "المديرية العامة لتربية البصرة", "البصرة", listOf(
-            OrgDistrictOption("CTR", "قسم مركز البصرة"),
-            OrgDistrictOption("ZBR", "قسم الزبير"),
-            OrgDistrictOption("QRN", "قسم القرنة"),
-            OrgDistrictOption("SHT", "قسم شط العرب"),
-            OrgDistrictOption("ABK", "قسم أبي الخصيب"),
-            OrgDistrictOption("FAW", "قسم الفاو")
-        )),
-        OrgGovernorateOption("NIN", "المديرية العامة لتربية نينوى", "نينوى", listOf(
-            OrgDistrictOption("CTR", "قسم مركز الموصل"),
-            OrgDistrictOption("TLA", "قسم تلعفر"),
-            OrgDistrictOption("HMD", "قسم الحمدانية"),
-            OrgDistrictOption("SNJ", "قسم سنجار")
-        )),
-        OrgGovernorateOption("SLH", "المديرية العامة لتربية صلاح الدين", "صلاح الدين", listOf(
-            OrgDistrictOption("TKR", "قسم تكريت"),
-            OrgDistrictOption("SMR", "قسم سامراء"),
-            OrgDistrictOption("BLD", "قسم بلد"),
-            OrgDistrictOption("DJL", "قسم الدجيل"),
-            OrgDistrictOption("BJI", "قسم بيجي"),
-            OrgDistrictOption("TUZ", "قسم طوزخورماتو")
-        )),
-        OrgGovernorateOption("ANB", "المديرية العامة لتربية الأنبار", "الأنبار", listOf(
-            OrgDistrictOption("RMD", "قسم الرمادي"),
-            OrgDistrictOption("FLJ", "قسم الفلوجة"),
-            OrgDistrictOption("HIT", "قسم هيت"),
-            OrgDistrictOption("HDT", "قسم حديثة")
-        )),
-        OrgGovernorateOption("KRK", "المديرية العامة لتربية كركوك", "كركوك", listOf(
-            OrgDistrictOption("CTR", "قسم مركز كركوك"),
-            OrgDistrictOption("HWJ", "قسم الحويجة"),
-            OrgDistrictOption("DQQ", "قسم داقوق")
-        )),
-        OrgGovernorateOption("BBL", "المديرية العامة لتربية بابل", "بابل", listOf(
-            OrgDistrictOption("HLL", "قسم مركز الحلة"),
-            OrgDistrictOption("MSY", "قسم المسيب"),
-            OrgDistrictOption("MHW", "قسم المحاويل"),
-            OrgDistrictOption("HSH", "قسم الهاشمية")
-        )),
-        OrgGovernorateOption("KRB", "المديرية العامة لتربية كربلاء المقدسة", "كربلاء", listOf(
-            OrgDistrictOption("CTR", "قسم مركز كربلاء"),
-            OrgDistrictOption("HND", "قسم الهندية"),
-            OrgDistrictOption("AWT", "قسم عين التمر")
-        )),
-        OrgGovernorateOption("NJF", "المديرية العامة لتربية النجف الأشرف", "النجف", listOf(
-            OrgDistrictOption("CTR", "قسم مركز النجف"),
-            OrgDistrictOption("KFA", "قسم الكوفة"),
-            OrgDistrictOption("MND", "قسم المناذرة")
-        )),
-        OrgGovernorateOption("WST", "المديرية العامة لتربية واسط", "واسط", listOf(
-            OrgDistrictOption("KUT", "قسم الكوت"),
-            OrgDistrictOption("SWY", "قسم الصويرة"),
-            OrgDistrictOption("HAY", "قسم الحي"),
-            OrgDistrictOption("AZI", "قسم العزيزية")
-        )),
-        OrgGovernorateOption("QDS", "المديرية العامة لتربية القادسية", "القادسية", listOf(
-            OrgDistrictOption("CTR", "قسم مركز الديوانية"),
-            OrgDistrictOption("SHM", "قسم الشامية"),
-            OrgDistrictOption("AFK", "قسم عفك")
-        )),
-        OrgGovernorateOption("MTH", "المديرية العامة لتربية المثنى", "المثنى", listOf(
-            OrgDistrictOption("SMW", "قسم السماوة"),
-            OrgDistrictOption("RMH", "قسم الرميثة"),
-            OrgDistrictOption("KHD", "قسم الخضر")
-        )),
-        OrgGovernorateOption("DQR", "المديرية العامة لتربية ذي قار", "ذي قار", listOf(
-            OrgDistrictOption("NSR", "قسم الناصرية"),
-            OrgDistrictOption("SHT", "قسم الشطرة"),
-            OrgDistrictOption("RFA", "قسم الرفاعي"),
-            OrgDistrictOption("SQS", "قسم سوق الشيوخ")
-        )),
-        OrgGovernorateOption("MYS", "المديرية العامة لتربية ميسان", "ميسان", listOf(
-            OrgDistrictOption("AMR", "قسم العمارة"),
-            OrgDistrictOption("QSL", "قسم قلعة صالح"),
-            OrgDistrictOption("MJR", "قسم المجر الكبير")
-        )),
-        OrgGovernorateOption("ERB", "المديرية العامة لتربية أربيل", "أربيل", listOf(
-            OrgDistrictOption("CTR", "قسم مركز أربيل")
-        )),
-        OrgGovernorateOption("SLM", "المديرية العامة لتربية السليمانية", "السليمانية", listOf(
-            OrgDistrictOption("CTR", "قسم مركز السليمانية")
-        )),
-        OrgGovernorateOption("DHK", "المديرية العامة لتربية دهوك", "دهوك", listOf(
-            OrgDistrictOption("CTR", "قسم مركز دهوك")
-        ))
+        singleGdProvince("PRV-BSR", "محافظة البصرة", "BSR", "المديرية العامة لتربية البصرة", "البصرة"),
+        singleGdProvince("PRV-NIN", "محافظة نينوى", "NIN", "المديرية العامة لتربية نينوى", "نينوى"),
+        singleGdProvince("PRV-DYL", "محافظة ديالى", "DYL", "المديرية العامة لتربية ديالى", "ديالى"),
+        singleGdProvince("PRV-SLH", "محافظة صلاح الدين", "SLH", "المديرية العامة لتربية صلاح الدين", "صلاح الدين"),
+        singleGdProvince("PRV-ANB", "محافظة الأنبار", "ANB", "المديرية العامة لتربية الأنبار", "الأنبار"),
+        singleGdProvince("PRV-KRK", "محافظة كركوك", "KRK", "المديرية العامة لتربية كركوك", "كركوك"),
+        singleGdProvince("PRV-BBL", "محافظة بابل", "BBL", "المديرية العامة لتربية بابل", "بابل"),
+        singleGdProvince("PRV-KRB", "محافظة كربلاء المقدسة", "KRB", "المديرية العامة لتربية كربلاء المقدسة", "كربلاء"),
+        singleGdProvince("PRV-NJF", "محافظة النجف الأشرف", "NJF", "المديرية العامة لتربية النجف الأشرف", "النجف"),
+        singleGdProvince("PRV-WST", "محافظة واسط", "WST", "المديرية العامة لتربية واسط", "واسط"),
+        singleGdProvince("PRV-QDS", "محافظة القادسية", "QDS", "المديرية العامة لتربية القادسية", "القادسية"),
+        singleGdProvince("PRV-MTH", "محافظة المثنى", "MTH", "المديرية العامة لتربية المثنى", "المثنى"),
+        singleGdProvince("PRV-DQR", "محافظة ذي قار", "DQR", "المديرية العامة لتربية ذي قار", "ذي قار"),
+        singleGdProvince("PRV-MYS", "محافظة ميسان", "MYS", "المديرية العامة لتربية ميسان", "ميسان"),
+        singleGdProvince("PRV-ERB", "محافظة أربيل", "ERB", "المديرية العامة لتربية أربيل", "أربيل"),
+        singleGdProvince("PRV-SLM", "محافظة السليمانية", "SLM", "المديرية العامة لتربية السليمانية", "السليمانية"),
+        singleGdProvince("PRV-DHK", "محافظة دهوك", "DHK", "المديرية العامة لتربية دهوك", "دهوك")
     )
 
-    fun governoratesForProduct(product: ProductType): List<OrgGovernorateOption> {
+    private fun singleGdProvince(
+        provinceCode: String,
+        provinceNameAr: String,
+        gdCode: String,
+        gdNameAr: String,
+        shortNameAr: String
+    ): OrgProvinceOption {
+        return OrgProvinceOption(
+            code = provinceCode,
+            nameAr = provinceNameAr,
+            generalDirectorates = listOf(
+                OrgGeneralDirectorateOption(
+                    code = gdCode,
+                    provinceCode = provinceCode,
+                    provinceNameAr = provinceNameAr,
+                    nameAr = gdNameAr,
+                    shortNameAr = shortNameAr
+                )
+            )
+        )
+    }
+
+    fun provincesForProduct(product: ProductType): List<OrgProvinceOption> {
         return when (product) {
             ProductType.DIRECTORATE_PRIMARY_STAFFING,
-            ProductType.DIRECTORATE_SECONDARY_STAFFING -> listOf(NATIONAL_OPTION) + GOVERNORATES
-            else -> GOVERNORATES
+            ProductType.DIRECTORATE_SECONDARY_STAFFING -> listOf(NATIONAL_PROVINCE) + PROVINCES
+            else -> PROVINCES
         }
     }
 
-    fun districtsFor(product: ProductType, governorate: OrgGovernorateOption): List<OrgDistrictOption> {
-        if (governorate.code == "IQ") return governorate.districts
+    fun buildSubDirectorateOptions(
+        product: ProductType,
+        gd: OrgGeneralDirectorateOption,
+        dynamicSubs: List<OrgDistrictOption>
+    ): List<OrgDistrictOption> {
+        if (gd.code == "IQ") return listOf(NATIONAL_ALL_OPTION)
         return when (product) {
             ProductType.DIRECTORATE_PRIMARY_STAFFING,
-            ProductType.DIRECTORATE_SECONDARY_STAFFING -> listOf(ALL_DISTRICTS_OPTION) + governorate.districts
-            else -> governorate.districts
+            ProductType.DIRECTORATE_SECONDARY_STAFFING -> listOf(ALL_SUB_DIRECTORATES_OPTION) + dynamicSubs
+            else -> dynamicSubs
         }
     }
 }

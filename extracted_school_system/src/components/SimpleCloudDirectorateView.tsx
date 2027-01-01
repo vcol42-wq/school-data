@@ -28,6 +28,7 @@ import { SchoolTier } from '../types';
 import {
   IRAQ_ORG_HIERARCHY,
   OrgScopeLevel,
+  fetchDynamicSubDirectorates,
   findDistrictByCode,
   findGovernorateByCode,
   resolveOrgStampFromCodes
@@ -81,6 +82,7 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     return stamp ? `${base} — ${stamp.scopeLabelAr}` : base;
   });
   const [cloudSchools, setCloudSchools] = useState<CloudStaffingSnapshot[]>([]);
+  const [dynamicOrgVersion, setDynamicOrgVersion] = useState<number>(0);
   const [dataSourceMode, setDataSourceMode] = useState<'cloud' | 'simulation'>('cloud');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -204,7 +206,24 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     });
 
     return Array.from(map.values()).sort((a, b) => b.urgentCount - a.urgentCount || b.schoolsCount - a.schoolsCount);
-  }, [rawPoolSchools, scopeLevel, selectedGovFilter, scopeGovCode]);
+  }, [rawPoolSchools, scopeLevel, selectedGovFilter, scopeGovCode, dynamicOrgVersion]);
+
+  // Dynamic Sub-Directorate dropdown options: merge live Supabase `org_units` + any sub-directorates present on loaded schools
+  const availableSubDirectorateOptions = useMemo(() => {
+    const activeGd = selectedGovFilter !== 'all' ? selectedGovFilter : scopeGovCode;
+    const map = new Map<string, string>();
+    const fromCache = findGovernorateByCode(activeGd)?.districts || [];
+    fromCache.forEach((d) => map.set(d.code, d.nameAr));
+    rawPoolSchools.forEach((s) => {
+      const sGov = (s.governorate_code || '').trim().toUpperCase();
+      if (activeGd && activeGd !== 'ALL' && sGov && sGov !== activeGd) return;
+      const dCode = (s.district_code || '').trim().toUpperCase();
+      if (dCode && !map.has(dCode)) {
+        map.set(dCode, s.district || dCode);
+      }
+    });
+    return Array.from(map.entries()).map(([code, nameAr]) => ({ code, nameAr }));
+  }, [selectedGovFilter, scopeGovCode, rawPoolSchools, dynamicOrgVersion]);
 
   // Scoped schools after cascading Governorate / Sub-Directorate filter
   const schools = useMemo<CloudStaffingSnapshot[]>(() => {
@@ -254,12 +273,20 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
       setDataSourceMode('cloud');
       setLastFetchedAt(res.fetchedAt || new Date().toISOString());
       setShowPinSwitch(false);
+
+      // Refresh live dynamic sub-directorates from Supabase `org_units`
+      fetchDynamicSubDirectorates(resolvedGov !== 'ALL' ? resolvedGov : undefined).then(() => {
+        setDynamicOrgVersion((v) => v + 1);
+      });
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
+    fetchDynamicSubDirectorates().then(() => {
+      setDynamicOrgVersion((v) => v + 1);
+    });
     if (defaultPin) {
       loadFromCloud(defaultPin);
     }
@@ -737,9 +764,9 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
                 className="px-3 py-1.5 rounded-xl border border-sky-300 bg-sky-50/70 font-black text-sky-950 text-xs"
               >
                 <option value="all">
-                  {scopeLevel === 'governorate' ? 'كافة أقسام المديرية العامة' : 'كافة الأقسام التربوية'}
+                  {scopeLevel === 'governorate' ? 'كافة المديريات الفرعية التابعة' : 'كافة المديريات الفرعية'}
                 </option>
-                {(findGovernorateByCode(selectedGovFilter !== 'all' ? selectedGovFilter : scopeGovCode)?.districts || []).map((d) => (
+                {availableSubDirectorateOptions.map((d) => (
                   <option key={d.code} value={d.code}>{d.nameAr} ({d.code})</option>
                 ))}
               </select>

@@ -1,29 +1,33 @@
 -- ==============================================================================
--- البنية الهرمية الوطنية الموحدة لبوابات الملاك والترخيص
--- (البلد / الوزارة ← المديرية العامة / المحافظة ← القسم التربوي / المديرية الفرعية ← المدرسة)
+-- البنية الهرمية الوطنية الموحدة لمنظومة The Principal
+-- الهيكل القياسي المعتمد (ثوابت وطنية + مديريات فرعية ديناميكية بلا تحيّز لأي محافظة):
+--   المستوى 1: البلد / الوزارة (IQ) — ثابت
+--   المستوى 2: المحافظة (18 محافظة عراقية) — ثوابت وطنية
+--   المستوى 3: المديرية العامة للتربية (23 مديرية عامة منها 6 لبغداد) — ثوابت وطنية
+--   المستوى 4: المديرية الفرعية / القسم التربوي — ديناميكي يضيفه المزوّد لأي مديرية عامة بدون تحديث للتطبيق!
+--   المستوى 5: المدارس (schools) — مختومة إلزامياً من مزوّد الكود
 --
--- الميزات الأساسية:
--- 1. عزل رياضي تام لكل قسم تربية (الخالص، المقدادية، بلدروز، خانقين، بعقوبة...)
---    ولكل مديرية عامة (ديالى، الكرخ، الرصافة، البصرة، نينوى...) وللبلد بالكامل (IQ).
--- 2. متوافق 100% مع الأكواد الحالية (5 مقاطع) ومع الأكواد الهرمية الجديدة (7 مقاطع)
---    المختومة إلزامياً من تطبيق مولّد الأكواد (Master KeyGen) لمنع أي أخطاء إملائية.
--- 3. فهارس B-Tree مركّبة جاهزة للتوسع من مديرية واحدة إلى محافظة كاملة ثم العراق بأكمله.
--- 4. آمن 100% للتنفيذ على قاعدة البيانات الحية (Idempotent — لا يحذف أي مدرسة أو درجة).
---
+-- آمن 100% للتنفيذ على قاعدة البيانات الحية (Idempotent — لا يحذف أي مدرسة أو طالب أو درجة)
 -- طريقة التشغيل: Supabase Dashboard -> SQL Editor -> New Query -> لصق -> Run
 -- ==============================================================================
 
--- 1. جدول الهيكل الإداري القياسي (دليل الوزارة والمديريات العامة والأقسام التربوية)
+-- 1. جدول الهيكل الإداري الوطني (org_units)
 CREATE TABLE IF NOT EXISTS public.org_units (
-    code TEXT PRIMARY KEY,                      -- أمثلة: 'IQ', 'DYL', 'DYL-KHL', 'DYL-MQD'
+    code TEXT PRIMARY KEY,
     parent_code TEXT REFERENCES public.org_units(code) ON DELETE RESTRICT,
-    level TEXT NOT NULL CHECK (level IN ('country', 'governorate', 'district')),
-    short_code TEXT NOT NULL,                   -- الرمز المختصر داخل الكود: 'IQ', 'DYL', 'KHL', 'MQD'
+    level TEXT NOT NULL CHECK (level IN ('country', 'province', 'general_directorate', 'sub_directorate')),
+    short_code TEXT NOT NULL,
     name_ar TEXT NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     sort_order INTEGER NOT NULL DEFAULT 100,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ترقية آمنة للقيد في حال وجود جدول org_units من نسخة سابقة
+ALTER TABLE public.org_units DROP CONSTRAINT IF EXISTS org_units_level_check;
+ALTER TABLE public.org_units
+    ADD CONSTRAINT org_units_level_check
+    CHECK (level IN ('country', 'province', 'general_directorate', 'sub_directorate', 'governorate', 'district'));
 
 CREATE INDEX IF NOT EXISTS idx_org_units_parent_level
     ON public.org_units (parent_code, level)
@@ -39,57 +43,139 @@ CREATE POLICY org_units_read_public ON public.org_units
 GRANT SELECT ON TABLE public.org_units TO anon, authenticated;
 GRANT ALL ON TABLE public.org_units TO service_role;
 
--- تعبئة دليل العراق والمديريات العامة الـ 20 وأقسام تربية ديالى القياسية (آمن عند التكرار)
+-- الثوابت الوطنية الرسمية فقط: العراق (IQ) ← 18 محافظة ← 23 مديرية عامة للتربية
+-- (المديريات الفرعية/الأقسام التربوية تضاف ديناميكياً من تطبيق المزوّد لأي مديرية عامة!)
 INSERT INTO public.org_units (code, parent_code, level, short_code, name_ar, sort_order) VALUES
-    -- المستوى الأول: الدولة / الوزارة
+    -- المستوى 1: الدولة / الوزارة
     ('IQ', NULL, 'country', 'IQ', 'وزارة التربية — جمهورية العراق', 1),
 
-    -- المستوى الثاني: المديريات العامة للتربية في المحافظات (20 مديرية عامة)
-    ('DYL', 'IQ', 'governorate', 'DYL', 'المديرية العامة لتربية ديالى', 10),
-    ('KR1', 'IQ', 'governorate', 'KR1', 'المديرية العامة لتربية بغداد / الكرخ الأولى', 20),
-    ('KR2', 'IQ', 'governorate', 'KR2', 'المديرية العامة لتربية بغداد / الكرخ الثانية', 21),
-    ('KR3', 'IQ', 'governorate', 'KR3', 'المديرية العامة لتربية بغداد / الكرخ الثالثة', 22),
-    ('RS1', 'IQ', 'governorate', 'RS1', 'المديرية العامة لتربية بغداد / الرصافة الأولى', 23),
-    ('RS2', 'IQ', 'governorate', 'RS2', 'المديرية العامة لتربية بغداد / الرصافة الثانية', 24),
-    ('RS3', 'IQ', 'governorate', 'RS3', 'المديرية العامة لتربية بغداد / الرصافة الثالثة', 25),
-    ('BSR', 'IQ', 'governorate', 'BSR', 'المديرية العامة لتربية البصرة', 30),
-    ('NIN', 'IQ', 'governorate', 'NIN', 'المديرية العامة لتربية نينوى', 31),
-    ('SLH', 'IQ', 'governorate', 'SLH', 'المديرية العامة لتربية صلاح الدين', 32),
-    ('ANB', 'IQ', 'governorate', 'ANB', 'المديرية العامة لتربية الأنبار', 33),
-    ('KRK', 'IQ', 'governorate', 'KRK', 'المديرية العامة لتربية كركوك', 34),
-    ('BBL', 'IQ', 'governorate', 'BBL', 'المديرية العامة لتربية بابل', 35),
-    ('KRB', 'IQ', 'governorate', 'KRB', 'المديرية العامة لتربية كربلاء المقدسة', 36),
-    ('NJF', 'IQ', 'governorate', 'NJF', 'المديرية العامة لتربية النجف الأشرف', 37),
-    ('WST', 'IQ', 'governorate', 'WST', 'المديرية العامة لتربية واسط', 38),
-    ('QDS', 'IQ', 'governorate', 'QDS', 'المديرية العامة لتربية القادسية (الديوانية)', 39),
-    ('MTH', 'IQ', 'governorate', 'MTH', 'المديرية العامة لتربية المثنى', 40),
-    ('DQR', 'IQ', 'governorate', 'DQR', 'المديرية العامة لتربية ذي قار', 41),
-    ('MYS', 'IQ', 'governorate', 'MYS', 'المديرية العامة لتربية ميسان', 42),
-    ('ERB', 'IQ', 'governorate', 'ERB', 'المديرية العامة لتربية أربيل', 43),
-    ('SLM', 'IQ', 'governorate', 'SLM', 'المديرية العامة لتربية السليمانية', 44),
-    ('DHK', 'IQ', 'governorate', 'DHK', 'المديرية العامة لتربية دهوك', 45),
+    -- المستوى 2: المحافظات العراقية الـ 18 (ثوابت وطنية)
+    ('PRV-BGD', 'IQ', 'province', 'BGD', 'محافظة بغداد', 10),
+    ('PRV-DYL', 'IQ', 'province', 'DYL', 'محافظة ديالى', 11),
+    ('PRV-BSR', 'IQ', 'province', 'BSR', 'محافظة البصرة', 12),
+    ('PRV-NIN', 'IQ', 'province', 'NIN', 'محافظة نينوى', 13),
+    ('PRV-SLH', 'IQ', 'province', 'SLH', 'محافظة صلاح الدين', 14),
+    ('PRV-ANB', 'IQ', 'province', 'ANB', 'محافظة الأنبار', 15),
+    ('PRV-KRK', 'IQ', 'province', 'KRK', 'محافظة كركوك', 16),
+    ('PRV-BBL', 'IQ', 'province', 'BBL', 'محافظة بابل', 17),
+    ('PRV-KRB', 'IQ', 'province', 'KRB', 'محافظة كربلاء المقدسة', 18),
+    ('PRV-NJF', 'IQ', 'province', 'NJF', 'محافظة النجف الأشرف', 19),
+    ('PRV-WST', 'IQ', 'province', 'WST', 'محافظة واسط', 20),
+    ('PRV-QDS', 'IQ', 'province', 'QDS', 'محافظة القادسية (الديوانية)', 21),
+    ('PRV-MTH', 'IQ', 'province', 'MTH', 'محافظة المثنى', 22),
+    ('PRV-DQR', 'IQ', 'province', 'DQR', 'محافظة ذي قار', 23),
+    ('PRV-MYS', 'IQ', 'province', 'MYS', 'محافظة ميسان', 24),
+    ('PRV-ERB', 'IQ', 'province', 'ERB', 'محافظة أربيل', 25),
+    ('PRV-SLM', 'IQ', 'province', 'SLM', 'محافظة السليمانية', 26),
+    ('PRV-DHK', 'IQ', 'province', 'DHK', 'محافظة دهوك', 27),
 
-    -- المستوى الثالث: أقسام التربية (المديريات الفرعية) في ديالى
-    ('DYL-BCQ', 'DYL', 'district', 'BCQ', 'قسم تربية بعقوبة (المركز)', 101),
-    ('DYL-KHL', 'DYL', 'district', 'KHL', 'قسم تربية الخالص', 102),
-    ('DYL-MQD', 'DYL', 'district', 'MQD', 'قسم تربية المقدادية', 103),
-    ('DYL-BLD', 'DYL', 'district', 'BLD', 'قسم تربية بلدروز', 104),
-    ('DYL-KHQ', 'DYL', 'district', 'KHQ', 'قسم تربية خانقين', 105),
-    ('DYL-KFR', 'DYL', 'district', 'KFR', 'قسم تربية كفري', 106),
-    ('DYL-MND', 'DYL', 'district', 'MND', 'قسم تربية مندلي', 107),
-    ('DYL-QRT', 'DYL', 'district', 'QRT', 'قسم تربية قرة تبة', 108),
-    ('DYL-SDY', 'DYL', 'district', 'SDY', 'قسم تربية جلولاء والسعدية', 109),
-    ('DYL-BHR', 'DYL', 'district', 'BHR', 'قسم تربية بهرز وكنعان', 110),
-    ('DYL-MNZ', 'DYL', 'district', 'MNZ', 'قسم تربية المنصورية', 111),
-    ('DYL-WJH', 'DYL', 'district', 'WJH', 'قسم تربية الوجيهية وأبي صيدا', 112),
-    ('DYL-BNS', 'DYL', 'district', 'BNS', 'قسم تربية خان بني سعد', 113)
+    -- المستوى 3: المديريات العامة للتربية الـ 23 (ثوابت وطنية — 6 لبغداد + 1 لكل محافظة)
+    ('KR1', 'PRV-BGD', 'general_directorate', 'KR1', 'المديرية العامة لتربية بغداد / الكرخ الأولى', 101),
+    ('KR2', 'PRV-BGD', 'general_directorate', 'KR2', 'المديرية العامة لتربية بغداد / الكرخ الثانية', 102),
+    ('KR3', 'PRV-BGD', 'general_directorate', 'KR3', 'المديرية العامة لتربية بغداد / الكرخ الثالثة', 103),
+    ('RS1', 'PRV-BGD', 'general_directorate', 'RS1', 'المديرية العامة لتربية بغداد / الرصافة الأولى', 104),
+    ('RS2', 'PRV-BGD', 'general_directorate', 'RS2', 'المديرية العامة لتربية بغداد / الرصافة الثانية', 105),
+    ('RS3', 'PRV-BGD', 'general_directorate', 'RS3', 'المديرية العامة لتربية بغداد / الرصافة الثالثة', 106),
+    ('DYL', 'PRV-DYL', 'general_directorate', 'DYL', 'المديرية العامة لتربية ديالى', 110),
+    ('BSR', 'PRV-BSR', 'general_directorate', 'BSR', 'المديرية العامة لتربية البصرة', 120),
+    ('NIN', 'PRV-NIN', 'general_directorate', 'NIN', 'المديرية العامة لتربية نينوى', 130),
+    ('SLH', 'PRV-SLH', 'general_directorate', 'SLH', 'المديرية العامة لتربية صلاح الدين', 140),
+    ('ANB', 'PRV-ANB', 'general_directorate', 'ANB', 'المديرية العامة لتربية الأنبار', 150),
+    ('KRK', 'PRV-KRK', 'general_directorate', 'KRK', 'المديرية العامة لتربية كركوك', 160),
+    ('BBL', 'PRV-BBL', 'general_directorate', 'BBL', 'المديرية العامة لتربية بابل', 170),
+    ('KRB', 'PRV-KRB', 'general_directorate', 'KRB', 'المديرية العامة لتربية كربلاء المقدسة', 180),
+    ('NJF', 'PRV-NJF', 'general_directorate', 'NJF', 'المديرية العامة لتربية النجف الأشرف', 190),
+    ('WST', 'PRV-WST', 'general_directorate', 'WST', 'المديرية العامة لتربية واسط', 200),
+    ('QDS', 'PRV-QDS', 'general_directorate', 'QDS', 'المديرية العامة لتربية القادسية', 210),
+    ('MTH', 'PRV-MTH', 'general_directorate', 'MTH', 'المديرية العامة لتربية المثنى', 220),
+    ('DQR', 'PRV-DQR', 'general_directorate', 'DQR', 'المديرية العامة لتربية ذي قار', 230),
+    ('MYS', 'PRV-MYS', 'general_directorate', 'MYS', 'المديرية العامة لتربية ميسان', 240),
+    ('ERB', 'PRV-ERB', 'general_directorate', 'ERB', 'المديرية العامة لتربية أربيل', 250),
+    ('SLM', 'PRV-SLM', 'general_directorate', 'SLM', 'المديرية العامة لتربية السليمانية', 260),
+    ('DHK', 'PRV-DHK', 'general_directorate', 'DHK', 'المديرية العامة لتربية دهوك', 270)
 ON CONFLICT (code) DO UPDATE
-    SET name_ar = EXCLUDED.name_ar,
+    SET parent_code = EXCLUDED.parent_code,
+        level = EXCLUDED.level,
         short_code = EXCLUDED.short_code,
+        name_ar = EXCLUDED.name_ar,
         sort_order = EXCLUDED.sort_order,
         is_active = TRUE;
 
--- 2. إضافة أعمدة الختم الإداري القياسي المفهرسة إلى جدول المدارس (schools)
+-- 2. دالة ديناميكية لإنشاء مديرية فرعية / قسم تربوي تحت أي مديرية عامة (من تطبيق مزوّد الأكواد)
+-- تولّد رمزاً قياسياً فريداً (D01, D02, D03...) وتمنع تكرار الاسم داخل نفس المديرية العامة!
+CREATE OR REPLACE FUNCTION public.create_sub_directorate(
+    p_general_directorate_code TEXT,
+    p_name_ar TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, extensions
+AS $$
+DECLARE
+    v_gd_code TEXT := UPPER(BTRIM(COALESCE(p_general_directorate_code, '')));
+    v_name TEXT := BTRIM(COALESCE(p_name_ar, ''));
+    v_existing RECORD;
+    v_next_num INTEGER;
+    v_short TEXT;
+    v_full TEXT;
+BEGIN
+    IF v_gd_code = '' OR NOT EXISTS (
+        SELECT 1 FROM public.org_units WHERE code = v_gd_code AND level IN ('general_directorate', 'governorate')
+    ) THEN
+        RETURN jsonb_build_object('success', FALSE, 'message', 'رمز المديرية العامة غير صالح.');
+    END IF;
+
+    IF CHAR_LENGTH(v_name) < 2 THEN
+        RETURN jsonb_build_object('success', FALSE, 'message', 'يرجى كتابة اسم المديرية الفرعية أو القسم التربوي.');
+    END IF;
+
+    -- منع التكرار داخل نفس المديرية العامة (تطبيع عربي)
+    SELECT code, short_code, name_ar INTO v_existing
+    FROM public.org_units
+    WHERE parent_code = v_gd_code
+      AND level IN ('sub_directorate', 'district')
+      AND REGEXP_REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(BTRIM(name_ar), 'أ', 'ا'), 'إ', 'ا'), 'آ', 'ا'), 'ة', 'ه'), '\s+', ' ', 'g')
+        = REGEXP_REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(v_name, 'أ', 'ا'), 'إ', 'ا'), 'آ', 'ا'), 'ة', 'ه'), '\s+', ' ', 'g')
+    LIMIT 1;
+
+    IF v_existing.code IS NOT NULL THEN
+        RETURN jsonb_build_object(
+            'success', TRUE,
+            'already_exists', TRUE,
+            'code', v_existing.code,
+            'short_code', v_existing.short_code,
+            'name_ar', v_existing.name_ar
+        );
+    END IF;
+
+    -- توليد الرمز التالي الفريد تلقائياً: D01, D02, D03...
+    SELECT COALESCE(COUNT(*), 0) + 1 INTO v_next_num
+    FROM public.org_units
+    WHERE parent_code = v_gd_code
+      AND level IN ('sub_directorate', 'district');
+
+    LOOP
+        v_short := 'D' || LPAD(v_next_num::TEXT, 2, '0');
+        v_full := v_gd_code || '-' || v_short;
+        EXIT WHEN NOT EXISTS (SELECT 1 FROM public.org_units WHERE code = v_full);
+        v_next_num := v_next_num + 1;
+    END LOOP;
+
+    INSERT INTO public.org_units (code, parent_code, level, short_code, name_ar, sort_order)
+    VALUES (v_full, v_gd_code, 'sub_directorate', v_short, v_name, 300 + v_next_num);
+
+    RETURN jsonb_build_object(
+        'success', TRUE,
+        'already_exists', FALSE,
+        'code', v_full,
+        'short_code', v_short,
+        'name_ar', v_name
+    );
+END;
+$$;
+
+-- 3. إضافة أعمدة الختم الإداري القياسي المفهرسة إلى جدول المدارس (schools)
 ALTER TABLE public.schools
     ADD COLUMN IF NOT EXISTS country_code TEXT NOT NULL DEFAULT 'IQ',
     ADD COLUMN IF NOT EXISTS governorate_code TEXT,
@@ -99,7 +185,6 @@ ALTER TABLE public.schools
     ADD COLUMN IF NOT EXISTS license_key_stamp TEXT,
     ADD COLUMN IF NOT EXISTS org_verified BOOLEAN NOT NULL DEFAULT FALSE;
 
--- فهرس B-Tree مركب لسرعة الاستعلام الفائقة حتى مع عشرات آلاف المدارس على مستوى العراق
 CREATE INDEX IF NOT EXISTS idx_schools_hierarchy_lookup
     ON public.schools (country_code, governorate_code, district_code, id);
 
@@ -111,50 +196,9 @@ CREATE INDEX IF NOT EXISTS idx_schools_dist_code
     ON public.schools (district_code)
     WHERE district_code IS NOT NULL;
 
--- تعبئة تلقائية آمنة للمدارس الموجودة مسبقاً في ديالى (فقط التي لم يُختم لها رمز بعد)
-UPDATE public.schools s
-SET
-    governorate_code = COALESCE(
-        NULLIF(BTRIM(s.governorate_code), ''),
-        CASE
-            WHEN COALESCE(s.config->>'governorateCode', s.config->>'governorate_code', '') <> '' THEN UPPER(BTRIM(COALESCE(s.config->>'governorateCode', s.config->>'governorate_code')))
-            WHEN COALESCE(s.config->>'directorateName', s.config->>'directorate_name', s.config->'staffing_snapshot'->>'directorate', '') LIKE '%ديالى%' THEN 'DYL'
-            ELSE NULL
-        END
-    ),
-    governorate_name = COALESCE(
-        NULLIF(BTRIM(s.governorate_name), ''),
-        NULLIF(BTRIM(COALESCE(s.config->>'directorateName', s.config->>'directorate_name', s.config->'staffing_snapshot'->>'directorate', '')), '')
-    ),
-    district_code = COALESCE(
-        NULLIF(BTRIM(s.district_code), ''),
-        CASE
-            WHEN COALESCE(s.config->>'districtCode', s.config->>'district_code', '') <> '' THEN UPPER(BTRIM(COALESCE(s.config->>'districtCode', s.config->>'district_code')))
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%خالص%' THEN 'KHL'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%مقدادي%' THEN 'MQD'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%بلدروز%' THEN 'BLD'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%خانقين%' THEN 'KHQ'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%بعقوب%' THEN 'BCQ'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%كفري%' THEN 'KFR'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%مندلي%' THEN 'MND'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%بني سعد%' THEN 'BNS'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%بهرز%' OR COALESCE(s.config->>'sectionName', s.config->>'section_name', '') LIKE '%كنعان%' THEN 'BHR'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%منصوري%' THEN 'MNZ'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%قرة%' THEN 'QRT'
-            WHEN COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '') LIKE '%سعدي%' OR COALESCE(s.config->>'sectionName', s.config->>'section_name', '') LIKE '%جلولاء%' THEN 'SDY'
-            ELSE NULL
-        END
-    ),
-    district_name = COALESCE(
-        NULLIF(BTRIM(s.district_name), ''),
-        NULLIF(BTRIM(COALESCE(s.config->>'sectionName', s.config->>'section_name', s.config->'staffing_snapshot'->>'district', '')), '')
-    )
-WHERE s.governorate_code IS NULL OR s.district_code IS NULL;
-
--- 3. جدول مفاتيح بوابات الملاك متعددة النطاقات (قسم تربية منفرد / مديرية عامة لمحافظة / وزارة لبلد كامل)
--- يحل محل التقييد بصفين فقط ويسمح بآلاف المديريات والأقسام المعزولة تماماً في آنٍ واحد!
+-- 4. جدول مفاتيح بوابات الملاك متعددة النطاقات (مديرية فرعية / مديرية عامة / وزارة)
 CREATE TABLE IF NOT EXISTS public.directorate_scope_keys (
-    scope_key TEXT PRIMARY KEY,                 -- أمثلة: 'secondary:IQ:DYL:KHL' | 'secondary:IQ:DYL:ALL' | 'secondary:IQ:ALL:ALL' | 'legacy:secondary'
+    scope_key TEXT PRIMARY KEY,
     pool TEXT NOT NULL CHECK (pool IN ('primary', 'secondary')),
     scope_level TEXT NOT NULL CHECK (scope_level IN ('district', 'governorate', 'national')),
     country_code TEXT NOT NULL DEFAULT 'IQ',
@@ -186,29 +230,34 @@ CREATE POLICY directorate_scope_keys_deny_all ON public.directorate_scope_keys
 REVOKE ALL ON TABLE public.directorate_scope_keys FROM anon, authenticated;
 GRANT ALL ON TABLE public.directorate_scope_keys TO service_role;
 
--- ترحيل آمن للمفاتيح القديمة الموجودة في directorate_pool_keys (إن وجدت) دون المساس بها
-INSERT INTO public.directorate_scope_keys (
-    scope_key, pool, scope_level, country_code, governorate_code, district_code,
-    access_pin, label, mobile_access_code, mobile_code_enabled, mobile_code_updated_at, updated_at
-)
-SELECT
-    'legacy:' || k.pool,
-    k.pool,
-    'national',
-    'IQ',
-    'ALL',
-    'ALL',
-    UPPER(BTRIM(k.access_pin)),
-    k.label,
-    NULLIF(UPPER(BTRIM(COALESCE(k.mobile_access_code, ''))), ''),
-    COALESCE(k.mobile_code_enabled, TRUE),
-    k.mobile_code_updated_at,
-    COALESCE(k.updated_at, NOW())
-FROM public.directorate_pool_keys k
-WHERE BTRIM(COALESCE(k.access_pin, '')) <> ''
-ON CONFLICT (scope_key) DO NOTHING;
+-- ترحيل آمن للمفاتيح القديمة إن وجدت (دون أي تأثير على المفاتيح السابقة)
+DO $$
+BEGIN
+    IF to_regclass('public.directorate_pool_keys') IS NOT NULL THEN
+        INSERT INTO public.directorate_scope_keys (
+            scope_key, pool, scope_level, country_code, governorate_code, district_code,
+            access_pin, label, mobile_access_code, mobile_code_enabled, mobile_code_updated_at, updated_at
+        )
+        SELECT
+            'legacy:' || k.pool,
+            k.pool,
+            'national',
+            'IQ',
+            'ALL',
+            'ALL',
+            UPPER(BTRIM(k.access_pin)),
+            k.label,
+            NULLIF(UPPER(BTRIM(COALESCE(k.mobile_access_code, ''))), ''),
+            COALESCE(k.mobile_code_enabled, TRUE),
+            k.mobile_code_updated_at,
+            COALESCE(k.updated_at, NOW())
+        FROM public.directorate_pool_keys k
+        WHERE BTRIM(COALESCE(k.access_pin, '')) <> ''
+        ON CONFLICT (scope_key) DO NOTHING;
+    END IF;
+END $$;
 
--- 4. دالة حساب التوقيع الرياضي المطابقة 100% لتطبيق توليد المفاتيح (Master KeyGen)
+-- 5. دالة حساب التوقيع الرياضي المطابقة 100% لتطبيق توليد المفاتيح (Master KeyGen)
 CREATE OR REPLACE FUNCTION public.compute_keygen_checksum(p_base TEXT)
 RETURNS TEXT
 LANGUAGE plpgsql
@@ -228,14 +277,8 @@ BEGIN
 END;
 $$;
 
--- 5. دالة تفكيك وفحص مفتاح الملاك الهرمي أو التقليدي
--- تقبل الصيغتين:
---   أ) الصيغة الهرمية الجديدة (7 مقاطع): MLK-[PRI|SEC]-[GOV|IQ]-[DIST|ALL]-[P1]-[P2]-[CC]
---      أمثلة:
---        MLK-SEC-DYL-KHL-4821-9310-A7  => قسم تربية الخالص (ثانوي)
---        MLK-SEC-DYL-ALL-6120-8455-3B  => المديرية العامة لتربية ديالى بكافة أقسامها (ثانوي)
---        MLK-SEC-IQ-ALL-9041-2278-C4   => وزارة التربية — العراق بالكامل (ثانوي)
---   ب) الصيغة التقليدية السابقة (5 مقاطع): MLK-[PRI|SEC]-[P1]-[P2]-[CC]
+-- 6. دالة تفكيك وفحص مفتاح الملاك الهرمي (7 مقاطع) أو التقليدي (5 مقاطع)
+-- الصيغة الهرمية: MLK-[PRI|SEC]-[GD_CODE|IQ]-[SUB_CODE|ALL]-[P1]-[P2]-[CC]
 CREATE OR REPLACE FUNCTION public.parse_directorate_keygen(p_key TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -288,7 +331,6 @@ BEGIN
         );
     END IF;
 
-    -- 7-part hierarchical key: MLK-[PRI|SEC]-[GOV|IQ]-[DIST|ALL]-[P1]-[P2]-[CC]
     v_gov := parts[3];
     v_dist := parts[4];
 
@@ -316,7 +358,7 @@ BEGIN
 END;
 $$;
 
--- دالة بناء التسمية العربية الرسمية للنطاق من جدول org_units
+-- دالة بناء التسمية العربية الرسمية للنطاق ديناميكياً من جدول org_units
 CREATE OR REPLACE FUNCTION public.resolve_scope_label_ar(
     p_pool TEXT,
     p_scope_level TEXT,
@@ -342,7 +384,7 @@ BEGIN
     gov_ar := COALESCE(gov_ar, 'مديرية (' || p_governorate_code || ')');
 
     IF p_scope_level = 'governorate' OR COALESCE(p_district_code, 'ALL') = 'ALL' THEN
-        RETURN pool_prefix || ' — ' || gov_ar || ' (كافة الأقسام)';
+        RETURN pool_prefix || ' — ' || gov_ar || ' (كافة المديريات الفرعية)';
     END IF;
 
     SELECT u.name_ar INTO dist_ar
@@ -351,13 +393,12 @@ BEGIN
        OR (u.parent_code = p_governorate_code AND u.short_code = p_district_code)
     LIMIT 1;
 
-    dist_ar := COALESCE(dist_ar, 'قسم (' || p_district_code || ')');
+    dist_ar := COALESCE(dist_ar, 'مديرية فرعية (' || p_district_code || ')');
     RETURN pool_prefix || ' — ' || dist_ar || ' / ' || gov_ar;
 END;
 $$;
 
--- 6. دالة توليد كود فريق الهواتف متعدد الأجهزة الموروث منه نفس النطاق بدقة
--- الصيغة: DIR-[PRI|SEC]-[GOV|IQ]-[DIST|ALL]-[RND4]-[HEX4]-[CC]
+-- 7. دالة توليد كود فريق الهواتف متعدد الأجهزة الموروث منه نفس النطاق
 CREATE OR REPLACE FUNCTION public.generate_scoped_mobile_code(
     p_pool TEXT,
     p_governorate_code TEXT DEFAULT 'ALL',
@@ -382,7 +423,7 @@ BEGIN
 END;
 $$;
 
--- 7. تحديث دالة إدارة كود ربط الهواتف من بوابة الملاك في سطح المكتب (تدعم النطاقات الهرمية والتقليدية)
+-- 8. دالة إدارة كود ربط الهواتف من بوابة الملاك في سطح المكتب
 CREATE OR REPLACE FUNCTION public.manage_directorate_mobile_code(
     p_master_pin TEXT,
     p_action TEXT DEFAULT 'get'
@@ -497,8 +538,7 @@ BEGIN
 END;
 $$;
 
--- 8. تحديث دالة بوابة الملاك السحابية الآمنة للقراءة فقط (get_directorate_staffing)
--- تدعم الآن العزل الهرمي الكامل: قسم تربية لوحده، أو مديرية عامة كاملة، أو البلد بالكامل!
+-- 9. دالة بوابة الملاك السحابية الآمنة للقراءة فقط (معزولة حسب المديرية الفرعية أو المديرية العامة أو البلد)
 CREATE OR REPLACE FUNCTION public.get_directorate_staffing(
     p_pool_pin TEXT
 )
@@ -528,7 +568,6 @@ BEGIN
         );
     END IF;
 
-    -- المسار (أ): كود فريق الملاك للهواتف (DIR-...) — يأخذ النطاق الموروث من صفه في directorate_scope_keys
     IF clean_key LIKE 'DIR-PRI-%' OR clean_key LIKE 'DIR-SEC-%' THEN
         access_mode := 'mobile_team';
         SELECT k.pool, k.scope_level, k.governorate_code, k.district_code, k.label, COALESCE(k.mobile_code_enabled, TRUE)
@@ -553,7 +592,6 @@ BEGIN
             );
         END IF;
     ELSE
-        -- المسار (ب): مفتاح الملاك الرئيسي (MLK-PRI-... أو MLK-SEC-...) الهرمي أو التقليدي
         access_mode := 'master';
         parsed := public.parse_directorate_keygen(clean_key);
         IF COALESCE((parsed->>'valid')::BOOLEAN, FALSE) = FALSE THEN
@@ -597,7 +635,6 @@ BEGIN
         END IF;
     END IF;
 
-    -- جلب المدارس التابعة حصراً لهذا الحوض وهذا النطاق الإداري (مع استبعاد المدارس المحلية وغير المرخصة)
     SELECT COALESCE(jsonb_agg(
         jsonb_build_object(
             'school_id', s.id,
@@ -605,8 +642,22 @@ BEGIN
             'country_code', COALESCE(s.country_code, 'IQ'),
             'governorate_code', COALESCE(s.governorate_code, UPPER(BTRIM(COALESCE(s.config->>'governorateCode', s.config->>'governorate_code', ''))), ''),
             'district_code', COALESCE(s.district_code, UPPER(BTRIM(COALESCE(s.config->>'districtCode', s.config->>'district_code', ''))), ''),
-            'directorate', COALESCE(s.governorate_name, s.config->'staffing_snapshot'->>'directorate', s.config->>'directorate_name', s.config->>'directorateName', ''),
-            'district', COALESCE(s.district_name, s.config->'staffing_snapshot'->>'district', s.config->>'section_name', s.config->>'sectionName', ''),
+            'directorate', COALESCE(
+                (SELECT u.name_ar FROM public.org_units u WHERE u.code = COALESCE(s.governorate_code, '') LIMIT 1),
+                s.governorate_name,
+                s.config->'staffing_snapshot'->>'directorate',
+                s.config->>'directorate_name',
+                s.config->>'directorateName',
+                ''
+            ),
+            'district', COALESCE(
+                (SELECT u.name_ar FROM public.org_units u WHERE u.code = COALESCE(s.governorate_code, '') || '-' || COALESCE(s.district_code, '') LIMIT 1),
+                s.district_name,
+                s.config->'staffing_snapshot'->>'district',
+                s.config->>'section_name',
+                s.config->>'sectionName',
+                ''
+            ),
             'org_verified', COALESCE(s.org_verified, FALSE),
             'manager_name', COALESCE(s.config->'staffing_snapshot'->>'manager_name', s.config->>'manager_name', s.config->>'managerName', ''),
             'school_gender', COALESCE(s.config->'staffing_snapshot'->>'gender', s.config->>'schoolGender', ''),
@@ -641,7 +692,6 @@ BEGIN
     FROM public.schools s
     WHERE s.id NOT LIKE 'SCH-LOCAL-%'
       AND s.id <> 'school_01'
-      -- 1. فلتر الحوض (ابتدائي معزول vs ثانوي موحد)
       AND (
         (s.config ? 'staffing_snapshot' AND COALESCE(s.config->'staffing_snapshot'->>'tier', '') = v_pool)
         OR (
@@ -652,7 +702,6 @@ BEGIN
             )
         )
       )
-      -- 2. فلتر النطاق الإداري الهرمي الصارم (قسم تربية منفرد أو مديرية عامة أو وطني)
       AND (
         v_scope_level = 'national'
         OR (
@@ -681,7 +730,7 @@ BEGIN
 END;
 $$;
 
--- 9. دالة ختم وتثبيت الانتماء الإداري للمدرسة بناءً على كود المزوّد الرسمي (تمنع التلاعب أو الأخطاء الإملائية)
+-- 10. دالة ختم وتثبيت الانتماء الإداري للمدرسة بناءً على كود المزوّد الرسمي
 CREATE OR REPLACE FUNCTION public.stamp_school_org_hierarchy(
     p_school_id TEXT,
     p_license_key TEXT
@@ -751,6 +800,7 @@ BEGIN
 END;
 $$;
 
+GRANT EXECUTE ON FUNCTION public.create_sub_directorate(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_directorate_staffing(TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.manage_directorate_mobile_code(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.stamp_school_org_hierarchy(TEXT, TEXT) TO anon, authenticated;
