@@ -9,6 +9,10 @@ data class IssuedLicense(
     val clientPhone: String,
     val paymentMethod: String,
     val notes: String = "",
+    val governorateCode: String = "",
+    val governorateName: String = "",
+    val districtCode: String = "",
+    val districtName: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val formattedDate: String = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
 )

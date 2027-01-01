@@ -35,6 +35,10 @@ export interface AppConfig {
   managerName: string;
   directorateName: string;
   sectionName: string;
+  countryCode?: string;          // رمز الدولة القياسي (IQ)
+  governorateCode?: string;      // رمز المديرية العامة / المحافظة المختوم من مزوّد الكود (مثل DYL)
+  districtCode?: string;         // رمز القسم التربوي / المديرية الفرعية المختوم (مثل KHL, MQD, BLD, KHQ)
+  orgVerified?: boolean;         // true عندما يكون النطاق الإداري مختوماً إلزامياً من مزوّد الترخيص
   schoolStage?: SchoolStage;
   passcode: string;
   developerCode: string;

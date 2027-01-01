@@ -26,6 +26,14 @@ import QRCode from 'qrcode';
 import { APP_EDITION_LABEL } from '../constants/version';
 import { SchoolTier } from '../types';
 import {
+  IRAQ_ORG_HIERARCHY,
+  OrgScopeLevel,
+  findDistrictByCode,
+  findGovernorateByCode,
+  resolveOrgStampFromCodes
+} from '../data/iraqOrgHierarchy';
+import { parseOrgStampFromKey } from '../utils/licenseService';
+import {
   CloudStaffingSnapshot,
   AutoSettlementPlan,
   buildSimulationStaffingPool,
@@ -55,9 +63,23 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
   const [showPinSwitch, setShowPinSwitch] = useState<boolean>(!defaultPin);
 
   const [activePool, setActivePool] = useState<SchoolTier>(initialPoolMode);
-  const [poolLabel, setPoolLabel] = useState<string>(
-    initialPoolMode === 'primary' ? 'الملاك الابتدائي المعزول' : 'الملاك الثانوي الموحد'
-  );
+  const [scopeLevel, setScopeLevel] = useState<OrgScopeLevel>(() => {
+    const stamp = defaultPin ? parseOrgStampFromKey(defaultPin) : null;
+    return stamp?.scopeLevel || 'national';
+  });
+  const [scopeGovCode, setScopeGovCode] = useState<string>(() => {
+    const stamp = defaultPin ? parseOrgStampFromKey(defaultPin) : null;
+    return stamp?.governorateCode || 'ALL';
+  });
+  const [scopeDistCode, setScopeDistCode] = useState<string>(() => {
+    const stamp = defaultPin ? parseOrgStampFromKey(defaultPin) : null;
+    return stamp?.districtCode || 'ALL';
+  });
+  const [poolLabel, setPoolLabel] = useState<string>(() => {
+    const stamp = defaultPin ? parseOrgStampFromKey(defaultPin) : null;
+    const base = initialPoolMode === 'primary' ? 'الملاك الابتدائي المعزول' : 'الملاك الثانوي الموحد';
+    return stamp ? `${base} — ${stamp.scopeLabelAr}` : base;
+  });
   const [cloudSchools, setCloudSchools] = useState<CloudStaffingSnapshot[]>([]);
   const [dataSourceMode, setDataSourceMode] = useState<'cloud' | 'simulation'>('cloud');
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -118,18 +140,86 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
     }
   };
 
-  // Filters
+  // Filters (including cascading Governorate & Sub-Directorate filters for Governorate/National scopes!)
+  const [selectedGovFilter, setSelectedGovFilter] = useState<string>('all');
+  const [selectedDistrictFilter, setSelectedDistrictFilter] = useState<string>('all');
   const [selectedSchoolId, setSelectedSchoolId] = useState<string>('all');
   const [selectedSubject, setSelectedSubject] = useState<string>('all');
   const [balanceFilter, setBalanceFilter] = useState<'all' | 'urgent' | 'vacancy' | 'surplus' | 'balanced'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const schools = useMemo<CloudStaffingSnapshot[]>(() => {
+  const rawPoolSchools = useMemo<CloudStaffingSnapshot[]>(() => {
     if (dataSourceMode === 'simulation') {
       return buildSimulationStaffingPool(activePool);
     }
     return cloudSchools;
   }, [dataSourceMode, cloudSchools, activePool]);
+
+  // Sub-Directorate / Governorate organizational breakdown computed directly from loaded schools
+  const orgBreakdownCards = useMemo(() => {
+    if (scopeLevel === 'district' || rawPoolSchools.length === 0) return [];
+    const map = new Map<
+      string,
+      {
+        code: string;
+        label: string;
+        schoolsCount: number;
+        teachersTotal: number;
+        surplusCount: number;
+        vacancyCount: number;
+        urgentCount: number;
+      }
+    >();
+
+    rawPoolSchools.forEach((s) => {
+      const govCode = (s.governorate_code || '').trim().toUpperCase();
+      const distCode = (s.district_code || '').trim().toUpperCase();
+      const isGovBreakdown = scopeLevel === 'national' && selectedGovFilter === 'all';
+      const key = isGovBreakdown
+        ? (govCode || s.directorate || 'UNASSIGNED')
+        : (distCode || s.district || 'UNASSIGNED');
+
+      const label = isGovBreakdown
+        ? (findGovernorateByCode(govCode)?.shortNameAr || s.directorate || 'غير محددة المحافظة')
+        : (findDistrictByCode(govCode || scopeGovCode, distCode)?.nameAr || s.district || 'غير محدد القسم');
+
+      const cur = map.get(key) || {
+        code: key,
+        label,
+        schoolsCount: 0,
+        teachersTotal: 0,
+        surplusCount: 0,
+        vacancyCount: 0,
+        urgentCount: 0
+      };
+      cur.schoolsCount += 1;
+      cur.teachersTotal += Number(s.teachers_total || 0);
+      cur.surplusCount += Number(s.surplus_subjects_count || 0);
+      cur.vacancyCount += Number(s.vacancy_subjects_count || 0);
+      const schoolUrgents = (s.subject_summary || []).filter(
+        (sub) => Boolean(sub.urgent_need || Number(sub.unassigned_lessons || 0) > 0)
+      ).length;
+      cur.urgentCount += schoolUrgents;
+      map.set(key, cur);
+    });
+
+    return Array.from(map.values()).sort((a, b) => b.urgentCount - a.urgentCount || b.schoolsCount - a.schoolsCount);
+  }, [rawPoolSchools, scopeLevel, selectedGovFilter, scopeGovCode]);
+
+  // Scoped schools after cascading Governorate / Sub-Directorate filter
+  const schools = useMemo<CloudStaffingSnapshot[]>(() => {
+    return rawPoolSchools.filter((s) => {
+      if (scopeLevel === 'national' && selectedGovFilter !== 'all') {
+        const gCode = (s.governorate_code || '').trim().toUpperCase();
+        if (gCode !== selectedGovFilter && (s.directorate || 'UNASSIGNED') !== selectedGovFilter) return false;
+      }
+      if ((scopeLevel === 'governorate' || scopeLevel === 'national') && selectedDistrictFilter !== 'all') {
+        const dCode = (s.district_code || '').trim().toUpperCase();
+        if (dCode !== selectedDistrictFilter && (s.district || 'UNASSIGNED') !== selectedDistrictFilter) return false;
+      }
+      return true;
+    });
+  }, [rawPoolSchools, scopeLevel, selectedGovFilter, selectedDistrictFilter]);
 
   const loadFromCloud = async (pinToUse: string) => {
     const clean = (pinToUse || '').trim().toUpperCase();
@@ -144,9 +234,21 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
         return;
       }
       setPoolPin(clean);
+      const keyStamp = parseOrgStampFromKey(clean);
+      const resolvedScope: OrgScopeLevel = res.scopeLevel || keyStamp?.scopeLevel || 'national';
+      const resolvedGov = (res.governorateCode || keyStamp?.governorateCode || 'ALL').toUpperCase();
+      const resolvedDist = (res.districtCode || keyStamp?.districtCode || 'ALL').toUpperCase();
+      setScopeLevel(resolvedScope);
+      setScopeGovCode(resolvedGov);
+      setScopeDistCode(resolvedDist);
+      setSelectedGovFilter('all');
+      setSelectedDistrictFilter('all');
+
       if (res.pool) {
         setActivePool(res.pool);
-        setPoolLabel(res.pool === 'primary' ? 'الملاك الابتدائي المعزول' : 'الملاك الثانوي الموحد');
+        const fallbackStamp = resolveOrgStampFromCodes(resolvedGov, resolvedDist, true);
+        const baseTitle = res.pool === 'primary' ? 'الملاك الابتدائي المعزول' : 'الملاك الثانوي الموحد';
+        setPoolLabel(res.label || `${baseTitle} — ${fallbackStamp.scopeLabelAr}`);
       }
       setCloudSchools(res.schools);
       setDataSourceMode('cloud');
@@ -574,6 +676,138 @@ export const SimpleCloudDirectorateView: React.FC<SimpleCloudDirectorateViewProp
           <p>{errorMsg}</p>
         </div>
       )}
+
+      {/* Hierarchical Scope Ribbon & Multi-District / Governorate Breakdown (For Governorate & National Portals!) */}
+      <div className="bg-white rounded-2xl border-2 border-sky-200 p-4 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`px-3 py-1 rounded-xl text-xs font-black border ${
+              scopeLevel === 'district'
+                ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                : scopeLevel === 'governorate'
+                  ? 'bg-sky-50 text-sky-900 border-sky-300'
+                  : 'bg-indigo-50 text-indigo-900 border-indigo-300'
+            }`}>
+              {scopeLevel === 'district'
+                ? `🎯 نطاق قسم تربية معزول حصراً (${findDistrictByCode(scopeGovCode, scopeDistCode)?.nameAr || scopeDistCode})`
+                : scopeLevel === 'governorate'
+                  ? `🏛️ نطاق مديرية عامة (${findGovernorateByCode(scopeGovCode)?.nameAr || scopeGovCode} — كافة الأقسام)`
+                  : '🇮🇶 النطاق الوطني الشامل (وزارة التربية — جميع المحافظات والأقسام)'}
+            </span>
+            {(selectedGovFilter !== 'all' || selectedDistrictFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedGovFilter('all');
+                  setSelectedDistrictFilter('all');
+                  setSelectedSchoolId('all');
+                }}
+                className="px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-black cursor-pointer"
+              >
+                ✕ عرض الكل ({rawPoolSchools.length} مدرسة)
+              </button>
+            )}
+          </div>
+
+          {scopeLevel !== 'district' && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {scopeLevel === 'national' && (
+                <select
+                  value={selectedGovFilter}
+                  onChange={(e) => {
+                    setSelectedGovFilter(e.target.value);
+                    setSelectedDistrictFilter('all');
+                    setSelectedSchoolId('all');
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 font-black text-slate-900 text-xs"
+                >
+                  <option value="all">جميع المحافظات والمديريات العامة</option>
+                  {IRAQ_ORG_HIERARCHY.map((g) => (
+                    <option key={g.code} value={g.code}>{g.nameAr} ({g.code})</option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                value={selectedDistrictFilter}
+                onChange={(e) => {
+                  setSelectedDistrictFilter(e.target.value);
+                  setSelectedSchoolId('all');
+                }}
+                className="px-3 py-1.5 rounded-xl border border-sky-300 bg-sky-50/70 font-black text-sky-950 text-xs"
+              >
+                <option value="all">
+                  {scopeLevel === 'governorate' ? 'كافة أقسام المديرية العامة' : 'كافة الأقسام التربوية'}
+                </option>
+                {(findGovernorateByCode(selectedGovFilter !== 'all' ? selectedGovFilter : scopeGovCode)?.districts || []).map((d) => (
+                  <option key={d.code} value={d.code}>{d.nameAr} ({d.code})</option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        {/* Visual Sub-Directorate / Governorate Cards for 1-Click Drill-Down */}
+        {orgBreakdownCards.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 pt-1">
+            {orgBreakdownCards.map((unit) => {
+              const isGovMode = scopeLevel === 'national' && selectedGovFilter === 'all';
+              const isActive = isGovMode
+                ? selectedGovFilter === unit.code
+                : selectedDistrictFilter === unit.code;
+              return (
+                <button
+                  key={unit.code}
+                  type="button"
+                  onClick={() => {
+                    if (isGovMode) {
+                      setSelectedGovFilter(unit.code);
+                      setSelectedDistrictFilter('all');
+                    } else {
+                      setSelectedDistrictFilter(isActive ? 'all' : unit.code);
+                    }
+                    setSelectedSchoolId('all');
+                  }}
+                  className={`text-right p-3 rounded-xl border-2 transition-all cursor-pointer space-y-1.5 ${
+                    isActive
+                      ? 'bg-sky-600 text-white border-sky-700 shadow-md'
+                      : unit.urgentCount > 0
+                        ? 'bg-rose-50/80 hover:bg-rose-100/80 border-rose-300 text-slate-900'
+                        : 'bg-slate-50 hover:bg-sky-50 border-slate-200 hover:border-sky-300 text-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-black truncate">{unit.label}</span>
+                    <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0 ${
+                      isActive ? 'bg-white/20 text-white' : 'bg-sky-100 text-sky-900'
+                    }`}>
+                      {unit.schoolsCount} مدرسة
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                    <span className={isActive ? 'text-sky-100' : 'text-slate-600'}>كادر: {unit.teachersTotal}</span>
+                    {unit.surplusCount > 0 && (
+                      <span className={`px-1.5 py-0.5 rounded ${isActive ? 'bg-emerald-400/30 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
+                        فائض: {unit.surplusCount}
+                      </span>
+                    )}
+                    {unit.vacancyCount > 0 && (
+                      <span className={`px-1.5 py-0.5 rounded ${isActive ? 'bg-amber-400/30 text-white' : 'bg-amber-100 text-amber-900'}`}>
+                        شاغر: {unit.vacancyCount}
+                      </span>
+                    )}
+                    {unit.urgentCount > 0 && (
+                      <span className={`px-1.5 py-0.5 rounded font-black ${isActive ? 'bg-rose-500 text-white' : 'bg-rose-600 text-white'}`}>
+                        🚨 {unit.urgentCount}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* 5 Overall KPI Cards (including Urgent Need from School Schedules!) */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">

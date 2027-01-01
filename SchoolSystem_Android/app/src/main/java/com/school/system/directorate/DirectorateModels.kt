@@ -80,6 +80,9 @@ data class DirectorateSchoolItem(
     val gender: String, // "boys" | "girls" | "mixed"
     val directorate: String,
     val district: String,
+    val governorateCode: String = "",
+    val districtCode: String = "",
+    val orgVerified: Boolean = false,
     val managerName: String,
     val sectionsCount: Int,
     val studentsCount: Int,
@@ -152,5 +155,9 @@ data class DirectorateCloudResult(
     val error: String? = null,
     val fromCache: Boolean = false,
     val revoked: Boolean = false,
-    val accessMode: String = ""
+    val accessMode: String = "",
+    val scopeLevel: String = "national",
+    val countryCode: String = "IQ",
+    val governorateCode: String = "ALL",
+    val districtCode: String = "ALL"
 )

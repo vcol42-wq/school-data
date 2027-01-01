@@ -85,6 +85,7 @@ fun DirectorateDashboardScreen(
     var errorBanner by remember { mutableStateOf<String?>(null) }
 
     var activeTab by remember { mutableStateOf(DirectorateTab.SCHOOLS) }
+    var selectedDistrictFilter by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
     var subjectFilter by remember { mutableStateOf(SubjectFilter.ALL) }
     var staffFilter by remember { mutableStateOf(StaffFilter.ALL) }
@@ -127,7 +128,26 @@ fun DirectorateDashboardScreen(
         refreshFromCloud()
     }
 
-    val schools = cloudResult?.schools.orEmpty()
+    val allLoadedSchools = cloudResult?.schools.orEmpty()
+    val scopeLevel = cloudResult?.scopeLevel ?: "national"
+    val districtChips = remember(allLoadedSchools, scopeLevel) {
+        if (scopeLevel == "district") emptyList()
+        else allLoadedSchools
+            .mapNotNull { sc ->
+                val key = sc.districtCode.ifBlank { sc.district.trim() }
+                val label = sc.district.ifBlank { sc.districtCode }
+                if (key.isNotBlank()) key to label else null
+            }
+            .distinctBy { it.first }
+            .sortedBy { it.second }
+    }
+    val schools = remember(allLoadedSchools, selectedDistrictFilter, scopeLevel) {
+        if (scopeLevel == "district" || selectedDistrictFilter == "ALL") allLoadedSchools
+        else allLoadedSchools.filter {
+            it.districtCode.equals(selectedDistrictFilter, ignoreCase = true) ||
+                it.district.trim() == selectedDistrictFilter
+        }
+    }
     val poolLabel = cloudResult?.label?.ifBlank {
         DirectorateCloudRepository.getSavedPool(context)?.labelAr ?: "بوابة إدارة الملاك"
     } ?: (DirectorateCloudRepository.getSavedPool(context)?.labelAr ?: "بوابة إدارة الملاك")
@@ -226,6 +246,51 @@ fun DirectorateDashboardScreen(
                                             fontWeight = FontWeight.ExtraBold,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
+                                    }
+                                }
+                            }
+                            if (districtChips.size > 1) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    val allSelected = selectedDistrictFilter == "ALL"
+                                    Surface(
+                                        onClick = { selectedDistrictFilter = "ALL" },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (allSelected) Color(0xFF0284C7) else Color(0xFF1E293B),
+                                        border = BorderStroke(1.dp, if (allSelected) Color(0xFF38BDF8) else Color(0xFF334155))
+                                    ) {
+                                        Text(
+                                            text = "كافة الأقسام (${allLoadedSchools.size})",
+                                            color = Color.White,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    districtChips.forEach { (code, distName) ->
+                                        val isSel = selectedDistrictFilter == code
+                                        val cnt = allLoadedSchools.count {
+                                            it.districtCode.equals(code, ignoreCase = true) || it.district.trim() == code
+                                        }
+                                        Surface(
+                                            onClick = { selectedDistrictFilter = if (isSel) "ALL" else code },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isSel) Color(0xFF059669) else Color(0xFF1E293B),
+                                            border = BorderStroke(1.dp, if (isSel) Color(0xFF34D399) else Color(0xFF334155))
+                                        ) {
+                                            Text(
+                                                text = "$distName ($cnt)",
+                                                color = Color.White,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }

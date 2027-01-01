@@ -1,4 +1,5 @@
 import { getSupabase } from './supabaseClient';
+import { ParsedOrgStamp, resolveOrgStampFromCodes } from '../data/iraqOrgHierarchy';
 
 export interface LicenseRecord {
   id?: string;
@@ -11,6 +12,11 @@ export interface LicenseRecord {
   activated_at?: string;
   notes?: string;
   created_at?: string;
+  country_code?: string;
+  governorate_code?: string;
+  district_code?: string;
+  governorate_name?: string;
+  district_name?: string;
 }
 
 const LOCAL_LICENSE_STORAGE_KEY = 'the_principal_v6_desktop_license';
@@ -119,8 +125,8 @@ export function isValidSchoolAdminKey(key: string): boolean {
 
 /**
  * Parses a valid Directorate Staffing Key issued by Master KeyGen:
- * - MLK-PRI-XXXX-XXXX-CC -> 'primary' (ملاك التعليم الابتدائي المعزول)
- * - MLK-SEC-XXXX-XXXX-CC -> 'secondary' (ملاك التعليم الثانوي الموحد)
+ * - Legacy (5 parts): MLK-PRI-XXXX-XXXX-CC | MLK-SEC-XXXX-XXXX-CC
+ * - Scoped (7 parts): MLK-PRI-DYL-KHL-XXXX-XXXX-CC | MLK-SEC-DYL-ALL-XXXX-XXXX-CC | MLK-SEC-IQ-ALL-XXXX-XXXX-CC
  * Returns null for any invalid, tampered, or non-staffing key.
  */
 export function parseDirectoratePoolFromKey(key: string): 'primary' | 'secondary' | null {
@@ -132,16 +138,43 @@ export function parseDirectoratePoolFromKey(key: string): 'primary' | 'secondary
 }
 
 /**
+ * Extracts the provider-stamped organizational hierarchy (Governorate + Sub-Directorate)
+ * embedded cryptographically inside either:
+ * - Scoped School Key (7 parts):      BOSS-L1-[GOV]-[DIST]-[P1]-[P2]-[CC]
+ * - Scoped Directorate Key (7 parts): MLK-[PRI|SEC]-[GOV|IQ]-[DIST|ALL]-[P1]-[P2]-[CC]
+ * - Scoped Team Key (7 parts):        DIR-[PRI|SEC]-[GOV|IQ]-[DIST|ALL]-[P1]-[P2]-[CC]
+ * Returns null for 5-part legacy keys (which remain 100% backward-compatible).
+ */
+export function parseOrgStampFromKey(key: string): ParsedOrgStamp | null {
+  const clean = (key || '').trim().toUpperCase();
+  if (!isValidUnifiedLicenseKey(clean)) return null;
+  const parts = clean.split('-');
+  if (parts.length !== 7) return null;
+  const prefix = parts[0];
+  if (prefix !== 'BOSS' && prefix !== 'MLK' && prefix !== 'DIR') return null;
+  const govCode = parts[2];
+  const distCode = parts[3];
+  return resolveOrgStampFromCodes(govCode, distCode, true);
+}
+
+/**
  * Saves a cryptographically verified KeyGen school license locally (used when activating offline or via Gate 1).
+ * Automatically captures any embedded Governorate/District organizational stamp from the provider key.
  */
 export function saveVerifiedSchoolLicenseLocally(key: string, schoolName?: string): LicenseRecord {
   const cleanKey = key.trim().toUpperCase();
+  const stamp = parseOrgStampFromKey(cleanKey);
   const record: LicenseRecord = {
     license_key: cleanKey,
     school_name: (schoolName || 'مدرستي').trim(),
     machine_fingerprint: getMachineFingerprint(),
     is_activated: true,
-    activated_at: new Date().toISOString()
+    activated_at: new Date().toISOString(),
+    country_code: stamp?.countryCode || 'IQ',
+    governorate_code: stamp?.governorateCode && stamp.governorateCode !== 'ALL' ? stamp.governorateCode : undefined,
+    district_code: stamp?.districtCode && stamp.districtCode !== 'ALL' ? stamp.districtCode : undefined,
+    governorate_name: stamp?.governorateNameAr,
+    district_name: stamp?.districtNameAr
   };
   localStorage.setItem(LOCAL_LICENSE_STORAGE_KEY, JSON.stringify(record));
   return record;

@@ -2,6 +2,7 @@ import { AppConfig, DayScheduleMap, SchoolTier, StaffMember, Student } from '../
 import { getSupabase } from './supabaseClient';
 import { SUBJECT_LESSONS_PER_SECTION } from './directorateEngine';
 import { isExemptStaff, standardizeSubjectName } from './syncEngine';
+import { OrgScopeLevel, resolveOrgStampFromCodes } from '../data/iraqOrgHierarchy';
 
 export type StaffDutyCategory =
   | 'teaching'
@@ -101,6 +102,10 @@ export interface CloudStaffingSnapshot {
   gender: 'boys' | 'girls' | 'mixed';
   directorate: string;
   district: string;
+  country_code?: string;
+  governorate_code?: string;
+  district_code?: string;
+  org_verified?: boolean;
   manager_name: string;
   sections_count: number;
   students_count: number;
@@ -204,6 +209,10 @@ export interface CloudDirectorateResponse {
   authorized: boolean;
   pool: SchoolTier | null;
   label: string;
+  scopeLevel?: OrgScopeLevel;
+  countryCode?: string;
+  governorateCode?: string;
+  districtCode?: string;
   schools: CloudStaffingSnapshot[];
   fetchedAt: string;
   error?: string;
@@ -1007,6 +1016,12 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
       const inferredShift: 'morning' | 'evening' =
         rawShift === 'evening' || nameNorm.includes('مسائ') ? 'evening' : 'morning';
 
+      const resolvedGovCode = String(row?.governorate_code || snap.governorate_code || '').trim().toUpperCase();
+      const resolvedDistCode = String(row?.district_code || snap.district_code || '').trim().toUpperCase();
+      const stampedMeta = resolvedGovCode
+        ? resolveOrgStampFromCodes(resolvedGovCode, resolvedDistCode || 'ALL', Boolean(row?.org_verified))
+        : null;
+
       return {
         version: Number(snap.version) || 1,
         updated_at: snap.updated_at || row?.updated_at || new Date().toISOString(),
@@ -1016,8 +1031,12 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
         stage: snap.stage || (resolvedPool === 'primary' ? 'primary' : 'secondary'),
         shift: inferredShift,
         gender: inferredGender,
-        directorate: snap.directorate || row?.directorate || '',
-        district: snap.district || '',
+        country_code: String(row?.country_code || 'IQ'),
+        governorate_code: resolvedGovCode,
+        district_code: resolvedDistCode,
+        org_verified: Boolean(row?.org_verified),
+        directorate: stampedMeta?.governorateNameAr || snap.directorate || row?.directorate || '',
+        district: (resolvedDistCode && resolvedDistCode !== 'ALL' ? stampedMeta?.districtNameAr : '') || snap.district || row?.district || '',
         manager_name: snap.manager_name || row?.manager_name || '',
         sections_count: sectionsCount,
         students_count: Number(snap.students_count) || 0,
@@ -1035,10 +1054,18 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
       };
     });
 
+    const rawScope = String(data.scope_level || 'national').toLowerCase();
+    const resolvedScopeLevel: OrgScopeLevel =
+      rawScope === 'district' ? 'district' : rawScope === 'governorate' ? 'governorate' : 'national';
+
     return {
       authorized: true,
       pool: data.pool === 'primary' ? 'primary' : 'secondary',
       label: data.label || (data.pool === 'primary' ? 'ملاك التعليم الابتدائي' : 'ملاك التعليم الثانوي الموحد'),
+      scopeLevel: resolvedScopeLevel,
+      countryCode: String(data.country_code || 'IQ').toUpperCase(),
+      governorateCode: String(data.governorate_code || 'ALL').toUpperCase(),
+      districtCode: String(data.district_code || 'ALL').toUpperCase(),
       schools,
       fetchedAt: data.fetched_at || new Date().toISOString()
     };
@@ -1047,6 +1074,10 @@ export async function fetchCloudDirectorateStaffing(poolPin: string): Promise<Cl
       authorized: false,
       pool: null,
       label: '',
+      scopeLevel: 'national',
+      countryCode: 'IQ',
+      governorateCode: 'ALL',
+      districtCode: 'ALL',
       schools: [],
       fetchedAt: new Date().toISOString(),
       error: err?.message || 'حدث خطأ أثناء الاتصال بسحابة الملاكين.'

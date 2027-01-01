@@ -29,16 +29,58 @@ object LicenseGeneratorEngine {
         return "$base-$checksum"
     }
 
-    fun generateCodeForProduct(product: com.theprincipal.keygen.model.ProductType): String {
+    /**
+     * Generate a unified hierarchical provider-stamped license key:
+     * Format: [PROD]-[TIER]-[GOV|IQ]-[DIST|ALL]-[P1]-[P2]-[CHECKSUM]
+     * Examples:
+     * - School in Khales / Diyala:       BOSS-L1-DYL-KHL-4821-9310-A7
+     * - Secondary Staffing Khales only:  MLK-SEC-DYL-KHL-6120-8455-3B
+     * - Secondary Staffing ALL Diyala:   MLK-SEC-DYL-ALL-7319-5502-9E
+     * - Secondary Staffing ALL Iraq:     MLK-SEC-IQ-ALL-9041-2278-C4
+     */
+    fun generateScopedUnifiedLicense(
+        productCode: String,
+        tier: String,
+        governorateCode: String,
+        districtCode: String
+    ): String {
+        val gov = governorateCode.trim().uppercase().ifBlank { "DYL" }
+        val dist = districtCode.trim().uppercase().ifBlank { "ALL" }
+        val p1 = (1000..9999).random()
+        val p2 = (1000..9999).random()
+        val base = "$productCode-$tier-$gov-$dist-$p1-$p2"
+        val checksum = computeChecksum(base)
+        return "$base-$checksum"
+    }
+
+    fun generateCodeForProduct(
+        product: com.theprincipal.keygen.model.ProductType,
+        governorateCode: String? = null,
+        districtCode: String? = null
+    ): String {
+        val gov = governorateCode?.trim()?.uppercase().orEmpty()
+        val dist = districtCode?.trim()?.uppercase().orEmpty()
         return when (product) {
             com.theprincipal.keygen.model.ProductType.THE_PRINCIPAL_DESKTOP -> {
-                generateUnifiedLicense("BOSS", "L1")
+                if (gov.isNotBlank() && dist.isNotBlank() && gov != "IQ" && dist != "ALL") {
+                    generateScopedUnifiedLicense("BOSS", "L1", gov, dist)
+                } else {
+                    generateUnifiedLicense("BOSS", "L1")
+                }
             }
             com.theprincipal.keygen.model.ProductType.DIRECTORATE_PRIMARY_STAFFING -> {
-                generateUnifiedLicense("MLK", "PRI")
+                if (gov.isNotBlank() && dist.isNotBlank()) {
+                    generateScopedUnifiedLicense("MLK", "PRI", gov, dist)
+                } else {
+                    generateUnifiedLicense("MLK", "PRI")
+                }
             }
             com.theprincipal.keygen.model.ProductType.DIRECTORATE_SECONDARY_STAFFING -> {
-                generateUnifiedLicense("MLK", "SEC")
+                if (gov.isNotBlank() && dist.isNotBlank()) {
+                    generateScopedUnifiedLicense("MLK", "SEC", gov, dist)
+                } else {
+                    generateUnifiedLicense("MLK", "SEC")
+                }
             }
             com.theprincipal.keygen.model.ProductType.PRINCIPAL_COMPOSITE_CODE -> {
                 val p1 = (1000..9999).random()

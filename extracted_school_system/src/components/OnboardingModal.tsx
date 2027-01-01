@@ -30,7 +30,9 @@ import {
 import { 
   getMachineFingerprint, 
   activateDesktopLicense, 
-  isDesktopActivated 
+  isDesktopActivated,
+  getLocalLicense,
+  parseOrgStampFromKey
 } from '../utils/licenseService';
 import { generateUniqueSchoolCodes, isDummyOrPlaceholderCode } from '../utils/pairingCodeGenerator';
 import { defaultAppConfig } from '../data/initialData';
@@ -266,6 +268,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       let generatedTeacherCode = '';
       let generatedStudentCode = '';
 
+      const activeLicenseKey = licenseKeyInput.trim().toUpperCase() || getLocalLicense()?.license_key || '';
+      const orgStamp = activeLicenseKey ? parseOrgStampFromKey(activeLicenseKey) : null;
+      const stampedGovCode = orgStamp && orgStamp.governorateCode !== 'ALL' ? orgStamp.governorateCode : '';
+      const stampedDistCode = orgStamp && orgStamp.districtCode !== 'ALL' ? orgStamp.districtCode : '';
+      const finalDirectorate = stampedGovCode ? orgStamp!.governorateNameAr : cleanDirectorate;
+      const finalSection = stampedDistCode ? orgStamp!.districtNameAr : cleanSection;
+
       if (isLicenseValid) {
         // ONLY generate globally unique, collision-verified cloud codes if licensed!
         const client = getSupabase(generatedId);
@@ -274,7 +283,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         generatedTeacherCode = freshCodes.pairingCode;
         generatedStudentCode = freshCodes.studentPairingCode;
 
-        // Register School directly in Supabase Cloud
+        // Register School directly in Supabase Cloud with canonical provider-stamped hierarchy
         const { error: regError } = await client.from('schools').insert([{
           id: generatedId,
           name: cleanSchoolName,
@@ -282,8 +291,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           admin_email: cleanEmail === 'لا يوجد' ? '' : cleanEmail,
           config: {
             managerName: cleanManagerName,
-            directorateName: cleanDirectorate,
-            sectionName: cleanSection,
+            directorateName: finalDirectorate,
+            sectionName: finalSection,
+            countryCode: 'IQ',
+            governorateCode: stampedGovCode,
+            districtCode: stampedDistCode,
+            orgVerified: Boolean(stampedGovCode && stampedDistCode),
             schoolStage,
             schoolGender,
             schoolShift,
@@ -308,6 +321,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         if (regError) {
           console.warn('School register warning:', regError.message);
+        } else if (activeLicenseKey && stampedGovCode && stampedDistCode) {
+          // Stamp indexed organizational columns via secure RPC (silently ignored if migration not yet run)
+          try {
+            await client.rpc('stamp_school_org_hierarchy', {
+              p_school_id: generatedId,
+              p_license_key: activeLicenseKey
+            });
+          } catch {}
         }
       }
 
@@ -333,8 +354,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         ...defaultAppConfig,
         schoolName: cleanSchoolName,
         managerName: cleanManagerName,
-        directorateName: cleanDirectorate,
-        sectionName: cleanSection,
+        directorateName: finalDirectorate,
+        sectionName: finalSection,
+        countryCode: 'IQ',
+        governorateCode: stampedGovCode || undefined,
+        districtCode: stampedDistCode || undefined,
+        orgVerified: Boolean(stampedGovCode && stampedDistCode),
         schoolStage,
         schoolGender,
         schoolShift,

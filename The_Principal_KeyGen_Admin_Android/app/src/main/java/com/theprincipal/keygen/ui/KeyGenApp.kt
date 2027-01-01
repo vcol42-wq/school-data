@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.sp
 import com.theprincipal.keygen.data.LicenseStorage
 import com.theprincipal.keygen.logic.LicenseGeneratorEngine
 import com.theprincipal.keygen.model.IssuedLicense
+import com.theprincipal.keygen.model.OrgDistrictOption
+import com.theprincipal.keygen.model.OrgGovernorateOption
+import com.theprincipal.keygen.model.OrgHierarchyRegistry
 import com.theprincipal.keygen.model.ProductType
 import java.net.URLEncoder
 
@@ -46,6 +49,29 @@ fun KeyGenApp() {
 
     var selectedProduct by remember { mutableStateOf(ProductType.THE_PRINCIPAL_DESKTOP) }
     var isProductDropdownExpanded by remember { mutableStateOf(false) }
+
+    // Mandatory Provider-Stamped Organizational Hierarchy (المديرية العامة + القسم التربوي)
+    var selectedGovernorate by remember { mutableStateOf<OrgGovernorateOption>(OrgHierarchyRegistry.GOVERNORATES.first()) }
+    var selectedDistrict by remember { mutableStateOf<OrgDistrictOption?>(null) }
+    var isGovDropdownExpanded by remember { mutableStateOf(false) }
+    var isDistDropdownExpanded by remember { mutableStateOf(false) }
+
+    val availableGovernorates = remember(selectedProduct) {
+        OrgHierarchyRegistry.governoratesForProduct(selectedProduct)
+    }
+    val availableDistricts = remember(selectedProduct, selectedGovernorate) {
+        OrgHierarchyRegistry.districtsFor(selectedProduct, selectedGovernorate)
+    }
+
+    LaunchedEffect(selectedProduct) {
+        if (selectedGovernorate !in availableGovernorates) {
+            selectedGovernorate = availableGovernorates.first()
+        }
+        val validDistricts = OrgHierarchyRegistry.districtsFor(selectedProduct, selectedGovernorate)
+        if (selectedDistrict != null && selectedDistrict !in validDistricts) {
+            selectedDistrict = null
+        }
+    }
 
     var clientName by remember { mutableStateOf("") }
     var clientPhone by remember { mutableStateOf("") }
@@ -69,11 +95,18 @@ fun KeyGenApp() {
     }
 
     fun buildShareMessage(lic: IssuedLicense): String {
+        val orgScopeLine = when {
+            lic.governorateName.isNotBlank() && lic.districtName.isNotBlank() ->
+                "\n🏛️ النطاق الإداري المختوم: ${lic.governorateName} — ${lic.districtName}"
+            lic.governorateName.isNotBlank() ->
+                "\n🏛️ النطاق الإداري المختوم: ${lic.governorateName}"
+            else -> ""
+        }
         return """
 مرحباً إدارة (${lic.clientName}) المحترمين،
-تم بنجاح إصدار وتوثيق الكود / الترخيص الرسمي الخاص بكم: ${lic.productName}.
+تم بنجاح إصدار وتوثيق الكود / الترخيص الرسمي الخاص بكم: ${lic.productName}.$orgScopeLine
 
-🔑 الرمز المعتمد لمدرستكم:
+🔑 الرمز المعتمد والمختوم رسمياً:
 ${lic.licenseKey}
 
 💻 رابط تنزيل برنامج الإدارة المدرسية من متجر مايكروسوفت (Windows 10/11):
@@ -359,6 +392,152 @@ vcol42@gmail.com
                             }
                         }
 
+                        // Mandatory Provider Organizational Stamp (Governorate + Sub-Directorate)
+                        if (selectedProduct == ProductType.THE_PRINCIPAL_DESKTOP ||
+                            selectedProduct == ProductType.DIRECTORATE_PRIMARY_STAFFING ||
+                            selectedProduct == ProductType.DIRECTORATE_SECONDARY_STAFFING
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFF0F172A),
+                                border = BorderStroke(1.2.dp, Color(0xFF0EA5E9).copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "🏛️ الختم الإداري الإلزامي داخل الكود (يمنع الأخطاء وتداخل المديريات) *",
+                                        color = Color(0xFF38BDF8),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+
+                                    // 1. Governorate / General Directorate Picker
+                                    Column {
+                                        Text(
+                                            text = "1. المديرية العامة / المحافظة *:",
+                                            color = Color(0xFFCBD5E1),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        ExposedDropdownMenuBox(
+                                            expanded = isGovDropdownExpanded,
+                                            onExpandedChange = { isGovDropdownExpanded = !isGovDropdownExpanded }
+                                        ) {
+                                            OutlinedTextField(
+                                                value = "${selectedGovernorate.nameAr} (${selectedGovernorate.code})",
+                                                onValueChange = {},
+                                                readOnly = true,
+                                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isGovDropdownExpanded) },
+                                                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = Color(0xFF38BDF8),
+                                                    unfocusedBorderColor = Color(0xFF334155),
+                                                    focusedTextColor = Color.White,
+                                                    unfocusedTextColor = Color.White,
+                                                    focusedContainerColor = Color(0xFF030712),
+                                                    unfocusedContainerColor = Color(0xFF030712)
+                                                )
+                                            )
+                                            ExposedDropdownMenu(
+                                                expanded = isGovDropdownExpanded,
+                                                onDismissRequest = { isGovDropdownExpanded = false }
+                                            ) {
+                                                availableGovernorates.forEach { gov ->
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = "${gov.nameAr} [${gov.code}]",
+                                                                fontWeight = FontWeight.Bold,
+                                                                fontSize = 12.sp
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            selectedGovernorate = gov
+                                                            selectedDistrict = if (gov.code == "IQ") gov.districts.first() else null
+                                                            isGovDropdownExpanded = false
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // 2. Sub-Directorate / District Picker
+                                    Column {
+                                        Text(
+                                            text = if (selectedProduct == ProductType.THE_PRINCIPAL_DESKTOP)
+                                                "2. القسم التربوي / المديرية الفرعية التابعة لها المدرسة *:"
+                                            else
+                                                "2. نطاق بوابة الملاك (قسم تربية منفرد أو كافة أقسام المحافظة) *:",
+                                            color = Color(0xFFCBD5E1),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        ExposedDropdownMenuBox(
+                                            expanded = isDistDropdownExpanded,
+                                            onExpandedChange = { isDistDropdownExpanded = !isDistDropdownExpanded }
+                                        ) {
+                                            OutlinedTextField(
+                                                value = selectedDistrict?.let { "${it.nameAr} (${it.code})" }
+                                                    ?: "اختر القسم التربوي (إلزامي)...",
+                                                onValueChange = {},
+                                                readOnly = true,
+                                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isDistDropdownExpanded) },
+                                                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = if (selectedDistrict == null) Color(0xFFF59E0B) else Color(0xFF10B981),
+                                                    unfocusedBorderColor = if (selectedDistrict == null) Color(0xFFF59E0B) else Color(0xFF10B981),
+                                                    focusedTextColor = if (selectedDistrict == null) Color(0xFFFBBF24) else Color.White,
+                                                    unfocusedTextColor = if (selectedDistrict == null) Color(0xFFFBBF24) else Color.White,
+                                                    focusedContainerColor = Color(0xFF030712),
+                                                    unfocusedContainerColor = Color(0xFF030712)
+                                                )
+                                            )
+                                            ExposedDropdownMenu(
+                                                expanded = isDistDropdownExpanded,
+                                                onDismissRequest = { isDistDropdownExpanded = false }
+                                            ) {
+                                                availableDistricts.forEach { dist ->
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = "${dist.nameAr} [${dist.code}]",
+                                                                fontWeight = FontWeight.Bold,
+                                                                fontSize = 12.sp
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            selectedDistrict = dist
+                                                            isDistDropdownExpanded = false
+                                                            if (selectedProduct == ProductType.DIRECTORATE_PRIMARY_STAFFING ||
+                                                                selectedProduct == ProductType.DIRECTORATE_SECONDARY_STAFFING
+                                                            ) {
+                                                                val poolTxt = if (selectedProduct == ProductType.DIRECTORATE_PRIMARY_STAFFING) "ملاك ابتدائي" else "ملاك ثانوي"
+                                                                clientName = if (selectedGovernorate.code == "IQ") {
+                                                                    "$poolTxt — وزارة التربية (العراق)"
+                                                                } else if (dist.code == "ALL") {
+                                                                    "$poolTxt — ${selectedGovernorate.nameAr}"
+                                                                } else {
+                                                                    "$poolTxt — ${dist.nameAr} (${selectedGovernorate.shortNameAr})"
+                                                                }
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Client Name Input
                         Column {
                             Text("اسم المدرسة المستفيدة أو المستلم:", color = Color(0xFF9CA3AF), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
@@ -457,11 +636,25 @@ vcol42@gmail.com
                         // Generate Button
                         Button(
                             onClick = {
-                                if (clientName.trim().isEmpty()) {
-                                    Toast.makeText(context, "يرجى كتابة اسم المدرسة أو الزبون أولاً", Toast.LENGTH_SHORT).show()
+                                val needsOrgStamp = selectedProduct == ProductType.THE_PRINCIPAL_DESKTOP ||
+                                    selectedProduct == ProductType.DIRECTORATE_PRIMARY_STAFFING ||
+                                    selectedProduct == ProductType.DIRECTORATE_SECONDARY_STAFFING
+
+                                if (needsOrgStamp && selectedDistrict == null) {
+                                    Toast.makeText(context, "يرجى اختيار المحافظة والقسم التربوي (حقل إلزامي لختم الكود بدون أخطاء) 🏛️", Toast.LENGTH_LONG).show()
                                     return@Button
                                 }
-                                val newKey = LicenseGeneratorEngine.generateCodeForProduct(selectedProduct)
+                                if (clientName.trim().isEmpty()) {
+                                    Toast.makeText(context, "يرجى كتابة اسم المدرسة أو الجهة المستفيدة أولاً", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+                                val govCode = if (needsOrgStamp) selectedGovernorate.code else null
+                                val distCode = if (needsOrgStamp) selectedDistrict?.code else null
+                                val newKey = LicenseGeneratorEngine.generateCodeForProduct(
+                                    product = selectedProduct,
+                                    governorateCode = govCode,
+                                    districtCode = distCode
+                                )
                                 val newRecord = IssuedLicense(
                                     licenseKey = newKey,
                                     productCode = selectedProduct.code,
@@ -469,7 +662,11 @@ vcol42@gmail.com
                                     clientName = clientName.trim(),
                                     clientPhone = clientPhone.trim(),
                                     paymentMethod = selectedPayment,
-                                    notes = notes.trim()
+                                    notes = notes.trim(),
+                                    governorateCode = govCode.orEmpty(),
+                                    governorateName = if (needsOrgStamp) selectedGovernorate.nameAr else "",
+                                    districtCode = distCode.orEmpty(),
+                                    districtName = if (needsOrgStamp) selectedDistrict?.nameAr.orEmpty() else ""
                                 )
                                 storage.saveLicense(newRecord)
                                 generatedLicense = newRecord
@@ -523,6 +720,22 @@ vcol42@gmail.com
                                 fontWeight = FontWeight.Black,
                                 fontSize = 15.sp
                             )
+
+                            if (lic.governorateName.isNotBlank()) {
+                                Surface(
+                                    color = Color(0xFF0EA5E9).copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.4f))
+                                ) {
+                                    Text(
+                                        text = "🏛️ مختوم: ${lic.governorateName}${if (lic.districtName.isNotBlank()) " — ${lic.districtName}" else ""}",
+                                        color = Color(0xFF7DD3FC),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
 
                             // Glowing Key Box
                             Box(

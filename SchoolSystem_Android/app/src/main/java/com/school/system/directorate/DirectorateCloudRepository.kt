@@ -275,6 +275,10 @@ object DirectorateCloudRepository {
         val label = data.optString("label", "").ifBlank { resolvedPool.labelAr }
         val fetchedAt = data.optString("fetched_at", "").ifBlank { nowIso() }
         val accessMode = data.optString("access_mode", "")
+        val scopeLevel = data.optString("scope_level", "national").lowercase(Locale.US)
+        val countryCode = data.optString("country_code", "IQ").uppercase(Locale.US)
+        val governorateCode = data.optString("governorate_code", "ALL").uppercase(Locale.US)
+        val districtCode = data.optString("district_code", "ALL").uppercase(Locale.US)
         val rawSchools = data.optJSONArray("schools") ?: JSONArray()
 
         val schools = mutableListOf<DirectorateSchoolItem>()
@@ -297,7 +301,11 @@ object DirectorateCloudRepository {
             label = label,
             schools = sortedSchools,
             fetchedAt = fetchedAt,
-            accessMode = accessMode
+            accessMode = accessMode,
+            scopeLevel = scopeLevel,
+            countryCode = countryCode,
+            governorateCode = governorateCode,
+            districtCode = districtCode
         )
     }
 
@@ -632,7 +640,10 @@ object DirectorateCloudRepository {
             shift = inferredShift,
             gender = inferredGender,
             directorate = snap.optString("directorate", row.optString("directorate", "")).trim(),
-            district = snap.optString("district", "").trim(),
+            district = snap.optString("district", row.optString("district", "")).trim(),
+            governorateCode = row.optString("governorate_code", snap.optString("governorate_code", "")).trim().uppercase(Locale.US),
+            districtCode = row.optString("district_code", snap.optString("district_code", "")).trim().uppercase(Locale.US),
+            orgVerified = row.optBoolean("org_verified", false),
             managerName = snap.optString("manager_name", row.optString("manager_name", "")).trim(),
             sectionsCount = sectionsCount,
             studentsCount = snap.optInt("students_count", row.optInt("live_students_count", 0)),
