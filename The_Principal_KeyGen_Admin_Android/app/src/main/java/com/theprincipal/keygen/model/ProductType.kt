@@ -8,8 +8,26 @@ enum class ProductType(
 ) {
     THE_PRINCIPAL_DESKTOP(
         code = "BOSS",
-        titleAr = "ترخيص إدارة مدرسة — The Principal v8.0.5 (BOSS-L1)",
+        titleAr = "ترخيص مدرسة حكومية — The Principal (BOSS-L1)",
         defaultTier = "L1",
+        downloadUrl = "https://apps.microsoft.com/detail/9P0SWQHDT4H5"
+    ),
+    INDEPENDENT_SCHOOL(
+        code = "BOSS",
+        titleAr = "ترخيص مدرسة أهلية / مستقلة سحابية (BOSS-IND)",
+        defaultTier = "IND",
+        downloadUrl = "https://apps.microsoft.com/detail/9P0SWQHDT4H5"
+    ),
+    INDEPENDENT_TEACHER_CLOUD(
+        code = "TCH",
+        titleAr = "كود أستاذ مستقل سحابي — أندرويد وسطح المكتب (TCH-IND)",
+        defaultTier = "IND",
+        downloadUrl = "https://apps.microsoft.com/detail/9P0SWQHDT4H5"
+    ),
+    INDEPENDENT_STUDENT_CLOUD(
+        code = "STD",
+        titleAr = "كود طالب مستقل سحابي — الجدول والشيتات والتذكير (STD-IND)",
+        defaultTier = "IND",
         downloadUrl = "https://apps.microsoft.com/detail/9P0SWQHDT4H5"
     ),
     DIRECTORATE_PRIMARY_STAFFING(

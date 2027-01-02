@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.school.system.R
+import com.school.system.data.IndependentWorkspaceCloudClient
 import com.school.system.directorate.DirectorateCloudRepository
 import com.school.system.utils.AppRole
 import com.school.system.utils.RoleManager
@@ -119,6 +120,18 @@ fun detectAndroidSmartCode(rawInput: String): SmartAndroidCodeDetection {
             detailText = "سيتم فتح بوابة الملاك والإحصاءات الثانوية ضمن النطاق المختوم في الكود",
             accentColor = Color(0xFF22D3EE)
         )
+        upper.startsWith("TCH-IND") -> SmartAndroidCodeDetection(
+            portalType = "teacher_independent_cloud",
+            badgeTitle = "👨‍🏫 بوابة الأستاذ المستقل السحابية",
+            detailText = "إدارة شعبك ودرجاتك وجدولك مع حفظ ومزامنة سحابية خاصة بدون الحاجة لمدرسة",
+            accentColor = Color(0xFF34D399)
+        )
+        upper.startsWith("STD-IND") -> SmartAndroidCodeDetection(
+            portalType = "student_independent_cloud",
+            badgeTitle = "🎓 بوابة الطالب المستقل السحابية",
+            detailText = "جدولك الدراسي، المذاكرة، التذكيرات، والملخصات مع حفظ ومزامنة سحابية",
+            accentColor = Color(0xFFF472B6)
+        )
         upper.startsWith("ST-") || upper.startsWith("STU-") -> SmartAndroidCodeDetection(
             portalType = "student",
             badgeTitle = "🎓 بوابة الطالب وولي الأمر",
@@ -161,6 +174,7 @@ fun RoleSelectionScreen(
     onDirectDashboard: () -> Unit = onSelectTeacher,
     onDirectDirectorateDashboard: () -> Unit = onSelectDirectorate,
     onDirectStudentJoin: () -> Unit = onSelectStudent,
+    onDirectStudentIndependent: () -> Unit = onSelectStudent,
     onScanQr: () -> Unit = {},
     navController: NavController? = null,
     settingsViewModel: SettingsViewModel = hiltViewModel()
@@ -190,6 +204,43 @@ fun RoleSelectionScreen(
             val detected = detectAndroidSmartCode(clean)
             try {
                 when (detected.portalType) {
+                    "teacher_independent_cloud" -> {
+                        val res = IndependentWorkspaceCloudClient.syncWorkspace(context, clean, "pull")
+                        if (res.ok) {
+                            RoleManager.setSelectedRole(context, AppRole.TEACHER)
+                            settingsViewModel.setTeacherRole()
+                            settingsViewModel.activateStandaloneWithSubject(
+                                name = res.displayName.ifBlank { "أستاذ مستقل (سحابي)" },
+                                email = "teacher@cloud.local",
+                                subject = "اللغة العربية",
+                                grade = "الأول المتوسط",
+                                section = "أ"
+                            ) {
+                                Toast.makeText(context, "مرحباً بك في بوابة الأستاذ المستقل السحابية ☁️", Toast.LENGTH_LONG).show()
+                                onDirectDashboard()
+                            }
+                        } else {
+                            errorMessage = res.error.ifBlank { "كود الأستاذ المستقل السحابي غير صالح." }
+                        }
+                    }
+
+                    "student_independent_cloud" -> {
+                        val res = IndependentWorkspaceCloudClient.syncWorkspace(context, clean, "pull")
+                        if (res.ok) {
+                            RoleManager.setSelectedRole(context, AppRole.STUDENT)
+                            context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                                .edit()
+                                .putBoolean("onboarding_shown", true)
+                                .putBoolean("independent_mode", true)
+                                .putString("independent_cloud_key", res.workspaceKey)
+                                .apply()
+                            Toast.makeText(context, "تم تفعيل مساحة الطالب المستقل السحابية 🎓☁️", Toast.LENGTH_LONG).show()
+                            onDirectStudentIndependent()
+                        } else {
+                            errorMessage = res.error.ifBlank { "كود الطالب المستقل السحابي غير صالح." }
+                        }
+                    }
+
                     "directorate" -> {
                         val extracted = DirectorateCloudRepository.extractCodeFromQrOrText(clean)
                         val res = DirectorateCloudRepository.fetchStaffingFromCloud(context, extracted)
@@ -572,62 +623,88 @@ fun RoleSelectionScreen(
                 HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFF1E293B))
             }
 
-            Surface(
-                onClick = {
-                    if (isProcessing) return@Surface
-                    isProcessing = true
-                    RoleManager.setSelectedRole(context, AppRole.TEACHER)
-                    settingsViewModel.setTeacherRole()
-                    settingsViewModel.activateStandaloneWithSubject(
-                        name = "أستاذ مستقل",
-                        email = "teacher@local.edu",
-                        subject = "اللغة العربية",
-                        grade = "الأول المتوسط",
-                        section = "أ"
-                    ) {
-                        isProcessing = false
-                        Toast.makeText(context, "تم الدخول بالوضع المستقل (محلي بالكامل) 👤", Toast.LENGTH_SHORT).show()
-                        onDirectDashboard()
-                    }
-                },
-                shape = RoundedCornerShape(18.dp),
-                color = Color(0xFF0E2923),
-                border = BorderStroke(1.5.dp, Color(0xFF10B981)),
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFF10B981).copy(alpha = 0.2f),
-                        modifier = Modifier.size(42.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = null,
-                                tint = Color(0xFF34D399),
-                                modifier = Modifier.size(22.dp)
-                            )
+                Surface(
+                    onClick = {
+                        if (isProcessing) return@Surface
+                        isProcessing = true
+                        RoleManager.setSelectedRole(context, AppRole.TEACHER)
+                        settingsViewModel.setTeacherRole()
+                        settingsViewModel.activateStandaloneWithSubject(
+                            name = "أستاذ مستقل",
+                            email = "teacher@local.edu",
+                            subject = "اللغة العربية",
+                            grade = "الأول المتوسط",
+                            section = "أ"
+                        ) {
+                            isProcessing = false
+                            Toast.makeText(context, "تم الدخول كأستاذ مستقل (محلي) 👨‍🏫", Toast.LENGTH_SHORT).show()
+                            onDirectDashboard()
                         }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF0E2923),
+                    border = BorderStroke(1.4.dp, Color(0xFF10B981)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("👨‍🏫", fontSize = 22.sp)
                         Text(
-                            text = "الدخول بدون رمز — وضع الأستاذ المستقل",
+                            text = "أستاذ مستقل",
                             color = Color.White,
                             fontWeight = FontWeight.Black,
-                            fontSize = 14.sp
+                            fontSize = 13.5.sp
                         )
                         Text(
-                            text = "عمل محلي كامل بدون مدرسة، ويمكنك إدخال أي رمز لاحقاً من «الضبط» في أي وقت.",
+                            text = "سجلات ودرجات وجدول",
                             color = Color(0xFFA7F3D0),
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp
+                            fontSize = 10.5.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = {
+                        if (isProcessing) return@Surface
+                        RoleManager.setSelectedRole(context, AppRole.STUDENT)
+                        context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("onboarding_shown", true)
+                            .putBoolean("independent_mode", true)
+                            .apply()
+                        Toast.makeText(context, "تم الدخول كطالب مستقل (جدول ومذاكرة وتذكير) 🎓", Toast.LENGTH_SHORT).show()
+                        onDirectStudentIndependent()
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF281229),
+                    border = BorderStroke(1.4.dp, Color(0xFFEC4899)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("🎓", fontSize = 22.sp)
+                        Text(
+                            text = "طالب مستقل",
+                            color = Color.White,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 13.5.sp
+                        )
+                        Text(
+                            text = "جدول • شيتات • تذكير",
+                            color = Color(0xFFFBCFE8),
+                            fontSize = 10.5.sp,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }

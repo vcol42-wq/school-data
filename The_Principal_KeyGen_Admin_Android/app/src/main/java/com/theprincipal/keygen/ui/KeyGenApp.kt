@@ -54,7 +54,8 @@ private enum class KeyGenPage(val label: String, val iconEmoji: String) {
 private enum class HistoryFilter(val label: String) {
     ALL("الكل"),
     SCHOOLS("المدارس"),
-    STAFFING("الملاك")
+    STAFFING("الملاك"),
+    INDEPENDENT("المستقلون")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -250,8 +251,11 @@ vcol42@gmail.com
             val key = item.licenseKey.orEmpty()
             val matchesFilter = when (historyFilter) {
                 HistoryFilter.ALL -> true
-                HistoryFilter.SCHOOLS -> key.startsWith("BOSS", ignoreCase = true)
+                HistoryFilter.SCHOOLS -> key.startsWith("BOSS-L1", ignoreCase = true)
                 HistoryFilter.STAFFING -> key.startsWith("MLK", ignoreCase = true)
+                HistoryFilter.INDEPENDENT -> key.startsWith("BOSS-IND", ignoreCase = true) ||
+                    key.startsWith("TCH-IND", ignoreCase = true) ||
+                    key.startsWith("STD-IND", ignoreCase = true)
             }
             val matchesQuery = q.isEmpty() ||
                 item.clientName.orEmpty().lowercase().contains(q) ||
@@ -377,66 +381,83 @@ vcol42@gmail.com
 
                 // ==================== PAGE 1: CLEAN SINGLE-FLOW GENERATOR ====================
                 if (currentPage == KeyGenPage.GENERATE) {
-                    // Clean 3-Option Type Selector
+                    val needsFullHierarchy = selectedProduct == ProductType.THE_PRINCIPAL_DESKTOP ||
+                        selectedProduct == ProductType.DIRECTORATE_PRIMARY_STAFFING ||
+                        selectedProduct == ProductType.DIRECTORATE_SECONDARY_STAFFING
+                    val needsGovOnly = selectedProduct == ProductType.INDEPENDENT_SCHOOL
+
+                    // Clean 2-Row Type Selector (Row 1: Government & Staffing | Row 2: Cloud Independent)
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val typeOptions = listOf(
-                                Triple(ProductType.THE_PRINCIPAL_DESKTOP, "🏛️ مدرسة", Color(0xFF2563EB)),
-                                Triple(ProductType.DIRECTORATE_PRIMARY_STAFFING, "📘 ابتدائي", Color(0xFFD97706)),
-                                Triple(ProductType.DIRECTORATE_SECONDARY_STAFFING, "🎓 ثانوي", Color(0xFF7C3AED))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val row1 = listOf(
+                                Triple(ProductType.THE_PRINCIPAL_DESKTOP, "🏛️ حكومية", Color(0xFF2563EB)),
+                                Triple(ProductType.DIRECTORATE_PRIMARY_STAFFING, "📘 ملاك ابتدائي", Color(0xFFD97706)),
+                                Triple(ProductType.DIRECTORATE_SECONDARY_STAFFING, "🎓 ملاك ثانوي", Color(0xFF7C3AED))
                             )
-                            typeOptions.forEach { (prod, label, accent) ->
-                                val isSel = selectedProduct == prod
-                                Surface(
-                                    onClick = {
-                                        selectedProduct = prod
-                                        if (clientName.isBlank() ||
-                                            clientName.startsWith("ملاك ابتدائي") ||
-                                            clientName.startsWith("ملاك ثانوي")
+                            val row2 = listOf(
+                                Triple(ProductType.INDEPENDENT_SCHOOL, "🏫 أهلية/مستقلة", Color(0xFF0891B2)),
+                                Triple(ProductType.INDEPENDENT_TEACHER_CLOUD, "👨‍🏫 أستاذ مستقل", Color(0xFF059669)),
+                                Triple(ProductType.INDEPENDENT_STUDENT_CLOUD, "🎓 طالب مستقل", Color(0xFFDB2777))
+                            )
+
+                            listOf(row1, row2).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowItems.forEach { (prod, label, accent) ->
+                                        val isSel = selectedProduct == prod
+                                        Surface(
+                                            onClick = {
+                                                selectedProduct = prod
+                                                if (clientName.isBlank() ||
+                                                    clientName.startsWith("ملاك ابتدائي") ||
+                                                    clientName.startsWith("ملاك ثانوي")
+                                                ) {
+                                                    clientName = when (prod) {
+                                                        ProductType.DIRECTORATE_PRIMARY_STAFFING -> "ملاك ابتدائي"
+                                                        ProductType.DIRECTORATE_SECONDARY_STAFFING -> "ملاك ثانوي"
+                                                        else -> ""
+                                                    }
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (isSel) accent.copy(alpha = 0.24f) else Color(0xFF101829),
+                                            border = BorderStroke(
+                                                if (isSel) 1.8.dp else 1.dp,
+                                                if (isSel) accent else Color(0xFF1E2B42)
+                                            ),
+                                            modifier = Modifier.weight(1f)
                                         ) {
-                                            clientName = when (prod) {
-                                                ProductType.DIRECTORATE_PRIMARY_STAFFING -> "ملاك ابتدائي"
-                                                ProductType.DIRECTORATE_SECONDARY_STAFFING -> "ملاك ثانوي"
-                                                else -> ""
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Black,
+                                                    fontSize = 11.5.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = "${prod.code}-${prod.defaultTier}",
+                                                    color = if (isSel) Color(0xFFFDE68A) else Color(0xFF64748B),
+                                                    fontSize = 9.5.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
                                         }
-                                    },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (isSel) accent.copy(alpha = 0.24f) else Color(0xFF101829),
-                                    border = BorderStroke(
-                                        if (isSel) 1.8.dp else 1.dp,
-                                        if (isSel) accent else Color(0xFF1E2B42)
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.padding(vertical = 11.dp, horizontal = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Black,
-                                            fontSize = 12.5.sp
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = if (prod == ProductType.THE_PRINCIPAL_DESKTOP) "BOSS-L1" else "${prod.code}-${prod.defaultTier}",
-                                            color = if (isSel) Color(0xFFFDE68A) else Color(0xFF64748B),
-                                            fontSize = 10.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold
-                                        )
                                     }
                                 }
                             }
                         }
                     }
 
-                    // Unified Clean Form Card (Hierarchy + Beneficiary + Generate Button)
+                    // Unified Clean Form Card (Adaptive Hierarchy + Beneficiary + Generate Button)
                     item {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
@@ -448,46 +469,68 @@ vcol42@gmail.com
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                // 1. Province
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    FieldLabel("المحافظة")
-                                    ExposedDropdownMenuBox(
-                                        expanded = isProvinceDropdownExpanded,
-                                        onExpandedChange = { isProvinceDropdownExpanded = !isProvinceDropdownExpanded }
+                                if (!needsFullHierarchy && !needsGovOnly) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color(0x1E10B981),
+                                        border = BorderStroke(1.dp, Color(0x5510B981)),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        OutlinedTextField(
-                                            value = selectedProvince.nameAr,
-                                            onValueChange = {},
-                                            readOnly = true,
-                                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isProvinceDropdownExpanded) },
-                                            modifier = Modifier.menuAnchor().fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp),
-                                            colors = fieldColors
+                                        Text(
+                                            text = if (selectedProduct == ProductType.INDEPENDENT_TEACHER_CLOUD)
+                                                "👨‍🏫 كود أستاذ مستقل سحابي — يعمل على سطح المكتب والأندرويد مع مزامنة سحابية خاصة ومعزولة دون الحاجة لمدرسة."
+                                            else
+                                                "🎓 كود طالب مستقل سحابي — يفتح مساحة المذاكرة والجدول والشيتات والتذكير مع مزامنة سحابية بين الحاسوب والهاتف.",
+                                            color = Color(0xFFA7F3D0),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(10.dp)
                                         )
-                                        ExposedDropdownMenu(
+                                    }
+                                }
+
+                                // 1. Province (for Government, Staffing, and Independent School)
+                                if (needsFullHierarchy || needsGovOnly) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        FieldLabel(if (needsGovOnly) "المحافظة (للمدرسة الأهلية / المستقلة)" else "المحافظة")
+                                        ExposedDropdownMenuBox(
                                             expanded = isProvinceDropdownExpanded,
-                                            onDismissRequest = { isProvinceDropdownExpanded = false }
+                                            onExpandedChange = { isProvinceDropdownExpanded = !isProvinceDropdownExpanded }
                                         ) {
-                                            availableProvinces.forEach { prov ->
-                                                DropdownMenuItem(
-                                                    text = { Text(prov.nameAr, fontWeight = FontWeight.Bold, fontSize = 13.sp) },
-                                                    onClick = {
-                                                        selectedProvince = prov
-                                                        val firstGd = prov.generalDirectorates.first()
-                                                        selectedGeneralDirectorate = firstGd
-                                                        selectedDistrict = if (firstGd.code == "IQ") {
-                                                            OrgHierarchyRegistry.NATIONAL_ALL_OPTION
-                                                        } else null
-                                                        isProvinceDropdownExpanded = false
-                                                    }
-                                                )
+                                            OutlinedTextField(
+                                                value = selectedProvince.nameAr,
+                                                onValueChange = {},
+                                                readOnly = true,
+                                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isProvinceDropdownExpanded) },
+                                                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                                shape = RoundedCornerShape(12.dp),
+                                                colors = fieldColors
+                                            )
+                                            ExposedDropdownMenu(
+                                                expanded = isProvinceDropdownExpanded,
+                                                onDismissRequest = { isProvinceDropdownExpanded = false }
+                                            ) {
+                                                availableProvinces.forEach { prov ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(prov.nameAr, fontWeight = FontWeight.Bold, fontSize = 13.sp) },
+                                                        onClick = {
+                                                            selectedProvince = prov
+                                                            val firstGd = prov.generalDirectorates.first()
+                                                            selectedGeneralDirectorate = firstGd
+                                                            selectedDistrict = if (firstGd.code == "IQ") {
+                                                                OrgHierarchyRegistry.NATIONAL_ALL_OPTION
+                                                            } else null
+                                                            isProvinceDropdownExpanded = false
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
 
                                 // 2. General Directorate
-                                if (selectedGeneralDirectorate.code != "IQ") {
+                                if ((needsFullHierarchy || needsGovOnly) && selectedGeneralDirectorate.code != "IQ") {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         FieldLabel("المديرية العامة للتربية")
                                         if (availableGeneralDirectorates.size > 1) {
@@ -550,8 +593,9 @@ vcol42@gmail.com
                                         }
                                     }
 
-                                    // 3. Dynamic Sub-Directorate
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    // 3. Dynamic Sub-Directorate (ONLY for Government Schools & Government Staffing)
+                                    if (needsFullHierarchy) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -669,17 +713,36 @@ vcol42@gmail.com
                                             }
                                         }
                                     }
+                                    }
                                 }
 
                                 HorizontalDivider(color = Color(0xFF1E2B42))
 
                                 // 4. Beneficiary Name
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    FieldLabel("اسم المدرسة أو الجهة المستفيدة")
+                                    FieldLabel(
+                                        when (selectedProduct) {
+                                            ProductType.INDEPENDENT_TEACHER_CLOUD -> "اسم الأستاذ المستقل"
+                                            ProductType.INDEPENDENT_STUDENT_CLOUD -> "اسم الطالب المستقل"
+                                            ProductType.INDEPENDENT_SCHOOL -> "اسم المدرسة الأهلية / المستقلة"
+                                            else -> "اسم المدرسة أو الجهة المستفيدة"
+                                        }
+                                    )
                                     OutlinedTextField(
                                         value = clientName,
                                         onValueChange = { clientName = it },
-                                        placeholder = { Text("مثال: ثانوية المتفوقين للبنين", color = Color(0xFF475569), fontSize = 12.sp) },
+                                        placeholder = {
+                                            Text(
+                                                text = when (selectedProduct) {
+                                                    ProductType.INDEPENDENT_TEACHER_CLOUD -> "مثال: أ. محمد علي"
+                                                    ProductType.INDEPENDENT_STUDENT_CLOUD -> "مثال: مصطفى أحمد"
+                                                    ProductType.INDEPENDENT_SCHOOL -> "مثال: ثانوية النخبة الأهلية"
+                                                    else -> "مثال: ثانوية المتفوقين للبنين"
+                                                },
+                                                color = Color(0xFF475569),
+                                                fontSize = 12.sp
+                                            )
+                                        },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(12.dp),
@@ -764,20 +827,24 @@ vcol42@gmail.com
                                 // Generate Button
                                 Button(
                                     onClick = {
-                                        if (selectedDistrict == null) {
+                                        if (needsFullHierarchy && selectedDistrict == null) {
                                             Toast.makeText(context, "يرجى اختيار المديرية الفرعية أولاً", Toast.LENGTH_LONG).show()
                                             return@Button
                                         }
                                         if (clientName.trim().isEmpty()) {
-                                            Toast.makeText(context, "يرجى كتابة اسم المدرسة أو الجهة المستفيدة", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "يرجى كتابة اسم المستفيد أو المدرسة", Toast.LENGTH_SHORT).show()
                                             return@Button
                                         }
-                                        val govCode = selectedGeneralDirectorate.code
-                                        val distCode = selectedDistrict?.code
+                                        val govCode = if (needsFullHierarchy || needsGovOnly) selectedGeneralDirectorate.code else ""
+                                        val distCode = when {
+                                            needsFullHierarchy -> selectedDistrict?.code.orEmpty()
+                                            needsGovOnly -> "IND"
+                                            else -> ""
+                                        }
                                         val newKey = LicenseGeneratorEngine.generateCodeForProduct(
                                             product = selectedProduct,
-                                            governorateCode = govCode,
-                                            districtCode = distCode
+                                            governorateCode = govCode.ifBlank { null },
+                                            districtCode = distCode.ifBlank { null }
                                         )
                                         val newRecord = IssuedLicense(
                                             licenseKey = newKey,
@@ -788,9 +855,15 @@ vcol42@gmail.com
                                             paymentMethod = selectedPayment,
                                             notes = notes.trim(),
                                             governorateCode = govCode,
-                                            governorateName = selectedGeneralDirectorate.nameAr,
-                                            districtCode = distCode.orEmpty(),
-                                            districtName = selectedDistrict?.nameAr.orEmpty()
+                                            governorateName = if (needsFullHierarchy || needsGovOnly) selectedGeneralDirectorate.nameAr else "",
+                                            districtCode = distCode,
+                                            districtName = when {
+                                                needsFullHierarchy -> selectedDistrict?.nameAr.orEmpty()
+                                                needsGovOnly -> "مدرسة أهلية / مستقلة"
+                                                selectedProduct == ProductType.INDEPENDENT_TEACHER_CLOUD -> "أستاذ مستقل سحابي"
+                                                selectedProduct == ProductType.INDEPENDENT_STUDENT_CLOUD -> "طالب مستقل سحابي"
+                                                else -> ""
+                                            }
                                         )
                                         storage.saveLicense(newRecord)
                                         refreshHistory()
@@ -910,13 +983,20 @@ vcol42@gmail.com
                                             modifier = Modifier.weight(1f)
                                         )
                                         Spacer(Modifier.width(8.dp))
+                                        val badgePair = when {
+                                            keyStr.startsWith("BOSS-IND", ignoreCase = true) -> "🏫 أهلية/مستقلة" to (Color(0x330891B2) to Color(0xFF67E8F9))
+                                            keyStr.startsWith("TCH-IND", ignoreCase = true) -> "👨‍🏫 أستاذ مستقل" to (Color(0x33059669) to Color(0xFF6EE7B7))
+                                            keyStr.startsWith("STD-IND", ignoreCase = true) -> "🎓 طالب مستقل" to (Color(0x33DB2777) to Color(0xFFF9A8D4))
+                                            isSchool -> "🏛️ مدرسة" to (Color(0x331D4ED8) to Color(0xFF93C5FD))
+                                            else -> "📊 ملاك" to (Color(0x33D97706) to Color(0xFFFDE68A))
+                                        }
                                         Surface(
-                                            color = if (isSchool) Color(0x331D4ED8) else Color(0x33D97706),
+                                            color = badgePair.second.first,
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
-                                                text = if (isSchool) "🏛️ مدرسة" else "📊 ملاك",
-                                                color = if (isSchool) Color(0xFF93C5FD) else Color(0xFFFDE68A),
+                                                text = badgePair.first,
+                                                color = badgePair.second.second,
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.Black,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)

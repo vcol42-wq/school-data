@@ -12,10 +12,19 @@ import {
   saveVerifiedSchoolLicenseLocally,
   parseOrgStampFromKey
 } from './licenseService';
+import {
+  isValidIndependentSchoolKey,
+  isValidIndependentStudentKey,
+  isValidIndependentTeacherKey,
+  syncIndependentWorkspace
+} from './independentWorkspaceSync';
 
 export type SmartCodeKind =
   | 'empty'
   | 'school_admin'
+  | 'independent_school'
+  | 'independent_teacher'
+  | 'independent_student'
   | 'directorate_primary'
   | 'directorate_secondary'
   | 'supervisor'
@@ -55,6 +64,30 @@ export function detectSmartCodePreview(rawCode: string): SmartCodePreview {
       kind: 'directorate_secondary',
       badge: `🎓 بوابة الملاك / المديرية / الوزارة — الثانوي الموحد`,
       detail: stamp ? `النطاق الهرمي المختوم: ${stamp.scopeLabelAr}` : 'سيتم فتح بوابة ملاك التعليم الثانوي الموحد (متوسط • إعدادي • ثانوي • مسائي)',
+      accent: 'indigo'
+    };
+  }
+  if (clean.startsWith('BOSS-IND')) {
+    return {
+      kind: 'independent_school',
+      badge: `🏫 بوابة مدرسة أهلية / مستقلة سحابية${scopeNote}`,
+      detail: 'ترخيص سحابي كامل للمدرسة الأهلية/المستقلة مع عزل تام عن الملاك الحكومي',
+      accent: 'blue'
+    };
+  }
+  if (clean.startsWith('TCH-IND')) {
+    return {
+      kind: 'independent_teacher',
+      badge: '👨‍🏫 بوابة الأستاذ المستقل السحابية',
+      detail: 'إدارة شعبك وطلابك ودرجاتك وجدولك مع حفظ ومزامنة سحابية خاصة',
+      accent: 'emerald'
+    };
+  }
+  if (clean.startsWith('STD-IND')) {
+    return {
+      kind: 'independent_student',
+      badge: '🎓 بوابة الطالب المستقل السحابية',
+      detail: 'الجدول الأسبوعي، الشيتات والملخصات، خطة المذاكرة، المؤقت والتذكير مع مزامنة سحابية',
       accent: 'indigo'
     };
   }
@@ -127,8 +160,47 @@ export async function authenticateBySmartCode(
     };
   }
 
-  // 2. Official School Admin License Key (BOSS-L1-...)
+  // 2a. Cloud Independent Student Key (STD-IND-XXXX-XXXX-CC)
+  if (cleanUpper.startsWith('STD-IND')) {
+    if (!isValidIndependentStudentKey(cleanUpper)) {
+      return { ok: false, error: 'كود الطالب المستقل السحابي غير صالح. تأكد من نسخه بدقة.' };
+    }
+    const syncRes = await syncIndependentWorkspace(cleanUpper, 'pull', 'طالب مستقل');
+    return {
+      ok: true,
+      session: {
+        role: 'student_independent',
+        displayName: syncRes.displayName || 'طالب مستقل (سحابي)',
+        independentLicenseKey: cleanUpper,
+        remembered: rememberOnDevice,
+        authenticatedAt: Date.now()
+      }
+    };
+  }
+
+  // 2b. Cloud Independent Teacher Key (TCH-IND-XXXX-XXXX-CC)
+  if (cleanUpper.startsWith('TCH-IND')) {
+    if (!isValidIndependentTeacherKey(cleanUpper)) {
+      return { ok: false, error: 'كود الأستاذ المستقل السحابي غير صالح. تأكد من نسخه بدقة.' };
+    }
+    const syncRes = await syncIndependentWorkspace(cleanUpper, 'pull', 'أستاذ مستقل');
+    return {
+      ok: true,
+      session: {
+        role: 'teacher_independent',
+        displayName: syncRes.displayName || 'أستاذ مستقل (سحابي)',
+        independentLicenseKey: cleanUpper,
+        isOfflineStandalone: false,
+        schoolIdBound: config.schoolId,
+        remembered: rememberOnDevice,
+        authenticatedAt: Date.now()
+      }
+    };
+  }
+
+  // 2c. Official School Admin License Key (BOSS-L1-... OR BOSS-IND-... Private/Independent School)
   if (cleanUpper.startsWith('BOSS-')) {
+    const isPriv = isValidIndependentSchoolKey(cleanUpper);
     const res = await verifyAdminPasscode(cleanUpper, config);
     if (!res.ok) {
       return { ok: false, error: res.error || 'ترخيص المدرسة غير صالح.' };
@@ -137,8 +209,9 @@ export async function authenticateBySmartCode(
       ok: true,
       session: {
         role: 'admin',
-        displayName: res.displayName,
+        displayName: isPriv ? `مدرسة أهلية / مستقلة — ${res.displayName}` : res.displayName,
         isOfflineStandalone: false,
+        isPrivateIndependentSchool: isPriv,
         schoolIdBound: config.schoolId,
         remembered: rememberOnDevice,
         authenticatedAt: Date.now()
@@ -219,7 +292,13 @@ export async function authenticateBySmartCode(
   };
 }
 
-export type DesktopRole = 'admin' | 'directorate' | 'supervisor' | 'teacher';
+export type DesktopRole =
+  | 'admin'
+  | 'directorate'
+  | 'supervisor'
+  | 'teacher'
+  | 'teacher_independent'
+  | 'student_independent';
 
 export interface TeacherAssignedSlot {
   grade: string;
@@ -232,6 +311,8 @@ export interface DesktopRoleSession {
   displayName: string;
   remembered: boolean;
   isOfflineStandalone?: boolean;
+  isPrivateIndependentSchool?: boolean;
+  independentLicenseKey?: string;
   schoolIdBound?: string;
   directoratePool?: 'primary' | 'secondary';
   directoratePoolKey?: string;

@@ -187,6 +187,11 @@ fun SchoolSystemNavHost(
                         popUpTo("role_selection") { inclusive = true }
                     }
                 },
+                onDirectStudentIndependent = {
+                    navController.navigate("student_schedule") {
+                        popUpTo("role_selection") { inclusive = true }
+                    }
+                },
                 onScanQr = {
                     navController.navigate("qr_scanner")
                 },

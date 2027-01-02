@@ -205,27 +205,60 @@ export const DesktopRoleGatewayModal: React.FC<DesktopRoleGatewayModalProps> = (
             <div className="border-t border-slate-200 w-full" />
           </div>
 
-          {/* Standalone Offline Button */}
-          <button
-            type="button"
-            onClick={handleEnterStandalone}
-            className="w-full p-4 rounded-2xl border-2 border-dashed border-sky-300 bg-sky-50/70 hover:bg-sky-100/70 text-right transition-all cursor-pointer flex items-center justify-between gap-3 group"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                <Laptop className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-sm font-black text-slate-900">
-                  المتابعة بدون رمز — الوضع المستقل (محلي أوفلاين)
-                </div>
-                <div className="text-[11px] font-bold text-slate-600 mt-0.5">
-                  كامل صلاحيات إدارة المدرسة على هذا الحاسوب فقط، ويمكنك إدخال الرمز لاحقاً من «الضبط» في أي وقت.
-                </div>
-              </div>
+          {/* Standalone Offline Options (School / Independent Teacher / Independent Student — 1 Clean Row!) */}
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={handleEnterStandalone}
+                className="p-3.5 rounded-2xl border-2 border-dashed border-sky-300 bg-sky-50/70 hover:bg-sky-100/80 text-center transition-all cursor-pointer space-y-1"
+              >
+                <div className="text-lg">🏫</div>
+                <div className="text-xs font-black text-slate-900">مدرسة مستقلة</div>
+                <div className="text-[10.5px] font-bold text-slate-600">إدارة محلية كاملة</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onAuthenticated({
+                    role: 'teacher_independent',
+                    displayName: 'أستاذ مستقل — عمل محلي',
+                    isOfflineStandalone: true,
+                    schoolIdBound: config.schoolId,
+                    remembered: rememberOnDevice,
+                    authenticatedAt: Date.now()
+                  });
+                }}
+                className="p-3.5 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/70 hover:bg-emerald-100/80 text-center transition-all cursor-pointer space-y-1"
+              >
+                <div className="text-lg">👨‍🏫</div>
+                <div className="text-xs font-black text-slate-900">أستاذ مستقل</div>
+                <div className="text-[10.5px] font-bold text-slate-600">درجات وشعب وجدول</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onAuthenticated({
+                    role: 'student_independent',
+                    displayName: 'طالب مستقل',
+                    isOfflineStandalone: true,
+                    remembered: rememberOnDevice,
+                    authenticatedAt: Date.now()
+                  });
+                }}
+                className="p-3.5 rounded-2xl border-2 border-dashed border-pink-300 bg-pink-50/70 hover:bg-pink-100/80 text-center transition-all cursor-pointer space-y-1"
+              >
+                <div className="text-lg">🎓</div>
+                <div className="text-xs font-black text-slate-900">طالب مستقل</div>
+                <div className="text-[10.5px] font-bold text-slate-600">جدول • شيتات • تذكير</div>
+              </button>
             </div>
-            <ShieldCheck className="w-5 h-5 text-sky-700 shrink-0 group-hover:scale-110 transition-transform" />
-          </button>
+            <p className="text-center text-[11px] font-bold text-slate-500">
+              يمكنك لاحقاً إدخال كود السحابة (<span className="font-mono">BOSS-IND / TCH-IND / STD-IND</span>) في أي وقت للربط السحابي!
+            </p>
+          </div>
 
           {/* Compact Footer */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-500 pt-2 border-t border-slate-100">

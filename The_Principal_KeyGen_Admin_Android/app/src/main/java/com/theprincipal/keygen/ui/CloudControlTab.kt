@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.theprincipal.keygen.data.CloudSchoolControlClient
 import com.theprincipal.keygen.data.CloudSchoolItem
+import com.theprincipal.keygen.model.OrgDistrictOption
+import com.theprincipal.keygen.model.OrgHierarchyRegistry
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -40,6 +42,7 @@ fun CloudControlSection() {
 
     var selectedSchool by remember { mutableStateOf<CloudSchoolItem?>(null) }
     var quickPauseSchool by remember { mutableStateOf<CloudSchoolItem?>(null) }
+    var assignOrgSchool by remember { mutableStateOf<CloudSchoolItem?>(null) }
     var busySchoolId by remember { mutableStateOf<String?>(null) }
 
     fun loadSchools() {
@@ -277,6 +280,22 @@ fun CloudControlSection() {
                             )
                         }
 
+                        // Current Organizational Classification Badge
+                        val orgBadgeText = when {
+                            school.isIndependent || school.districtCode.equals("IND", ignoreCase = true) ->
+                                "🏫 مصنّفة: مدرسة أهلية / مستقلة${if (school.governorateName.isNotBlank()) " (${school.governorateName})" else ""}"
+                            school.governorateCode.isNotBlank() && school.districtCode.isNotBlank() ->
+                                "🏛️ مرتبطة بـ: ${school.governorateName.ifBlank { school.governorateCode }} — ${school.districtName.ifBlank { school.districtCode }}"
+                            else ->
+                                "⚠️ غير مربوطة بمديرية فرعية بعد (اضغط تحديد المديرية)"
+                        }
+                        Text(
+                            text = orgBadgeText,
+                            color = if (school.orgVerified) Color(0xFF67E8F9) else Color(0xFFFBBF24),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
                         if (school.adminNotice.isNotBlank()) {
                             Text(
                                 text = "💬 التنبيه الحالي: ${school.adminNotice}",
@@ -336,6 +355,25 @@ fun CloudControlSection() {
                             }
                         }
 
+                        // One-time Legacy School Org Assignment Button (Zero Code Change Required!)
+                        OutlinedButton(
+                            onClick = { assignOrgSchool = school },
+                            enabled = !isCardBusy,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.65f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF7DD3FC)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (school.orgVerified) "تعديل المديرية / تصنيف المدرسة" else "🏛️ تحديد المديرية الفرعية أو تصنيفها أهلية (مرة واحدة)",
+                                fontWeight = FontWeight.Black,
+                                fontSize = 11.sp
+                            )
+                        }
+
                         if (school.adminNotice.isNotBlank()) {
                             OutlinedButton(
                                 onClick = { runDirectSchoolAction(school, "clear_notice") },
@@ -355,6 +393,194 @@ fun CloudControlSection() {
                 }
             }
         }
+    }
+
+    // One-Time Legacy School Hierarchy Assignment Dialog (No Code Change Needed!)
+    assignOrgSchool?.let { school ->
+        var isIndSchool by remember(school.id) { mutableStateOf(school.isIndependent || school.districtCode.equals("IND", ignoreCase = true)) }
+        var selProv by remember(school.id) {
+            mutableStateOf(
+                OrgHierarchyRegistry.PROVINCES.firstOrNull { p ->
+                    p.generalDirectorates.any { it.code.equals(school.governorateCode, ignoreCase = true) }
+                } ?: OrgHierarchyRegistry.PROVINCES.first()
+            )
+        }
+        var selGd by remember(school.id) {
+            mutableStateOf(
+                selProv.generalDirectorates.firstOrNull { it.code.equals(school.governorateCode, ignoreCase = true) }
+                    ?: selProv.generalDirectorates.first()
+            )
+        }
+        var subList by remember(school.id) { mutableStateOf<List<OrgDistrictOption>>(emptyList()) }
+        var selSub by remember(school.id) { mutableStateOf<OrgDistrictOption?>(null) }
+        var loadingSubs by remember(school.id) { mutableStateOf(false) }
+        var savingOrg by remember(school.id) { mutableStateOf(false) }
+        var provOpen by remember { mutableStateOf(false) }
+        var gdOpen by remember { mutableStateOf(false) }
+        var subOpen by remember { mutableStateOf(false) }
+
+        LaunchedEffect(selGd.code, isIndSchool) {
+            if (!isIndSchool) {
+                loadingSubs = true
+                val res = CloudSchoolControlClient.fetchSubDirectorates(selGd.code)
+                loadingSubs = false
+                res.onSuccess { list ->
+                    subList = list
+                    selSub = list.firstOrNull { it.code.equals(school.districtCode, ignoreCase = true) }
+                }
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { if (!savingOrg) assignOrgSchool = null },
+            containerColor = Color(0xFF0F172A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE2E8F0),
+            title = {
+                Text("🏛️ تحديد انتماء المدرسة (دون تغيير كودها)", fontWeight = FontWeight.Black, fontSize = 14.5.sp)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "المدرسة: ${school.name}",
+                        color = Color(0xFF7DD3FC),
+                        fontWeight = FontWeight.Black,
+                        fontSize = 13.sp
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "مدرسة أهلية / مستقلة (معزولة عن الملاك الحكومي)",
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(checked = isIndSchool, onCheckedChange = { isIndSchool = it })
+                    }
+
+                    // Province Picker
+                    ExposedDropdownMenuBox(expanded = provOpen, onExpandedChange = { provOpen = !provOpen }) {
+                        OutlinedTextField(
+                            value = selProv.nameAr,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("المحافظة", fontSize = 11.sp) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = provOpen) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        ExposedDropdownMenu(expanded = provOpen, onDismissRequest = { provOpen = false }) {
+                            OrgHierarchyRegistry.PROVINCES.forEach { p ->
+                                DropdownMenuItem(
+                                    text = { Text(p.nameAr, fontSize = 12.5.sp, fontWeight = FontWeight.Bold) },
+                                    onClick = {
+                                        selProv = p
+                                        selGd = p.generalDirectorates.first()
+                                        selSub = null
+                                        provOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (selProv.generalDirectorates.size > 1) {
+                        ExposedDropdownMenuBox(expanded = gdOpen, onExpandedChange = { gdOpen = !gdOpen }) {
+                            OutlinedTextField(
+                                value = "${selGd.nameAr} [${selGd.code}]",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("المديرية العامة", fontSize = 11.sp) },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = gdOpen) },
+                                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            ExposedDropdownMenu(expanded = gdOpen, onDismissRequest = { gdOpen = false }) {
+                                selProv.generalDirectorates.forEach { g ->
+                                    DropdownMenuItem(
+                                        text = { Text("${g.nameAr} [${g.code}]", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                        onClick = {
+                                            selGd = g
+                                            selSub = null
+                                            gdOpen = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!isIndSchool) {
+                        ExposedDropdownMenuBox(expanded = subOpen, onExpandedChange = { subOpen = !subOpen }) {
+                            OutlinedTextField(
+                                value = selSub?.let { "${it.nameAr} [${it.code}]" }
+                                    ?: if (loadingSubs) "جاري تحميل المديريات الفرعية..." else "اختر المديرية الفرعية...",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("المديرية الفرعية", fontSize = 11.sp) },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subOpen) },
+                                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            ExposedDropdownMenu(expanded = subOpen, onDismissRequest = { subOpen = false }) {
+                                if (subList.isEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text("لا توجد مديريات فرعية بعد — أضفها من صفحة إصدار كود", fontSize = 11.5.sp) },
+                                        onClick = { subOpen = false }
+                                    )
+                                } else {
+                                    subList.forEach { sub ->
+                                        DropdownMenuItem(
+                                            text = { Text("${sub.nameAr} [${sub.code}]", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                            onClick = {
+                                                selSub = sub
+                                                subOpen = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !savingOrg && (isIndSchool || selSub != null),
+                    onClick = {
+                        scope.launch {
+                            savingOrg = true
+                            val res = CloudSchoolControlClient.assignSchoolOrg(
+                                adminSecret = ownerSecret,
+                                schoolId = school.id,
+                                generalDirectorateCode = selGd.code,
+                                subDirectorateCode = if (isIndSchool) "IND" else selSub?.code.orEmpty(),
+                                isIndependent = isIndSchool
+                            )
+                            savingOrg = false
+                            Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+                            if (res.ok) {
+                                assignOrgSchool = null
+                                loadSchools()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                ) {
+                    Text(if (savingOrg) "جاري الحفظ..." else "حفظ التعيين ✓", fontWeight = FontWeight.Black)
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !savingOrg, onClick = { assignOrgSchool = null }) {
+                    Text("إلغاء", color = Color(0xFF94A3B8))
+                }
+            }
+        )
     }
 
     // Fast Dedicated Pause Confirmation Dialog

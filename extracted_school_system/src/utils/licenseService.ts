@@ -149,6 +149,16 @@ export function parseOrgStampFromKey(key: string): ParsedOrgStamp | null {
   const clean = (key || '').trim().toUpperCase();
   if (!isValidUnifiedLicenseKey(clean)) return null;
   const parts = clean.split('-');
+  if (parts.length === 6 && parts[0] === 'BOSS' && parts[1] === 'IND') {
+    const gdCode = parts[2] === 'IQ' ? 'ALL' : parts[2];
+    const resolved = resolveOrgStampFromCodes(gdCode, 'ALL', true);
+    return {
+      ...resolved,
+      districtCode: 'IND',
+      districtNameAr: 'مدرسة أهلية / مستقلة',
+      scopeLabelAr: gdCode === 'ALL' ? 'مدرسة أهلية / مستقلة سحابية' : `مدرسة أهلية / مستقلة — ${resolved.governorateNameAr}`
+    };
+  }
   if (parts.length !== 7) return null;
   const prefix = parts[0];
   if (prefix !== 'BOSS' && prefix !== 'MLK' && prefix !== 'DIR') return null;

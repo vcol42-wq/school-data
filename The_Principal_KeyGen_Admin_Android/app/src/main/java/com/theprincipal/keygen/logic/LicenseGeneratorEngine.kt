@@ -68,6 +68,19 @@ object LicenseGeneratorEngine {
                     generateUnifiedLicense("BOSS", "L1")
                 }
             }
+            com.theprincipal.keygen.model.ProductType.INDEPENDENT_SCHOOL -> {
+                val gdSeg = if (gov.isNotBlank() && gov != "ALL") gov else "IQ"
+                val p1 = (1000..9999).random()
+                val p2 = (1000..9999).random()
+                val base = "BOSS-IND-$gdSeg-$p1-$p2"
+                "$base-${computeChecksum(base)}"
+            }
+            com.theprincipal.keygen.model.ProductType.INDEPENDENT_TEACHER_CLOUD -> {
+                generateUnifiedLicense("TCH", "IND")
+            }
+            com.theprincipal.keygen.model.ProductType.INDEPENDENT_STUDENT_CLOUD -> {
+                generateUnifiedLicense("STD", "IND")
+            }
             com.theprincipal.keygen.model.ProductType.DIRECTORATE_PRIMARY_STAFFING -> {
                 if (gov.isNotBlank() && dist.isNotBlank()) {
                     generateScopedUnifiedLicense("MLK", "PRI", gov, dist)

@@ -775,6 +775,33 @@ fun SettingsScreen(
                                     val det = detectAndroidSmartCode(raw)
                                     try {
                                         when (det.portalType) {
+                                            "teacher_independent_cloud" -> {
+                                                val res = com.school.system.data.IndependentWorkspaceCloudClient.syncWorkspace(context, raw, "pull")
+                                                if (res.ok) {
+                                                    smartSwitchCodeInput = ""
+                                                    smartSwitchStatus = "✓ تم تفعيل سحابة الأستاذ المستقل (${res.workspaceKey}) بنجاح!"
+                                                } else {
+                                                    smartSwitchStatus = res.error.ifBlank { "كود الأستاذ المستقل السحابي غير صالح." }
+                                                }
+                                            }
+                                            "student_independent_cloud" -> {
+                                                val res = com.school.system.data.IndependentWorkspaceCloudClient.syncWorkspace(context, raw, "pull")
+                                                if (res.ok) {
+                                                    com.school.system.utils.RoleManager.setSelectedRole(context, com.school.system.utils.AppRole.STUDENT)
+                                                    context.getSharedPreferences("the_boss_prefs", Context.MODE_PRIVATE)
+                                                        .edit()
+                                                        .putBoolean("onboarding_shown", true)
+                                                        .putBoolean("independent_mode", true)
+                                                        .putString("independent_cloud_key", res.workspaceKey)
+                                                        .apply()
+                                                    smartSwitchCodeInput = ""
+                                                    navController?.navigate("student_schedule") {
+                                                        popUpTo(0) { inclusive = true }
+                                                    }
+                                                } else {
+                                                    smartSwitchStatus = res.error.ifBlank { "كود الطالب المستقل السحابي غير صالح." }
+                                                }
+                                            }
                                             "directorate" -> {
                                                 val extracted = com.school.system.directorate.DirectorateCloudRepository.extractCodeFromQrOrText(raw)
                                                 val res = com.school.system.directorate.DirectorateCloudRepository.fetchStaffingFromCloud(context, extracted)

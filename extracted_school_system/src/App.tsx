@@ -55,6 +55,7 @@ import { TeacherAuthorityHub } from './components/TeacherAuthorityHub';
 import { StudentAccessCodesHub } from './components/StudentAccessCodesHub';
 import { DesktopRoleGatewayModal } from './components/DesktopRoleGatewayModal';
 import { DesktopTeacherView } from './components/DesktopTeacherView';
+import { DesktopStudentView } from './components/DesktopStudentView';
 import { SimpleCloudDirectorateView } from './components/SimpleCloudDirectorateView';
 import { DeveloperDisclaimerGate, hasAcceptedDevDisclaimer } from './components/DeveloperDisclaimerGate';
 import { RemoteSuspensionScreen } from './components/RemoteSuspensionScreen';
@@ -77,6 +78,7 @@ import { getSupabase } from './utils/supabaseClient';
 import { sanitizeStudents } from './utils/syncEngine';
 import { ensureStudentCodes } from './utils/studentIdentity';
 import { isDesktopActivated } from './utils/licenseService';
+import { syncIndependentWorkspace } from './utils/independentWorkspaceSync';
 
 
 export default function App() {
@@ -671,6 +673,27 @@ export default function App() {
     );
   }
 
+  // 2.5 Dedicated Independent Student Study Workspace (Timetable, Study Sheets, Tasks, Pomodoro Timer, Reminders, Grades + Optional Cloud Sync via STD-IND)
+  if (roleSession && roleSession.role === 'student_independent') {
+    return (
+      <DesktopStudentView
+        session={roleSession}
+        onSwitchRole={handleSwitchDesktopRole}
+        onActivateCloudKey={(licenseKey, displayName) => {
+          const upgraded: DesktopRoleSession = {
+            ...roleSession,
+            displayName: displayName || roleSession.displayName,
+            independentLicenseKey: licenseKey,
+            isOfflineStandalone: false,
+            authenticatedAt: Date.now()
+          };
+          saveDesktopRoleSession(config.schoolId || 'global', upgraded);
+          setRoleSession(upgraded);
+        }}
+      />
+    );
+  }
+
   // 3. Strictly Isolated Teacher Shell (Assigned Classes/Subjects in THIS school ONLY!)
   if (config.schoolId && isTeacherIsolated && roleSession) {
     return (
@@ -739,8 +762,52 @@ export default function App() {
           </div>
         )}
 
+      {/* Persistent Independent Teacher Cloud Sync Banner (TCH-IND-...) */}
+      {!isSupervisorReadOnly && roleSession?.role === 'teacher_independent' && roleSession.independentLicenseKey && (
+        <div className="bg-emerald-900 text-white px-4 py-1.5 border-b border-emerald-950 shadow-xs no-print" dir="rtl">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-black">
+              <span>👨‍🏫 مساحة الأستاذ المستقل السحابية ({roleSession.displayName}) — مربوطة بالسحابة بكود {roleSession.independentLicenseKey}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await syncIndependentWorkspace(
+                    roleSession.independentLicenseKey!,
+                    'push',
+                    roleSession.displayName,
+                    { students, scheduleMap, config }
+                  );
+                  alert(res.ok ? '✅ تم حفظ ومزامنة سجل الأستاذ المستقل في السحابة بنجاح!' : `⚠️ ${res.error || 'تعذر الحفظ'}`);
+                }}
+                className="px-3 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[11px] cursor-pointer"
+              >
+                حفظ ومزامنة السحابة ☁️
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await syncIndependentWorkspace(roleSession.independentLicenseKey!, 'pull', roleSession.displayName);
+                  if (res.ok && res.payload) {
+                    if (Array.isArray(res.payload.students)) setStudents(res.payload.students);
+                    if (res.payload.scheduleMap) setScheduleMap(res.payload.scheduleMap);
+                    alert('✅ تم سحب أحدث نسخة لسجل الأستاذ المستقل من السحابة!');
+                  } else {
+                    alert(res.error || 'لا توجد نسخة محفوظة في السحابة بعد.');
+                  }
+                }}
+                className="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-black text-[11px] cursor-pointer"
+              >
+                سحب من السحابة 🔄
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Persistent Offline Standalone Indicator Banner */}
-      {!isSupervisorReadOnly && (roleSession?.isOfflineStandalone || config.schoolId?.startsWith('SCH-LOCAL-')) && (
+      {!isSupervisorReadOnly && (roleSession?.isOfflineStandalone || config.schoolId?.startsWith('SCH-LOCAL-')) && !roleSession?.independentLicenseKey && (
         <div className="bg-sky-900 text-white px-4 py-1.5 border-b border-sky-950 shadow-xs no-print" dir="rtl">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 font-black">
@@ -782,7 +849,7 @@ export default function App() {
       {/* Scrollable Main View Area - FORCED SCROLL FIX */}
       <div className="flex-1 overflow-y-auto custom-scrollbar relative">
         <main className="pb-24 max-w-7xl mx-auto w-full">
-          {!config.schoolId ? (
+          {!config.schoolId && roleSession?.role !== 'teacher_independent' ? (
             <div className="flex-1 flex items-center justify-center p-4">
                <OnboardingModal
                   isOfflineStandalone={Boolean(roleSession?.isOfflineStandalone)}

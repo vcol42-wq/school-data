@@ -22,7 +22,13 @@ data class CloudSchoolItem(
     val cloudPauseReason: String,
     val adminNotice: String,
     val subscriptionExpiresAt: String,
-    val autoPauseOnExpiry: Boolean
+    val autoPauseOnExpiry: Boolean,
+    val governorateCode: String = "",
+    val districtCode: String = "",
+    val governorateName: String = "",
+    val districtName: String = "",
+    val orgVerified: Boolean = false,
+    val isIndependent: Boolean = false
 )
 
 data class CloudActionResult(
@@ -118,7 +124,13 @@ object CloudSchoolControlClient {
                             cloudPauseReason = obj.optString("cloud_pause_reason", ""),
                             adminNotice = obj.optString("admin_notice", ""),
                             subscriptionExpiresAt = obj.optString("subscription_expires_at", ""),
-                            autoPauseOnExpiry = obj.optBoolean("auto_pause_on_expiry", false)
+                            autoPauseOnExpiry = obj.optBoolean("auto_pause_on_expiry", false),
+                            governorateCode = obj.optString("governorate_code", ""),
+                            districtCode = obj.optString("district_code", ""),
+                            governorateName = obj.optString("governorate_name", ""),
+                            districtName = obj.optString("district_name", ""),
+                            orgVerified = obj.optBoolean("org_verified", false),
+                            isIndependent = obj.optBoolean("is_independent", false)
                         )
                     )
                 }
@@ -151,6 +163,34 @@ object CloudSchoolControlClient {
                 json.optString("message", "تم التحديث بنجاح ✓")
             } else {
                 json.optString("error", "تعذر تنفيذ الأمر")
+            }
+            CloudActionResult(ok = ok, message = msg)
+        } catch (e: Exception) {
+            CloudActionResult(ok = false, message = e.message ?: "تعذر الاتصال بالسحابة")
+        }
+    }
+
+    suspend fun assignSchoolOrg(
+        adminSecret: String,
+        schoolId: String,
+        generalDirectorateCode: String,
+        subDirectorateCode: String,
+        isIndependent: Boolean
+    ): CloudActionResult = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("p_admin_secret", adminSecret.trim())
+                put("p_school_id", schoolId)
+                put("p_general_directorate_code", generalDirectorateCode.trim().uppercase())
+                put("p_sub_directorate_code", subDirectorateCode.trim().uppercase())
+                put("p_is_independent", isIndependent)
+            }
+            val json = postRpc("admin_assign_school_org", payload)
+            val ok = json.optBoolean("ok", false)
+            val msg = if (ok) {
+                json.optString("message", "تم ربط المدرسة بنجاح ✓")
+            } else {
+                json.optString("error", "تعذر تحديث انتماء المدرسة")
             }
             CloudActionResult(ok = ok, message = msg)
         } catch (e: Exception) {
